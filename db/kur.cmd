@@ -7,5 +7,7 @@ for %%F in (01_veritabani_ve_kullanici.sql 02_tablolar.sql 03_veriler.sql 04_vie
   echo === %%F ===
   sqlcmd -S %SRV% -E -b -i "%~dp0%%F" || (echo HATA: %%F & pause & exit /b 1)
 )
+echo === SQL Server bellek siniri 512 MB yapiliyor (4 GB RAM icin) ===
+sqlcmd -S %SRV% -E -Q "EXEC sp_configure 'show advanced options',1; RECONFIGURE; EXEC sp_configure 'max server memory (MB)',512; RECONFIGURE;"
 echo Tamamlandi. Veritabani: KN_online, kullanici: knight / knight
 pause
