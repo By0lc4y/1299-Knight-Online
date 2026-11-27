@@ -1,5 +1,6 @@
 extends CharacterBody3D
-## Oyuncu hareketi. Mobilde sanal joystick, PC'de WASD ile çalışır.
+## Oyuncu hareketi. PC'de WASD (kameranın baktığı yöne göre), dokunmatikte joystick.
+## R = koşma / yürüme geçişi.
 ## Not: Hız burada sadece görsel/tahmin içindir. Gerçek hız kontrolü
 ## (speed hack koruması) her zaman SUNUCUDA yapılır.
 
@@ -7,8 +8,14 @@ const WALK_SPEED := 5.0
 const RUN_SPEED := 8.0
 const GRAVITY := 20.0
 
-var joystick  # scripts/ui/virtual_joystick.gd (Control)
+var joystick  # scripts/ui/virtual_joystick.gd (Control) — sadece dokunmatik cihazlarda
+var camera: Camera3D  # follow_camera.gd; hareket yönü kameraya göre hesaplanır
 var running := true
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_run"):
+		running = not running
 
 
 func _physics_process(delta: float) -> void:
@@ -17,6 +24,8 @@ func _physics_process(delta: float) -> void:
 		input = joystick.output
 
 	var dir := Vector3(input.x, 0.0, input.y)
+	if camera != null:
+		dir = dir.rotated(Vector3.UP, camera.get("yaw"))
 	var speed := RUN_SPEED if running else WALK_SPEED
 
 	if dir.length() > 0.01:

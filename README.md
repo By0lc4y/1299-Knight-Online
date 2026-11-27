@@ -1,33 +1,83 @@
-# 1299 Knight Online — Mobil İstemci (Godot 4)
+# 1299 Knight Online — İstemci (Godot 4)
 
-Knight Online 1299 PVP sunucusu için Godot 4 ile yazılan mobil (Android/iOS) ve PC istemcisi.
+Knight Online 1299 PVP sunucusu için Godot 4 ile yazılan istemci.
+**Öncelik PC sürümü.** PC tarafı oturunca mobile (Android/iOS) geçilecek.
 
-## Çalıştırma
+## PC'de çalıştırma
 
-1. Godot 4 (standard sürüm) ile `project.godot` dosyasını aç.
-2. **F5** ile çalıştır. PC'de WASD, mobilde sol alttaki joystick ile hareket edilir.
-   (PC'de fareyle joystick'i sürükleyerek dokunmatik kontrolü test edebilirsin.)
+1. Godot 4.3 (standard sürüm) ile `project.godot` dosyasını aç.
+2. **F5** ile çalıştır. Giriş ekranı açılır.
+3. "Yerel test sunucusu" işaretliyken **test / 1234** ile giriş yap
+   (ya da yeni bir hesap adı + şifre yaz; yerelde ilk girişte otomatik oluşturulur).
+4. Sunucu listesinden **Yerel|1**'i seç (çift tık / Enter / Bağlan) → test dünyası açılır.
+
+| Tuş | İşlev |
+|---|---|
+| WASD / ok tuşları | Hareket (kameranın baktığı yöne göre) |
+| Sağ tık + sürükle, Q / E | Kamerayı döndür |
+| Fare tekerleği | Yakınlaş / uzaklaş |
+| R | Koş / yürü |
+| F11 | Tam ekran |
+| Esc | Giriş ekranına dön |
+
+## Yerel test sunucusu ve veritabanı
+
+Gerçek sunucu olmadan denemek için `server/` altında küçük bir sunucu var.
+Giriş ekranındaki kutu işaretliyse oyunun içinde otomatik başlar (portlar 15100 / 15001).
+İstersen ayrı da çalıştırabilirsin:
+
+```
+godot --headless -s res://server/run_local_server.gd
+```
+
+Veritabanı bir JSON dosyası (`user://local_db.json`):
+Windows'ta `%APPDATA%\Godot\app_userdata\1299 Knight Online\local_db.json`.
+Hesaplar, şifrenin tuzlu SHA-256 özeti, ırk, premium süresi, online durumu burada tutulur.
+Dosyayı silersen ilk açılışta `test / 1234` ile yeniden oluşur.
+
+Şu an desteklenen: login, sunucu listesi, oyun sunucusuna şifreli giriş.
+Karakter seçimi / oluşturma sonraki adım.
+
+## Testler
+
+```
+godot --headless -s res://tests/test_net.gd       # paket, şifreleme, yerel sunucu akışı
+godot --headless -s res://tests/test_login_ui.gd  # giriş ekranından dünyaya kadar
+```
 
 ## Klasör yapısı
 
 ```
-scenes/          Godot sahneleri
+scenes/          login.tscn (ana sahne), world.tscn (test dünyası)
 scripts/world/   Oyuncu, kamera, dünya
-scripts/ui/      Dokunmatik kontroller ve arayüz
-scripts/net/     Sunucu bağlantısı ve KO paket yapısı
+scripts/ui/      Giriş ekranı, dokunmatik joystick (sadece dokunmatik cihazda)
+scripts/net/     Bağlantı, paket okuma/yazma, JvCryption, opcode'lar, oturum akışı (autoload "Net")
+server/          Yerel test sunucusu + JSON veritabanı
+tests/           Headless testler
 formats/         KO dosya formatı okuyucuları (tbl, gtd, n3chr ...)
-assets/          Projeye ait kendi asset'lerimiz (orijinal KO dosyaları DEĞİL)
 ```
+
+## Gerçek sunucuyla doğrulanması gerekenler
+
+Protokol açık kaynak 1298/1299 sunucu kaynağına göre yazıldı ama gerçek sunucunun
+kaynağıyla karşılaştırılmadı. Bağlantıda sorun olursa (debug build'de paketler hex
+olarak konsola yazılır) şunlara bak:
+
+- `jv_cryption.gd`: `PRIVATE_KEY` sabiti ve CRC32 varyantı
+- `ko_session.gd`: `SERVERLIST_HAS_ECHO`, `SERVERLIST_HAS_LAN_IP`, LS_LOGIN_REQ cevap formatı
+- `WIZ_VERSION_CHECK` cevabının alan sırası
 
 ## Yol haritası
 
-- [x] **0. İskelet:** Proje, hareket, kamera, dokunmatik joystick, paket çerçevesi
-- [ ] **1. Ağ:** Login sunucusuna bağlanma, giriş paketi, şifreleme, sunucu listesi
+- [x] **0. İskelet:** Proje, hareket, kamera, paket çerçevesi
+- [x] **1. Ağ:** Login bağlantısı, giriş paketi, şifreleme, sunucu listesi, oyun sunucusuna giriş
+- [x] **PC:** Klavye/fare kontrolleri, Forward+ renderer, yeniden boyutlanan pencere, tam ekran
+- [x] **Yerel test:** Yerel login/game sunucusu + JSON veritabanı
 - [ ] **2. Formatlar:** TBL okuma, harita (gtd/opd), karakter ve nesne modelleri
 - [ ] **3. Oyun:** Karakter seçimi, oyuna giriş, diğer oyuncuları görme, hareket senkronu
-- [ ] **4. Savaş:** Hedef seçme, skill barı, PVP, mobil için otomatik hedefleme
+- [ ] **4. Savaş:** Hedef seçme, skill barı, PVP
 - [ ] **5. Arayüz:** Envanter, takas, pazar, sohbet, klan
-- [ ] **6. Mobil:** Android/iOS export, performans, pil, ekran boyutları
+- [ ] **6. Mobil:** Android/iOS export, dokunmatik arayüz, performans, pil, ekran boyutları
 
 ## Hile koruması ilkesi
 
