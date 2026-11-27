@@ -10,5 +10,5 @@ func _initialize() -> void:
 		printerr("Portlar açılamadı (15100 / 15001 kullanımda olabilir)")
 		quit(1)
 		return
-	print("Veritabanı: ", ProjectSettings.globalize_path(server.db.path))
+	print("Veritabanı: ", server.db.db.absolute_dir())
 	print("Hazır. Test hesabı: test / 1234 (yeni hesap adları ilk girişte otomatik oluşturulur)")

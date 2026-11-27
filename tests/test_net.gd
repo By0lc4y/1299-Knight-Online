@@ -4,7 +4,7 @@ extends SceneTree
 ## Not: Bu test istemci ile yerel sunucunun birbiriyle uyumunu doğrular. Gerçek bir
 ## 1299 sunucusuyla uyum için o sunucunun kaynağıyla karşılaştırma gerekir (README).
 
-const DB_PATH := "user://test_local_db.json"
+const DB_DIR := "user://test_db_net"
 
 var _fails := 0
 var _server: LocalServer
@@ -26,14 +26,14 @@ func _initialize() -> void:
 	_unit_tests()
 
 	print("== Yerel sunucu + istemci")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(DB_PATH))
+	TestUtil.remove_dir(DB_DIR)
 	_server = LocalServer.new()
 	_server.login_port = 0  # boş port
 	_server.game_port = 0
 	root.add_child(_server)
-	check(_server.start(LocalDB.new(DB_PATH)) == OK, "yerel sunucu açıldı")
+	check(_server.start(LocalDB.new(DB_DIR)) == OK, "yerel sunucu açıldı")
 	check(_server.db.check_login("test", "1234") == Op.AUTH_SUCCESS, "varsayılan test hesabı var")
-	check(FileAccess.get_file_as_string(DB_PATH).find("1234") == -1, "şifre düz metin saklanmıyor")
+	check(FileAccess.get_file_as_string(DB_DIR + "/accounts.json").find("1234") == -1, "şifre düz metin saklanmıyor")
 
 	_session = KOSession.new()
 	_session.debug_log = false
@@ -105,7 +105,7 @@ func _finish() -> void:
 	print("== %s" % ("TÜM TESTLER GEÇTİ" if _fails == 0 else "%d TEST BAŞARISIZ" % _fails))
 	_session.logout()
 	_server.stop()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(DB_PATH))
+	TestUtil.remove_dir(DB_DIR)
 	quit(1 if _fails else 0)
 
 

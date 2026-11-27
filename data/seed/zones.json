@@ -1,0 +1,25 @@
+{
+	"next_id": 3,
+	"rows": [
+		{
+			"id": 1,
+			"name": "Başlangıç Ovası",
+			"map": "",
+			"spawn_x": 0.0,
+			"spawn_z": 0.0,
+			"pvp": false,
+			"min_level": 1,
+			"nation": 0
+		},
+		{
+			"id": 2,
+			"name": "Sınır Vadisi",
+			"map": "",
+			"spawn_x": 20.0,
+			"spawn_z": -15.0,
+			"pvp": true,
+			"min_level": 10,
+			"nation": 0
+		}
+	]
+}

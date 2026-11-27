@@ -1,72 +1,42 @@
 class_name LocalDB
 extends RefCounted
-## Yerel test veritabanı (JSON dosyası). Sadece yerel deneme içindir.
-## Konum: user://local_db.json
-##   Windows: %APPDATA%\Godot\app_userdata\1299 Knight Online\local_db.json
-## İlk çalıştırmada "test" / "1234" hesabı otomatik oluşturulur.
-## Şifreler düz değil, tuzlu SHA-256 olarak saklanır.
+## Yerel sunucunun hesap işlemleri. Veriler GameDB tablolarında tutulur
+## (server/db/game_db.gd). İlk açılışta "test" / "1234" hesabı oluşturulur.
+## Eski sürümün user://local_db.json dosyası varsa hesaplar otomatik taşınır.
 
-const DEFAULT_PATH := "user://local_db.json"
+const LEGACY_PATH := "user://local_db.json"
 
-var path := DEFAULT_PATH
-var data := {}
+var db: GameDB
 
 
-func _init(db_path: String = DEFAULT_PATH) -> void:
-	path = db_path
-	load_or_create()
-
-
-func load_or_create() -> void:
-	if FileAccess.file_exists(path):
-		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if parsed is Dictionary:
-			data = parsed
-			return
-		push_warning("Veritabanı okunamadı, yeniden oluşturuluyor: " + path)
-	data = {
-		"version": 1,
-		"servers": [{"name": "Yerel|1", "ip": "127.0.0.1"}],
-		"accounts": {},
-	}
-	create_account("test", "1234", 1)
-	save()
-
-
-func save() -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		push_error("Veritabanı yazılamadı: " + path)
-		return
-	f.store_string(JSON.stringify(data, "\t"))
+func _init(db_dir: String = GameDB.DEFAULT_DIR, seed_dir: String = GameDB.SEED_DIR) -> void:
+	db = GameDB.new(db_dir, seed_dir)
+	if db_dir == GameDB.DEFAULT_DIR:
+		_migrate_legacy()
+	if db.count("accounts") == 0:
+		create_account("test", "1234", 1)
+	if db.count("servers") == 0:
+		db.put("servers", {"id": 1, "name": "Yerel|1", "ip": "127.0.0.1"})
 
 
 func has_account(account: String) -> bool:
-	return data["accounts"].has(account.to_lower())
+	return db.has_row("accounts", account)
 
 
 func get_account(account: String) -> Dictionary:
-	return data["accounts"].get(account.to_lower(), {})
+	return db.get_row("accounts", account)
 
 
-## nation: 0 = seçilmedi, 1 = Karus, 2 = El Morad
+## nation: 0 = seçilmedi, 1 = Ulus 1, 2 = Ulus 2
 func create_account(account: String, password: String, nation := 0) -> bool:
-	var key := account.to_lower()
-	if key == "" or data["accounts"].has(key):
+	if account.strip_edges() == "" or has_account(account):
 		return false
-	var salt := _random_hex(8)
-	data["accounts"][key] = {
-		"account": account,
-		"salt": salt,
-		"password_hash": _hash(salt, password),
-		"nation": nation,
-		"premium_hours": 0,
-		"banned": false,
-		"online": false,
-		"created": Time.get_datetime_string_from_system(),
-	}
-	save()
-	return true
+	var row := db.new_row("accounts")
+	row["account"] = account.strip_edges()
+	row["nation"] = nation
+	if db.put("accounts", row) != "":
+		return false
+	return db.set_password(account, password) == ""
 
 
 ## Op.AUTH_* kodu döner
@@ -74,24 +44,45 @@ func check_login(account: String, password: String) -> int:
 	var acc := get_account(account)
 	if acc.is_empty():
 		return Op.AUTH_NOT_FOUND
-	if acc["password_hash"] != _hash(acc["salt"], password):
+	if not db.check_password(account, password):
 		return Op.AUTH_INVALID
-	if acc.get("banned", false):
+	if acc["banned"]:
 		return Op.AUTH_BANNED
 	return Op.AUTH_SUCCESS
 
 
 func set_online(account: String, online: bool) -> void:
 	var acc := get_account(account)
-	if not acc.is_empty():
-		acc["online"] = online
-		save()
+	if not acc.is_empty() and acc["online"] != online:
+		var row := acc.duplicate()
+		row["online"] = online
+		db.put("accounts", row, account)
 
 
-static func _hash(salt: String, password: String) -> String:
-	return (salt + password).sha256_text()
+## Sunucu kapanırken / açılırken takılı kalmış online bayraklarını temizler
+func reset_online() -> void:
+	for acc in db.rows("accounts"):
+		if acc["online"]:
+			set_online(acc["account"], false)
 
 
-static func _random_hex(n: int) -> String:
-	var c := Crypto.new()
-	return c.generate_random_bytes(n).hex_encode()
+func servers() -> Array[Dictionary]:
+	return db.rows("servers")
+
+
+func _migrate_legacy() -> void:
+	if not FileAccess.file_exists(LEGACY_PATH):
+		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string(LEGACY_PATH))
+	if d is Dictionary and d.get("accounts") is Dictionary:
+		for k: String in d["accounts"]:
+			var a: Dictionary = d["accounts"][k]
+			if has_account(a.get("account", k)):
+				continue
+			var row := db.new_row("accounts")
+			for field in ["account", "nation", "premium_hours", "banned", "created", "salt", "password_hash"]:
+				if a.has(field):
+					row[field] = a[field]
+			db.put("accounts", row)
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(LEGACY_PATH),
+			ProjectSettings.globalize_path(LEGACY_PATH + ".tasindi"))

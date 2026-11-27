@@ -1,0 +1,73 @@
+{
+	"next_id": 5,
+	"rows": [
+		{
+			"id": 1,
+			"name": "Ova Kurdu",
+			"kind": 0,
+			"level": 2,
+			"hp": 120,
+			"damage": 8,
+			"defense": 2,
+			"exp_reward": 20,
+			"gold_reward": 5,
+			"aggressive": false,
+			"respawn_seconds": 30,
+			"zone": 1,
+			"pos_x": 15.0,
+			"pos_z": 10.0,
+			"model": ""
+		},
+		{
+			"id": 2,
+			"name": "Yaban Domuzu",
+			"kind": 0,
+			"level": 4,
+			"hp": 220,
+			"damage": 14,
+			"defense": 4,
+			"exp_reward": 45,
+			"gold_reward": 9,
+			"aggressive": true,
+			"respawn_seconds": 45,
+			"zone": 1,
+			"pos_x": -20.0,
+			"pos_z": 18.0,
+			"model": ""
+		},
+		{
+			"id": 3,
+			"name": "Tüccar Selim",
+			"kind": 1,
+			"level": 50,
+			"hp": 10000,
+			"damage": 0,
+			"defense": 100,
+			"exp_reward": 0,
+			"gold_reward": 0,
+			"aggressive": false,
+			"respawn_seconds": 0,
+			"zone": 1,
+			"pos_x": 4.0,
+			"pos_z": -6.0,
+			"model": ""
+		},
+		{
+			"id": 4,
+			"name": "Sınır Bekçisi",
+			"kind": 3,
+			"level": 60,
+			"hp": 20000,
+			"damage": 200,
+			"defense": 150,
+			"exp_reward": 0,
+			"gold_reward": 0,
+			"aggressive": false,
+			"respawn_seconds": 60,
+			"zone": 2,
+			"pos_x": 22.0,
+			"pos_z": -12.0,
+			"model": ""
+		}
+	]
+}

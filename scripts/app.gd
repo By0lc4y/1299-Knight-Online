@@ -1,9 +1,17 @@
 extends Node
 ## Uygulama geneli (autoload "App").
 ## - F11: tam ekran / pencere geçişi
-## - Yerel test sunucusunu (server/local_server.gd) sahneler arasında yaşatır
+## - Yerel veritabanı ve test sunucusunu (server/local_server.gd) sahneler arasında yaşatır
 
 var local_server: LocalServer
+var _local_db: LocalDB
+
+
+## Yerel sunucu ve veritabanı editörünün ortak kullandığı veritabanı
+func get_local_db() -> LocalDB:
+	if _local_db == null:
+		_local_db = LocalDB.new()
+	return _local_db
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -20,7 +28,7 @@ func start_local_server() -> bool:
 		local_server = LocalServer.new()
 		local_server.name = "LocalServer"
 		add_child(local_server)
-	return local_server.start() == OK
+	return local_server.start(get_local_db()) == OK
 
 
 func stop_local_server() -> void:

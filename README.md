@@ -30,10 +30,35 @@ Giriş ekranındaki kutu işaretliyse oyunun içinde otomatik başlar (portlar 1
 godot --headless -s res://server/run_local_server.gd
 ```
 
-Veritabanı bir JSON dosyası (`user://local_db.json`):
-Windows'ta `%APPDATA%\Godot\app_userdata\1299 Knight Online\local_db.json`.
-Hesaplar, şifrenin tuzlu SHA-256 özeti, ırk, premium süresi, online durumu burada tutulur.
-Dosyayı silersen ilk açılışta `test / 1234` ile yeniden oluşur.
+Veritabanı, her tablosu ayrı bir JSON dosyası olan bir klasör (`user://db`):
+Windows'ta `%APPDATA%\Godot\app_userdata\1299 Knight Online\db\`.
+Klasörü silersen ilk açılışta `test / 1234` hesabı ve örnek içerikle yeniden oluşur.
+
+## Veritabanı ve editör
+
+| Tablo | İçerik |
+|---|---|
+| `accounts` | Hesaplar (şifre tuzlu SHA-256), ulus, yetki, premium, ban |
+| `characters` | Karakterler: hesap, ad (benzersiz), sınıf, seviye, statlar, konum |
+| `items` | Itemler: tür, slot, seviye/sınıf şartı, hasar, savunma, fiyat, ikon/model yolu |
+| `skills` | Skiller: sınıf, mana, cooldown, menzil, hedef, hasar, efekt |
+| `npcs` | NPC / canavarlar: tür, seviye, can, ödüller, bölge ve konum |
+| `zones` | Bölgeler: harita sahnesi, doğma noktası, PVP, seviye şartı |
+| `servers` | Sunucu listesinde görünen sunucular |
+
+- **Şema:** `server/db/db_schema.gd`. Yeni bir alan eklemek için ilgili tabloya bir satır eklemen
+  yeterli; editör formu ve doğrulama kendiliğinden güncellenir.
+- **Editör:** Giriş ekranında **Veritabanı Editörü**. Tablolar sekmelerde; arama, yeni, kopyala,
+  sil, kaydet (Ctrl+S). Bir kayda bağlı başka kayıt varsa silmeye izin vermez.
+- **İçe / dışa aktarma:** CSV (Excel'de açılır, `;` ayraçlı, UTF-8) ve JSON. Aynı numaralı kayıtlar
+  güncellenir, yeniler eklenir. Toplu veri girişi için tabloyu CSV'ye aktarıp Excel'de doldurup geri
+  alabilirsin.
+- **Takımla paylaşma:** Projeyi Godot editöründen çalıştırırken **Projeye kaydet (data/seed)**
+  içerik tablolarını repodaki `data/seed/` klasörüne yazar. Commit edince herkes aynı içeriği alır;
+  yeni kurulumlar bu içerikle başlar.
+- **Asset'ler:** `icon`, `model`, `map` alanları `res://` altındaki dosyalara yol tutar.
+  Kendi asset'lerinizi `assets/` altına koyup editördeki `...` düğmesiyle seçebilirsiniz.
+- `data/seed/` içindeki örnek itemler, skiller ve NPC'ler bu proje için uydurulmuş yer tutuculardır.
 
 Şu an desteklenen: login, sunucu listesi, oyun sunucusuna şifreli giriş.
 Karakter seçimi / oluşturma sonraki adım.
@@ -69,6 +94,7 @@ python3 tools/make_manifest.py KLASÖR --version 12
 ## Testler
 
 ```
+godot --headless -s res://tests/test_db.gd        # veritabanı, CSV, editör
 godot --headless -s res://tests/test_net.gd       # paket, şifreleme, yerel sunucu akışı
 godot --headless -s res://tests/test_login_ui.gd  # giriş ekranından dünyaya kadar
 ```
@@ -80,7 +106,9 @@ scenes/          login.tscn (ana sahne), world.tscn (test dünyası)
 scripts/world/   Oyuncu, kamera, dünya
 scripts/ui/      Giriş ekranı, dokunmatik joystick (sadece dokunmatik cihazda)
 scripts/net/     Bağlantı, paket okuma/yazma, JvCryption, opcode'lar, oturum akışı (autoload "Net")
-server/          Yerel test sunucusu + JSON veritabanı
+server/          Yerel test sunucusu; server/db/ veritabanı ve şema
+scripts/tools/   Veritabanı editörü
+data/seed/       Başlangıç içeriği (item, skill, npc, bölge, sunucu)
 tests/           Headless testler
 launcher/        Launcher (ayrı Godot projesi)
 tools/           Derleme araçları (manifest üretici)
@@ -104,6 +132,7 @@ olarak konsola yazılır) şunlara bak:
 - [x] **1. Ağ:** Login bağlantısı, giriş paketi, şifreleme, sunucu listesi, oyun sunucusuna giriş
 - [x] **PC:** Klavye/fare kontrolleri, Forward+ renderer, yeniden boyutlanan pencere, tam ekran
 - [x] **Yerel test:** Yerel login/game sunucusu + JSON veritabanı
+- [x] **Veritabanı:** Tablolar, şema, doğrulama, CSV/JSON, editör
 - [x] **Launcher:** Manifest tabanlı patch indirme, otomatik Windows derlemesi
 - [ ] **Patch barındırma:** Patch dosyalarının herkese açık bir adrese yüklenmesi
 - [ ] **2. Formatlar:** TBL okuma, harita (gtd/opd), karakter ve nesne modelleri

@@ -45,6 +45,7 @@ jobs:
       - name: İçe aktar ve test et
         run: |
           ~/godot/godot --headless --import || true
+          ~/godot/godot --headless -s res://tests/test_db.gd
           ~/godot/godot --headless -s res://tests/test_net.gd
           ~/godot/godot --headless -s res://tests/test_login_ui.gd
 

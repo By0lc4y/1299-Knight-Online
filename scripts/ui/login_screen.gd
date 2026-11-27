@@ -83,6 +83,12 @@ func _build_ui() -> void:
 	_login_btn.pressed.connect(_on_login_pressed)
 	_login_box.add_child(_login_btn)
 
+	var editor := Button.new()
+	editor.text = "Veritabanı Editörü"
+	editor.flat = true
+	editor.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/db_editor.tscn"))
+	_login_box.add_child(editor)
+
 	var offline := Button.new()
 	offline.text = "Çevrimdışı test (sunucusuz)"
 	offline.flat = true

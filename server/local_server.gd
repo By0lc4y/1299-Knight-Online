@@ -24,6 +24,7 @@ var _conns: Array[Dictionary] = []
 
 func start(database: LocalDB = null) -> Error:
 	db = database if database != null else LocalDB.new()
+	db.reset_online()
 	var err := _login_srv.listen(login_port, "127.0.0.1")
 	if err != OK:
 		return err
@@ -152,7 +153,7 @@ func _handle_login(c: Dictionary, opcode: int, r: KOReader) -> void:
 				p.write_u16(int(db.get_account(acc).get("premium_hours", 0))).write_string(acc)
 			_send(c, p)
 		Op.LS_SERVERLIST:
-			var list: Array = db.data["servers"]
+			var list := db.servers()
 			var p := KOPacket.new(opcode).write_u8(list.size())
 			for s: Dictionary in list:
 				p.write_string(s["ip"]).write_string(s["name"]).write_u16(_online_count())
