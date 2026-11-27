@@ -27,6 +27,9 @@ jobs:
         Copy-Item bin/Release-Win32/*.dll paket/sunucu/ -ErrorAction SilentlyContinue
         Copy-Item bin/Release-Win32/*.ini paket/sunucu/ -ErrorAction SilentlyContinue
         Copy-Item db/* paket/db/
+        Copy-Item -Recurse assets/Server/MAP paket/sunucu/MAP
+        Copy-Item -Recurse assets/Server/QUESTS paket/sunucu/QUESTS
+        Copy-Item db/baslat.cmd paket/sunucu/
         Get-ChildItem -Recurse paket | Select-Object FullName, Length
 
     - name: Paketi yukle
