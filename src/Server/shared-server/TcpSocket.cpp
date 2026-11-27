@@ -247,6 +247,18 @@ void TcpSocket::InitSocket()
 	_sendInProgress    = false;
 	_pendingDisconnect = false;
 
+	// Disable Nagle's algorithm. Game packets are tiny and latency sensitive
+	// (e.g. an attack goes client -> Ebenezer -> AIServer -> Ebenezer -> client);
+	// with Nagle + delayed ACKs each hop can be held back for up to ~200ms.
+	if (_socket != nullptr && _socket->is_open())
+	{
+		asio::error_code ec;
+		_socket->set_option(asio::ip::tcp::no_delay(true), ec);
+		if (ec)
+			spdlog::warn("TcpSocket({})::InitSocket: failed to set no_delay: {} [socketId={}]",
+				GetImplName(), ec.message(), _socketId);
+	}
+
 	Initialize();
 }
 
