@@ -19,6 +19,9 @@ jobs:
     - name: Sunucuyu derle
       run: msbuild /m /p:Configuration=Release /p:Platform=Win32 Server.slnx
 
+    - name: Oyun client'ini derle (KnightOnLine.exe, varliklar haric)
+      run: msbuild /m /p:Configuration=Release /p:Platform=Win32 /p:NO_CLIENT_ASSETS="1" Client.slnx
+
     - name: Paketle
       shell: pwsh
       run: |
@@ -27,6 +30,11 @@ jobs:
         Copy-Item bin/Release-Win32/*.dll paket/sunucu/ -ErrorAction SilentlyContinue
         Copy-Item bin/Release-Win32/*.ini paket/sunucu/ -ErrorAction SilentlyContinue
         Copy-Item db/* paket/db/
+        New-Item -ItemType Directory -Force paket/client | Out-Null
+        Copy-Item bin/Release-Win32/KnightOnLine.exe paket/client/
+        Copy-Item bin/Release-Win32/Option.exe paket/client/ -ErrorAction SilentlyContinue
+        Get-ChildItem bin/Release-Win32 -Filter *.dll | Copy-Item -Destination paket/client/
+        Get-ChildItem -Recurse bin/Release-Win32 -Include *.exe,*.dll | Select-Object FullName, Length
         Copy-Item -Recurse assets/Server/MAP paket/sunucu/MAP
         Copy-Item -Recurse assets/Server/QUESTS paket/sunucu/QUESTS
         Copy-Item db/baslat.cmd paket/sunucu/
