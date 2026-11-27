@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -8,10 +9,6 @@ namespace KOEditor
 {
     public class MainForm : Form
     {
-        static readonly string[] EquipNames = {
-            "Sag kupe", "Kask", "Sol kupe", "Kolye", "Zirh (gogus)", "Omuz / pelerin", "Sag el",
-            "Kemer", "Sol el", "Sag yuzuk", "Pantolon", "Sol yuzuk", "Eldiven", "Ayakkabi" };
-
         static readonly Dictionary<int, string> ZoneNames = new Dictionary<int, string> {
             {1, "Luferson Kalesi (Karus)"}, {2, "El Morad Kalesi"}, {11, "Karus Eslant"},
             {12, "El Morad Eslant"}, {21, "Moradon"}, {30, "Delos"}, {48, "Arena"} };
@@ -19,202 +16,377 @@ namespace KOEditor
         class AuthOpt { public byte V; public string T; public override string ToString() { return T; } }
         class ZoneOpt { public ZoneStart Z; public override string ToString() {
             string n; return Z.ZoneId + " - " + (ZoneNames.TryGetValue(Z.ZoneId, out n) ? n : "Bolge " + Z.ZoneId); } }
+        class FilterOpt { public string T; public int[] K; public override string ToString() { return T; } }
+
+        static readonly Color Gold = Color.FromArgb(214, 178, 96);
+        static readonly Color DarkBg = Color.FromArgb(34, 31, 28);
+        static readonly Color PanelBg = Color.FromArgb(48, 44, 40);
 
         Db _db;
+        ClientData _cd;
         CharInfo _cur;
-        Dictionary<int, ItemRow> _names = new Dictionary<int, ItemRow>();
-        bool _dirty;
+        readonly Dictionary<int, ItemRow> _items = new Dictionary<int, ItemRow>();
+        bool _dirty, _loading, _suppressLoad;
 
-        TextBox tbServer, tbCharFilter, tbItemSearch;
+        TextBox tbServer, tbClient, tbCharFilter, tbItemSearch;
         CheckBox cbSqlLogin;
-        ListBox lbChars, lbItems;
-        Label lblInfo, lblStatus;
-        NumericUpDown nLevel, nExp, nGold, nNp, nStr, nSta, nDex, nInt, nCha, nPts, nCount, nDur;
-        ComboBox cbAuth, cbZone;
-        DataGridView grid;
+        ListBox lbChars;
+        Label lblName, lblInfo, lblStatus, lblClientState;
+        NumericUpDown nLevel, nExp, nGold, nNp, nStr, nSta, nDex, nInt, nCha, nPts, nNewCount;
+        ComboBox cbAuth, cbZone, cbFilter;
+        ListView lvItems;
+        ImageList ilItems;
+        InventoryView inv;
         Button btnSave;
 
-        public MainForm()
+        readonly string[] _args;
+
+        public MainForm(string[] args)
         {
+            _args = args ?? new string[0];
             Text = "Myko Karakter Editoru";
             Font = new Font("Segoe UI", 9f);
-            Size = new Size(1000, 700);
-            MinimumSize = new Size(900, 600);
+            Size = new Size(1180, 800);
+            MinimumSize = new Size(1000, 700);
             StartPosition = FormStartPosition.CenterScreen;
+            BackColor = DarkBg;
+            ForeColor = Color.Gainsboro;
 
-            // --- ust: baglanti ---
-            var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(6) };
-            top.Controls.Add(new Label { Text = "SQL sunucu:", AutoSize = true, Margin = new Padding(0, 6, 4, 0) });
-            tbServer = new TextBox { Text = @".\SQLEXPRESS", Width = 160 };
+            Controls.Add(BuildTabs());
+            Controls.Add(BuildHeader());
+            Controls.Add(BuildLeft());
+            Controls.Add(BuildBottom());
+            Controls.Add(BuildTop());
+
+            LoadSettings();
+            FormClosing += (s, e) => {
+                if (_dirty && MessageBox.Show("Kaydedilmemis degisiklikler var. Yine de kapatilsin mi?", Text,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) { e.Cancel = true; return; }
+                SaveSettings();
+            };
+            Shown += (s, e) => { LoadClientData(); AutoStart(); };
+        }
+
+        // ================= yerlesim =================
+        Control BuildTop()
+        {
+            var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(8, 6, 8, 0), BackColor = PanelBg, WrapContents = false };
+            Func<string, Label> L = t => new Label { Text = t, AutoSize = true, Margin = new Padding(0, 6, 4, 0) };
+            top.Controls.Add(L("SQL sunucu:"));
+            tbServer = new TextBox { Text = @".\SQLEXPRESS", Width = 130 };
             top.Controls.Add(tbServer);
-            cbSqlLogin = new CheckBox { Text = "knight / knight ile baglan", AutoSize = true, Margin = new Padding(10, 4, 0, 0) };
+            cbSqlLogin = new CheckBox { Text = "knight/knight", AutoSize = true, Margin = new Padding(6, 5, 12, 0) };
             top.Controls.Add(cbSqlLogin);
-            var btnConnect = new Button { Text = "Baglan", Width = 90 };
-            btnConnect.Click += (s, e) => Connect();
-            top.Controls.Add(btnConnect);
+            top.Controls.Add(L("Oyun klasoru:"));
+            tbClient = new TextBox { Text = @"C:\KOVeri", Width = 200 };
+            top.Controls.Add(tbClient);
+            var bBrowse = Btn("Sec...", 60);
+            bBrowse.Click += (s, e) => {
+                using (var d = new FolderBrowserDialog { Description = "Oyunun veri klasorunu sec (icinde UI, Data, Item klasorleri olan)", SelectedPath = tbClient.Text })
+                    if (d.ShowDialog(this) == DialogResult.OK) { tbClient.Text = d.SelectedPath; LoadClientData(); }
+            };
+            top.Controls.Add(bBrowse);
+            var bConnect = Btn("Baglan", 90);
+            bConnect.Font = new Font(Font, FontStyle.Bold);
+            bConnect.Click += (s, e) => { LoadClientData(); Connect(); };
+            top.Controls.Add(bConnect);
+            lblClientState = new Label { AutoSize = true, Margin = new Padding(10, 6, 0, 0), ForeColor = Color.DarkGray };
+            top.Controls.Add(lblClientState);
+            return top;
+        }
 
-            // --- sol: karakter listesi ---
-            var left = new Panel { Dock = DockStyle.Left, Width = 220, Padding = new Padding(6) };
+        Button Btn(string t, int w)
+        {
+            var b = new Button { Text = t, Width = w, Height = 26, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(70, 62, 50), ForeColor = Color.White };
+            b.FlatAppearance.BorderColor = Gold;
+            return b;
+        }
+
+        Control BuildLeft()
+        {
+            var left = new Panel { Dock = DockStyle.Left, Width = 200, Padding = new Padding(8), BackColor = PanelBg };
             tbCharFilter = new TextBox { Dock = DockStyle.Top };
             tbCharFilter.TextChanged += (s, e) => RefreshChars();
-            lbChars = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+            lbChars = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, BackColor = DarkBg, ForeColor = Color.White,
+                BorderStyle = BorderStyle.None, Font = new Font("Segoe UI", 10f), ItemHeight = 20 };
             lbChars.SelectedIndexChanged += (s, e) => LoadSelected();
             left.Controls.Add(lbChars);
+            left.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 6 });
             left.Controls.Add(tbCharFilter);
-            left.Controls.Add(new Label { Text = "Karakter ara:", Dock = DockStyle.Top, Height = 18 });
+            left.Controls.Add(new Label { Text = "KARAKTERLER  (ara)", Dock = DockStyle.Top, Height = 20, ForeColor = Gold, Font = new Font(Font, FontStyle.Bold) });
+            return left;
+        }
 
-            // --- alt: kaydet ---
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(6) };
-            btnSave = new Button { Text = "KAYDET", Dock = DockStyle.Right, Width = 160, Enabled = false,
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+        Control BuildHeader()
+        {
+            var p = new Panel { Dock = DockStyle.Top, Height = 54, BackColor = Color.FromArgb(40, 36, 32), Padding = new Padding(12, 6, 12, 4) };
+            lblName = new Label { Dock = DockStyle.Top, Height = 26, Font = new Font("Segoe UI", 13f, FontStyle.Bold), ForeColor = Gold, Text = "Karakter secilmedi" };
+            lblInfo = new Label { Dock = DockStyle.Top, Height = 20, ForeColor = Color.Silver };
+            p.Controls.Add(lblInfo);
+            p.Controls.Add(lblName);
+            return p;
+        }
+
+        Control BuildBottom()
+        {
+            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 48, Padding = new Padding(8), BackColor = PanelBg };
+            btnSave = new Button { Text = "KAYDET", Dock = DockStyle.Right, Width = 170, Enabled = false, FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(120, 90, 30), ForeColor = Color.White, Font = new Font("Segoe UI", 11f, FontStyle.Bold) };
+            btnSave.FlatAppearance.BorderColor = Gold;
             btnSave.Click += (s, e) => Save();
-            lblStatus = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft,
+            lblStatus = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.Gainsboro,
                 Text = "Once 'Baglan' tusuna bas. Duzenlemeden once karakter oyundan CIKMIS olmali." };
             bottom.Controls.Add(lblStatus);
             bottom.Controls.Add(btnSave);
+            return bottom;
+        }
 
-            // --- orta: sekmeler ---
-            var tabs = new TabControl { Dock = DockStyle.Fill };
-            tabs.TabPages.Add(BuildStatsTab());
+        Control BuildTabs()
+        {
+            var tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Point(14, 5) };
             tabs.TabPages.Add(BuildInventoryTab());
+            tabs.TabPages.Add(BuildStatsTab());
+            tabs.TabPages.Add(BuildGmTab());
+            return tabs;
+        }
 
-            Controls.Add(tabs);
-            Controls.Add(left);
-            Controls.Add(bottom);
-            Controls.Add(top);
+        TabPage BuildInventoryTab()
+        {
+            var page = new TabPage("  Envanter  ") { BackColor = DarkBg };
 
-            FormClosing += (s, e) => {
-                if (_dirty && MessageBox.Show("Kaydedilmemis degisiklikler var. Yine de kapatilsin mi?", Text,
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) e.Cancel = true;
+            var invHost = new Panel { Dock = DockStyle.Left, Width = 390, AutoScroll = true, BackColor = DarkBg, Padding = new Padding(10) };
+            inv = new InventoryView { Location = new Point(10, 10) };
+            inv.Lookup = Lookup;
+            inv.NewItemCount = () => (int)nNewCount.Value;
+            inv.Changed += () => { MarkDirty(); };
+            inv.Message += m => Status(m);
+            inv.EditRequested += EditSlot;
+            invHost.Controls.Add(inv);
+
+            var side = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10), BackColor = DarkBg };
+            var title = new Label { Text = "ESYA EKLE", Dock = DockStyle.Top, Height = 22, ForeColor = Gold, Font = new Font(Font, FontStyle.Bold) };
+
+            var row1 = new TableLayoutPanel { Dock = DockStyle.Top, Height = 32, ColumnCount = 3 };
+            row1.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 220));
+            row1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            row1.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70));
+            cbFilter = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
+            foreach (var f in ItemInfo.Filters) cbFilter.Items.Add(new FilterOpt { T = f.Key, K = f.Value });
+            cbFilter.SelectedIndex = 0;
+            cbFilter.SelectedIndexChanged += (s, e) => SearchItems();
+            tbItemSearch = new TextBox { Dock = DockStyle.Fill };
+            tbItemSearch.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { SearchItems(); e.SuppressKeyPress = true; } };
+            var bSearch = Btn("Ara", 64);
+            bSearch.Dock = DockStyle.Fill;
+            bSearch.Click += (s, e) => SearchItems();
+            row1.Controls.Add(cbFilter, 0, 0); row1.Controls.Add(tbItemSearch, 1, 0); row1.Controls.Add(bSearch, 2, 0);
+
+            ilItems = new ImageList { ImageSize = new Size(32, 32), ColorDepth = ColorDepth.Depth32Bit };
+            lvItems = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false,
+                SmallImageList = ilItems, BackColor = Color.FromArgb(24, 22, 20), ForeColor = Color.White, HideSelection = false,
+                BorderStyle = BorderStyle.FixedSingle };
+            lvItems.Columns.Add("Esya", 250);
+            lvItems.Columns.Add("Tur", 130);
+            lvItems.Columns.Add("Sv", 40);
+            lvItems.Columns.Add("No", 90);
+            lvItems.ItemDrag += (s, e) => {
+                var it = ((ListViewItem)e.Item).Tag as ItemRow;
+                if (it != null) lvItems.DoDragDrop(it, DragDropEffects.Copy);
             };
+            lvItems.DoubleClick += (s, e) => AddSelectedToBag();
+            lvItems.ShowItemToolTips = true;
+
+            var row2 = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 36, WrapContents = false };
+            row2.Controls.Add(new Label { Text = "Adet:", AutoSize = true, Margin = new Padding(0, 8, 4, 0) });
+            nNewCount = new NumericUpDown { Minimum = 1, Maximum = Db.ItemCountMax, Value = 1, Width = 80, Margin = new Padding(0, 5, 10, 0) };
+            row2.Controls.Add(nNewCount);
+            var bAdd = Btn("Cantaya ekle", 120);
+            bAdd.Margin = new Padding(0, 3, 0, 0);
+            bAdd.Click += (s, e) => AddSelectedToBag();
+            row2.Controls.Add(bAdd);
+
+            var help = new Label { Dock = DockStyle.Bottom, Height = 64, ForeColor = Color.DarkGray,
+                Text = "Listeden bir esyayi envantere SURUKLE ya da cift tikla (cantaya ekler).\r\n" +
+                       "Envanterde: surukle = tasi / giydir,  cift tik = giydir veya cikar,  sag tik = menu.\r\n" +
+                       "Silmek icin esyayi cop kutusuna (sag alttaki kirmizi kutu) surukle." };
+
+            side.Controls.Add(lvItems);
+            side.Controls.Add(row1);
+            side.Controls.Add(title);
+            side.Controls.Add(help);
+            side.Controls.Add(row2);
+
+            page.Controls.Add(side);
+            page.Controls.Add(invHost);
+            return page;
         }
 
         NumericUpDown Num(decimal min, decimal max)
         {
-            var n = new NumericUpDown { Minimum = min, Maximum = max, Width = 140, ThousandsSeparator = true };
+            var n = new NumericUpDown { Minimum = min, Maximum = max, Width = 150, ThousandsSeparator = true };
             n.ValueChanged += (s, e) => MarkDirty();
             return n;
         }
 
+        GroupBox Group(string title, int x, int y, int w, int h)
+        {
+            return new GroupBox { Text = title, Location = new Point(x, y), Size = new Size(w, h), ForeColor = Gold };
+        }
+
+        void AddRow(GroupBox g, int row, string label, Control c)
+        {
+            g.Controls.Add(new Label { Text = label, Location = new Point(14, 28 + row * 32), AutoSize = true, ForeColor = Color.Gainsboro });
+            c.Location = new Point(180, 25 + row * 32);
+            g.Controls.Add(c);
+        }
+
         TabPage BuildStatsTab()
         {
-            var page = new TabPage("Ozellikler");
-            var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(10), AutoScroll = true };
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            var page = new TabPage("  Ozellikler  ") { BackColor = DarkBg, AutoScroll = true };
 
-            lblInfo = new Label { AutoSize = true, Text = "-", Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            t.Controls.Add(new Label { Text = "Karakter:", AutoSize = true }, 0, 0);
-            t.Controls.Add(lblInfo, 1, 0);
+            var g1 = Group("Temel", 14, 12, 360, 170);
+            AddRow(g1, 0, "Seviye (1-80)", nLevel = Num(1, 80));
+            AddRow(g1, 1, "Tecrube (Exp)", nExp = Num(0, int.MaxValue));
+            AddRow(g1, 2, "Para (Noah)", nGold = Num(0, int.MaxValue));
+            AddRow(g1, 3, "Ulusal puan (NP)", nNp = Num(0, int.MaxValue));
 
-            int row = 1;
-            Action<string, Control> add = (label, c) => {
-                t.Controls.Add(new Label { Text = label, AutoSize = true, Margin = new Padding(3, 6, 3, 3) }, 0, row);
-                t.Controls.Add(c, 1, row);
-                row++;
-            };
-            add("Seviye (1-80)", nLevel = Num(1, 80));
-            add("Tecrube (Exp)", nExp = Num(0, int.MaxValue));
-            add("Para (Noah)", nGold = Num(0, int.MaxValue));
-            add("Ulusal puan (NP)", nNp = Num(0, int.MaxValue));
-            add("Guc (STR)", nStr = Num(0, 255));
-            add("Dayaniklilik / HP (STA)", nSta = Num(0, 255));
-            add("Ceviklik (DEX)", nDex = Num(0, 255));
-            add("Zeka (INT)", nInt = Num(0, 255));
-            add("Buyu gucu (MP)", nCha = Num(0, 255));
-            add("Dagitilmamis puan", nPts = Num(0, 255));
+            var g2 = Group("Statlar", 14, 192, 360, 240);
+            AddRow(g2, 0, "Guc (STR)", nStr = Num(0, 255));
+            AddRow(g2, 1, "Dayaniklilik / HP (STA)", nSta = Num(0, 255));
+            AddRow(g2, 2, "Ceviklik (DEX)", nDex = Num(0, 255));
+            AddRow(g2, 3, "Zeka (INT)", nInt = Num(0, 255));
+            AddRow(g2, 4, "Buyu gucu (MP)", nCha = Num(0, 255));
+            AddRow(g2, 5, "Dagitilmamis puan", nPts = Num(0, 255));
 
+            var g3 = Group("Yetki ve konum", 390, 12, 420, 170);
             cbAuth = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
             cbAuth.Items.AddRange(new object[] {
                 new AuthOpt { V = 0, T = "GM (yonetici)" }, new AuthOpt { V = 1, T = "Normal oyuncu" },
                 new AuthOpt { V = 11, T = "Sohbet yasakli" }, new AuthOpt { V = 255, T = "Yasakli (ban)" } });
             cbAuth.SelectedIndexChanged += (s, e) => MarkDirty();
-            add("Yetki", cbAuth);
-
+            AddRow(g3, 0, "Yetki", cbAuth);
             cbZone = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
             cbZone.SelectedIndexChanged += (s, e) => MarkDirty();
-            add("Bolge (isinla)", cbZone);
-            t.Controls.Add(new Label { AutoSize = true, ForeColor = Color.DimGray,
-                Text = "Bolge degisirse karakter o bolgenin baslangic noktasina konur.\r\nTakilan karakteri kurtarmak icin Moradon'u sec." }, 1, row);
+            AddRow(g3, 1, "Bolge (isinla)", cbZone);
+            g3.Controls.Add(new Label { Location = new Point(14, 96), Size = new Size(395, 60), ForeColor = Color.DarkGray,
+                Text = "Bolge degisirse karakter o bolgenin baslangic noktasina konur. Takilan karakteri kurtarmak icin Moradon'u sec. GM komutlari icin 'GM Komutlari' sekmesine bak." });
 
-            page.Controls.Add(t);
+            page.Controls.Add(g1); page.Controls.Add(g2); page.Controls.Add(g3);
             return page;
         }
 
-        TabPage BuildInventoryTab()
+        TabPage BuildGmTab()
         {
-            var page = new TabPage("Envanter");
-
-            grid = new DataGridView {
-                Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-                SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false, RowHeadersVisible = false,
-                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window };
-            grid.Columns.Add("slot", "Yuva");
-            grid.Columns.Add("num", "Esya no");
-            grid.Columns.Add("name", "Esya adi");
-            grid.Columns.Add("dur", "Dayaniklilik");
-            grid.Columns.Add("cnt", "Adet");
-            grid.Columns[0].FillWeight = 60; grid.Columns[1].FillWeight = 50; grid.Columns[2].FillWeight = 140;
-            grid.Columns[3].FillWeight = 40; grid.Columns[4].FillWeight = 35;
-            grid.SelectionChanged += (s, e) => {
-                var sl = SelectedSlot();
-                if (sl != null && !sl.IsEmpty) { nCount.Value = Clamp(sl.Count, 1, Db.ItemCountMax); nDur.Value = Clamp(sl.Durability, 0, 32767); }
+            var page = new TabPage("  GM Komutlari (OKU)  ") { BackColor = DarkBg, Padding = new Padding(10) };
+            var notes = new Label { Dock = DockStyle.Top, Height = 78, Text = GmCommands.Notes, ForeColor = Color.Gainsboro };
+            var lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BackColor = Color.FromArgb(24, 22, 20),
+                ForeColor = Color.White, ShowGroups = true, BorderStyle = BorderStyle.FixedSingle };
+            lv.Columns.Add("Komut", 190);
+            lv.Columns.Add("Ne yapar", 520);
+            lv.Columns.Add("Ornek (cift tikla = kopyala)", 230);
+            var groups = new Dictionary<string, ListViewGroup>();
+            foreach (var c in GmCommands.All)
+            {
+                ListViewGroup g;
+                if (!groups.TryGetValue(c.Group, out g)) { g = new ListViewGroup(c.Group); groups[c.Group] = g; lv.Groups.Add(g); }
+                var li = new ListViewItem(new[] { c.Command, c.What, c.Example }, g) { ToolTipText = c.What, Tag = c };
+                lv.Items.Add(li);
+            }
+            lv.ShowItemToolTips = true;
+            lv.DoubleClick += (s, e) => {
+                if (lv.SelectedItems.Count == 0) return;
+                var c = (GmCommands.Cmd)lv.SelectedItems[0].Tag;
+                try { Clipboard.SetText(c.Example.Trim('"')); Status("Panoya kopyalandi: " + c.Example); } catch { }
             };
-
-            var side = new Panel { Dock = DockStyle.Right, Width = 330, Padding = new Padding(6) };
-            var searchRow = new Panel { Dock = DockStyle.Top, Height = 28 };
-            tbItemSearch = new TextBox { Dock = DockStyle.Fill };
-            tbItemSearch.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { SearchItems(); e.SuppressKeyPress = true; } };
-            var btnSearch = new Button { Text = "Ara", Dock = DockStyle.Right, Width = 60 };
-            btnSearch.Click += (s, e) => SearchItems();
-            searchRow.Controls.Add(tbItemSearch);
-            searchRow.Controls.Add(btnSearch);
-
-            lbItems = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
-
-            var actions = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 200, ColumnCount = 2 };
-            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
-            nCount = new NumericUpDown { Minimum = 1, Maximum = Db.ItemCountMax, Value = 1, Width = 100 };
-            nDur = new NumericUpDown { Minimum = 0, Maximum = 32767, Value = 0, Width = 100 };
-            actions.Controls.Add(new Label { Text = "Adet:", AutoSize = true, Margin = new Padding(3, 6, 3, 3) }, 0, 0);
-            actions.Controls.Add(nCount, 1, 0);
-            actions.Controls.Add(new Label { Text = "Dayaniklilik:", AutoSize = true, Margin = new Padding(3, 6, 3, 3) }, 0, 1);
-            actions.Controls.Add(nDur, 1, 1);
-            var bAddFree = new Button { Text = "Bos canta yuvasina ekle", Dock = DockStyle.Fill, Height = 30 };
-            var bPut = new Button { Text = "Secili yuvaya koy", Dock = DockStyle.Fill, Height = 30 };
-            var bUpd = new Button { Text = "Adet / dayanikliligi guncelle", Dock = DockStyle.Fill, Height = 30 };
-            var bDel = new Button { Text = "Secili yuvayi bosalt", Dock = DockStyle.Fill, Height = 30 };
-            bAddFree.Click += (s, e) => AddToFree();
-            bPut.Click += (s, e) => PutSelected();
-            bUpd.Click += (s, e) => UpdateSelected();
-            bDel.Click += (s, e) => ClearSelected();
-            actions.Controls.Add(bAddFree, 0, 2); actions.SetColumnSpan(bAddFree, 2);
-            actions.Controls.Add(bPut, 0, 3); actions.SetColumnSpan(bPut, 2);
-            actions.Controls.Add(bUpd, 0, 4); actions.SetColumnSpan(bUpd, 2);
-            actions.Controls.Add(bDel, 0, 5); actions.SetColumnSpan(bDel, 2);
-
-            side.Controls.Add(lbItems);
-            side.Controls.Add(searchRow);
-            side.Controls.Add(new Label { Text = "Esya ara (isim veya numara, Enter):", Dock = DockStyle.Top, Height = 18 });
-            side.Controls.Add(actions);
-
-            page.Controls.Add(grid);
-            page.Controls.Add(side);
+            page.Controls.Add(lv);
+            page.Controls.Add(notes);
             return page;
         }
 
-        static decimal Clamp(decimal v, decimal min, decimal max) { return v < min ? min : (v > max ? max : v); }
+        // Komut satiri: KOEditor.exe --auto <sql sunucu> <oyun klasoru> <karakter> [sekme] [arama]
+        // (kisayol olusturup her acilista otomatik baglanmak icin de kullanilabilir)
+        void AutoStart()
+        {
+            if (_args.Length < 3 || _args[0] != "--auto") return;
+            tbServer.Text = _args[1];
+            cbSqlLogin.Checked = true;
+            tbClient.Text = _args[2];
+            LoadClientData();
+            Connect();
+            if (_args.Length > 3) lbChars.SelectedItem = _args[3];
+            if (_args.Length > 5) { tbItemSearch.Text = _args[5]; SearchItems(); }
+            if (_args.Length > 4) ((TabControl)tbItemSearch.Parent.Parent.Parent.Parent).SelectedIndex = int.Parse(_args[4]);
+        }
 
-        void MarkDirty() { if (_cur != null && !_loading) { _dirty = true; btnSave.Text = "KAYDET *"; } }
-        bool _loading;
+        // ================= ayarlar =================
+        static string SettingsPath
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KOEditor", "ayarlar.txt"); }
+        }
 
+        void LoadSettings()
+        {
+            try
+            {
+                if (!File.Exists(SettingsPath)) return;
+                foreach (var line in File.ReadAllLines(SettingsPath))
+                {
+                    int i = line.IndexOf('='); if (i < 0) continue;
+                    string k = line.Substring(0, i), v = line.Substring(i + 1);
+                    if (k == "server") tbServer.Text = v;
+                    else if (k == "client") tbClient.Text = v;
+                    else if (k == "sqllogin") cbSqlLogin.Checked = v == "1";
+                }
+            }
+            catch { }
+        }
+
+        void SaveSettings()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
+                File.WriteAllLines(SettingsPath, new[] { "server=" + tbServer.Text, "client=" + tbClient.Text, "sqllogin=" + (cbSqlLogin.Checked ? "1" : "0") });
+            }
+            catch { }
+        }
+
+        // ================= islemler =================
         void Status(string s) { lblStatus.Text = s; }
 
         void Error(Exception ex, string what)
         {
             MessageBox.Show(what + "\r\n\r\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             Status("HATA: " + what);
+        }
+
+        void MarkDirty()
+        {
+            if (_cur == null || _loading) return;
+            _dirty = true;
+            btnSave.Text = "KAYDET *";
+            btnSave.BackColor = Color.FromArgb(170, 110, 20);
+        }
+
+        void LoadClientData()
+        {
+            var dir = tbClient.Text.Trim();
+            if (_cd != null && string.Equals(_cd.Root, dir, StringComparison.OrdinalIgnoreCase)) return;
+            _cd = Directory.Exists(dir) ? new ClientData(dir) : null;
+            ApplyLayout();
+            ilItems.Images.Clear();
+            if (lvItems.Items.Count > 0) SearchItems();
+        }
+
+        void ApplyLayout()
+        {
+            UiNode ui = null;
+            if (_cd != null) ui = _cd.LoadInventoryUi(_cur != null && _cur.Nation == 1);
+            inv.SetLayout(ui != null ? _cd : null, ui);
+            if (_cd == null) { lblClientState.Text = "Oyun klasoru bulunamadi: basit gorunum"; lblClientState.ForeColor = Color.Orange; }
+            else if (ui == null) { lblClientState.Text = "Envanter arayuzu okunamadi: basit gorunum" + (_cd.LastError != null ? " (" + _cd.LastError + ")" : ""); lblClientState.ForeColor = Color.Orange; }
+            else { lblClientState.Text = "Oyun gorselleri yuklendi"; lblClientState.ForeColor = Color.YellowGreen; }
+            inv.RefreshView();
         }
 
         void Connect()
@@ -227,6 +399,7 @@ namespace KOEditor
                 cbZone.Items.Clear();
                 foreach (var z in _db.GetZones()) cbZone.Items.Add(new ZoneOpt { Z = z });
                 RefreshChars();
+                SaveSettings();
                 Status("Baglandi. Soldan bir karakter sec.");
             }
             catch (Exception ex) { _db = null; Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
@@ -247,7 +420,12 @@ namespace KOEditor
             }
             catch (Exception ex) { Error(ex, "Karakter listesi okunamadi."); }
         }
-        bool _suppressLoad;
+
+        ItemRow Lookup(int id)
+        {
+            ItemRow r;
+            return id > 0 && _items.TryGetValue(id, out r) ? r : null;
+        }
 
         void LoadSelected()
         {
@@ -265,31 +443,37 @@ namespace KOEditor
             {
                 var ci = _db.Load(name);
                 if (ci == null) { Status("Karakter bulunamadi."); return; }
+                bool nationChanged = _cur == null || _cur.Nation != ci.Nation;
                 _cur = ci;
-                _names = _db.GetItems(ci.Slots.Select(x => x.ItemId));
+                foreach (var kv in _db.GetItems(ci.Slots.Select(x => x.ItemId))) _items[kv.Key] = kv.Value;
+                if (nationChanged && _cd != null) ApplyLayout();
                 ShowChar();
-                var online = _db.IsOnline(name);
-                Status(online
+                Status(_db.IsOnline(name)
                     ? "DIKKAT: " + name + " oyunda gorunuyor. Kaydetmeden once oyundan cik, yoksa degisiklikler silinir."
                     : name + " yuklendi.");
             }
             catch (Exception ex) { Error(ex, "Karakter okunamadi."); }
         }
 
+        static decimal Clamp(decimal v, decimal min, decimal max) { return v < min ? min : (v > max ? max : v); }
+
         static string ClassName(short cls)
         {
             int c = cls % 100;
             string b = (c == 1 || c == 5 || c == 6) ? "Savasci" : (c == 2 || c == 7 || c == 8) ? "Rogue"
                 : (c == 3 || c == 9 || c == 10) ? "Buyucu" : (c == 4 || c == 11 || c == 12) ? "Rahip" : "?";
-            return b + (c >= 5 ? " (usta)" : "") + " [" + cls + "]";
+            return b + (c >= 5 ? " (usta)" : "");
         }
 
         void ShowChar()
         {
             _loading = true;
             var c = _cur;
-            lblInfo.Text = c.Name + "   |   Hesap: " + (c.Account == "" ? "?" : c.Account) + "   |   " +
-                (c.Nation == 1 ? "Karus" : c.Nation == 2 ? "El Morad" : "Ulus yok") + "   |   " + ClassName(c.Class);
+            lblName.Text = c.Name + "   Lv " + c.Level;
+            string auth = c.Authority == 0 ? "GM" : c.Authority == 255 ? "YASAKLI" : c.Authority == 11 ? "Sohbet yasakli" : "Normal oyuncu";
+            lblInfo.Text = "Hesap: " + (c.Account == "" ? "?" : c.Account) + "    Ulus: " +
+                (c.Nation == 1 ? "Karus" : c.Nation == 2 ? "El Morad" : "-") + "    Sinif: " + ClassName(c.Class) + "    Yetki: " + auth +
+                "    Para: " + c.Gold.ToString("N0");
             nLevel.Value = Clamp(c.Level, 1, 80);
             nExp.Value = Clamp(c.Exp, 0, int.MaxValue);
             nGold.Value = Clamp(c.Gold, 0, int.MaxValue);
@@ -301,114 +485,99 @@ namespace KOEditor
             var known = cbAuth.Items.Cast<AuthOpt>().FirstOrDefault(a => a.V == c.Authority);
             if (known == null) { known = new AuthOpt { V = c.Authority, T = "Diger (" + c.Authority + ")" }; cbAuth.Items.Add(known); }
             cbAuth.SelectedItem = known;
-
             cbZone.SelectedItem = cbZone.Items.Cast<ZoneOpt>().FirstOrDefault(z => z.Z.ZoneId == c.Zone);
 
-            FillGrid();
+            inv.Char = c;
+            inv.RefreshView();
             _dirty = false;
             btnSave.Text = "KAYDET";
+            btnSave.BackColor = Color.FromArgb(120, 90, 30);
             btnSave.Enabled = true;
             _loading = false;
         }
 
-        void FillGrid()
-        {
-            int keep = grid.CurrentRow != null ? grid.CurrentRow.Index : 0;
-            grid.Rows.Clear();
-            for (int i = 0; i < Db.SlotTotal; i++)
-            {
-                var s = _cur.Slots[i];
-                string slot = i < Db.EquipSlots ? EquipNames[i] : "Canta " + (i - Db.EquipSlots + 1);
-                ItemRow it;
-                string name = s.IsEmpty ? "" : (_names.TryGetValue(s.ItemId, out it) ? it.Name : "(bilinmeyen esya)");
-                int r = grid.Rows.Add(slot, s.IsEmpty ? "" : s.ItemId.ToString(), name,
-                    s.IsEmpty ? "" : s.Durability.ToString(), s.IsEmpty ? "" : s.Count.ToString());
-                if (i < Db.EquipSlots) grid.Rows[r].DefaultCellStyle.BackColor = Color.FromArgb(240, 245, 255);
-            }
-            if (keep < grid.Rows.Count) { grid.CurrentCell = grid.Rows[keep].Cells[0]; }
-        }
-
-        InvSlot SelectedSlot()
-        {
-            if (_cur == null || grid.CurrentRow == null) return null;
-            return _cur.Slots[grid.CurrentRow.Index];
-        }
-
         void SearchItems()
         {
-            if (_db == null) return;
+            if (_db == null) { Status("Once Baglan'a bas."); return; }
             try
             {
-                lbItems.BeginUpdate();
-                lbItems.Items.Clear();
-                foreach (var it in _db.SearchItems(tbItemSearch.Text.Trim())) lbItems.Items.Add(it);
-                lbItems.EndUpdate();
-                Status(lbItems.Items.Count + " esya bulundu (en fazla 500 gosterilir).");
+                Cursor = Cursors.WaitCursor;
+                var f = cbFilter.SelectedItem as FilterOpt;
+                var list = _db.SearchItems(tbItemSearch.Text.Trim(), f != null ? f.K : null);
+                lvItems.BeginUpdate();
+                lvItems.Items.Clear();
+                foreach (var it in list)
+                {
+                    _items[it.Num] = it;
+                    string key = it.Num.ToString();
+                    if (!ilItems.Images.ContainsKey(key))
+                    {
+                        var bmp = inv.Icon(it.Num);
+                        ilItems.Images.Add(key, bmp != null ? Crop(bmp) : Swatch(ItemInfo.GroupColor(ItemInfo.GroupOf(it.Kind))));
+                    }
+                    var li = new ListViewItem(new[] { it.Name, ItemInfo.KindName(it.Kind), it.ReqLevel > 0 ? it.ReqLevel.ToString() : "", it.Num.ToString() }, key)
+                        { Tag = it, ToolTipText = ItemInfo.Describe(it, null) };
+                    li.ForeColor = ControlPaint.Light(ItemInfo.GroupColor(ItemInfo.GroupOf(it.Kind)), 0.6f);
+                    lvItems.Items.Add(li);
+                }
+                lvItems.EndUpdate();
+                Status(list.Count + " esya bulundu" + (list.Count >= 500 ? " (ilk 500 gosteriliyor, aramayi daralt)" : "") + ". Envantere surukleyebilirsin.");
             }
             catch (Exception ex) { Error(ex, "Esya aranamadi."); }
+            finally { Cursor = Cursors.Default; }
         }
 
-        ItemRow PickedItem()
+        static Bitmap Crop(Bitmap icon)
         {
-            var it = lbItems.SelectedItem as ItemRow;
-            if (it == null) MessageBox.Show("Once sagdaki listeden bir esya sec.", Text);
-            return it;
+            var b = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(b))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                float uv = 45f / 64f;
+                g.DrawImage(icon, new Rectangle(0, 0, 32, 32), new RectangleF(0, 0, icon.Width * uv, icon.Height * uv), GraphicsUnit.Pixel);
+            }
+            return b;
         }
 
-        void Place(int idx, ItemRow it)
+        static Bitmap Swatch(Color c)
         {
-            var s = _cur.Slots[idx];
-            s.ItemId = it.Num;
-            s.Durability = it.Duration;
-            s.Count = it.Countable != 0 ? (short)nCount.Value : (short)1;
-            s.Serial = 0; // sunucu ilk tasimada yeni seri numarasi verir
-            _names[it.Num] = it;
-            FillGrid();
-            grid.CurrentCell = grid.Rows[idx].Cells[0];
-            MarkDirty();
+            var b = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(b))
+            using (var br = new SolidBrush(c)) { g.FillRectangle(br, 3, 3, 26, 26); g.DrawRectangle(Pens.Black, 3, 3, 25, 25); }
+            return b;
         }
 
-        void AddToFree()
+        void AddSelectedToBag()
         {
-            if (_cur == null) return;
-            var it = PickedItem(); if (it == null) return;
-            for (int i = Db.EquipSlots; i < Db.SlotTotal; i++)
-                if (_cur.Slots[i].IsEmpty) { Place(i, it); Status(it.Name + " -> Canta " + (i - Db.EquipSlots + 1)); return; }
-            MessageBox.Show("Canta dolu, once bir yuvayi bosalt.", Text);
+            if (_cur == null) { Status("Once karakter sec."); return; }
+            if (lvItems.SelectedItems.Count == 0) { Status("Listeden bir esya sec."); return; }
+            inv.AddToBag((ItemRow)lvItems.SelectedItems[0].Tag);
         }
 
-        void PutSelected()
+        void EditSlot(int slot)
         {
-            if (_cur == null || grid.CurrentRow == null) return;
-            var it = PickedItem(); if (it == null) return;
-            int idx = grid.CurrentRow.Index;
-            if (idx < Db.EquipSlots && MessageBox.Show(
-                "Bu bir kusanma yuvasi (" + EquipNames[idx] + "). Esya bu yuvaya uygun degilse oyunda sorun cikabilir. Devam?",
-                Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-            if (!_cur.Slots[idx].IsEmpty && MessageBox.Show("Yuvadaki esyanin yerine konsun mu?", Text,
-                MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-            Place(idx, it);
-        }
-
-        void UpdateSelected()
-        {
-            var s = SelectedSlot();
-            if (s == null || s.IsEmpty) return;
-            ItemRow it;
-            bool countable = _names.TryGetValue(s.ItemId, out it) && it.Countable != 0;
-            s.Count = countable ? (short)nCount.Value : (short)1;
-            s.Durability = (short)nDur.Value;
-            FillGrid();
-            MarkDirty();
-        }
-
-        void ClearSelected()
-        {
-            var s = SelectedSlot();
-            if (s == null || s.IsEmpty) return;
-            s.ItemId = 0; s.Durability = 0; s.Count = 0; s.Serial = 0;
-            FillGrid();
-            MarkDirty();
+            if (_cur == null || slot < 0 || _cur.Slots[slot].IsEmpty) return;
+            var s = _cur.Slots[slot];
+            var it = Lookup(s.ItemId);
+            using (var f = new Form { Text = "Esya: " + (it != null ? it.Name : s.ItemId.ToString()), Size = new Size(320, 170),
+                FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false })
+            {
+                var nc = new NumericUpDown { Minimum = 1, Maximum = Db.ItemCountMax, Value = Clamp(s.Count, 1, Db.ItemCountMax), Location = new Point(140, 15), Width = 140 };
+                var nd = new NumericUpDown { Minimum = 0, Maximum = 32767, Value = Clamp(s.Durability, 0, 32767), Location = new Point(140, 48), Width = 140 };
+                nc.Enabled = it != null && it.Countable != 0;
+                f.Controls.Add(new Label { Text = "Adet:", Location = new Point(15, 18), AutoSize = true });
+                f.Controls.Add(nc);
+                f.Controls.Add(new Label { Text = "Dayaniklilik:", Location = new Point(15, 51), AutoSize = true });
+                f.Controls.Add(nd);
+                var ok = new Button { Text = "Tamam", DialogResult = DialogResult.OK, Location = new Point(205, 88) };
+                f.Controls.Add(ok);
+                f.AcceptButton = ok;
+                if (f.ShowDialog(this) != DialogResult.OK) return;
+                if (nc.Enabled) s.Count = (short)nc.Value;
+                s.Durability = (short)nd.Value;
+                inv.RefreshView();
+                MarkDirty();
+            }
         }
 
         void Save()
@@ -436,8 +605,7 @@ namespace KOEditor
                     c.PY = 0;
                 }
                 _db.Save(c);
-                _dirty = false;
-                btnSave.Text = "KAYDET";
+                ShowChar();
                 Status(c.Name + " kaydedildi. Oyuna girince degisiklikleri goreceksin.");
             }
             catch (Exception ex) { Error(ex, "Kaydedilemedi."); }
@@ -447,11 +615,11 @@ namespace KOEditor
     static class Program
     {
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm());
+            Application.Run(new MainForm(args));
         }
     }
 }

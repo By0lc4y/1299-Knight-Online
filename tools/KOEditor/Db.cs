@@ -33,8 +33,8 @@ namespace KOEditor
     {
         public int Num;
         public string Name;
-        public byte Kind, Slot, Countable;
-        public short Duration;
+        public byte Kind, Slot, Countable, ReqLevel, Race, ClassReq;
+        public short Duration, Damage, Ac;
         public override string ToString() { return Num + "  " + Name; }
     }
 
@@ -209,13 +209,15 @@ namespace KOEditor
             }
         }
 
-        public List<ItemRow> SearchItems(string text)
+        public List<ItemRow> SearchItems(string text, int[] kinds)
         {
             var list = new List<ItemRow>();
             using (var c = Open())
             using (var cmd = new SqlCommand(
-                "SELECT TOP 500 Num, strName, Kind, Slot, Countable, Duration FROM ITEM " +
-                "WHERE strName LIKE @t OR CAST(Num AS varchar(12)) LIKE @t ORDER BY Num", c))
+                "SELECT TOP 500 " + ItemCols + " FROM ITEM " +
+                "WHERE (strName LIKE @t OR CAST(Num AS varchar(12)) LIKE @t)" +
+                (kinds != null && kinds.Length > 0 ? " AND Kind IN (" + string.Join(",", kinds.Select(k => k.ToString()).ToArray()) + ")" : "") +
+                " ORDER BY Num", c))
             {
                 cmd.Parameters.Add("@t", SqlDbType.VarChar, 60).Value = "%" + (text ?? "") + "%";
                 using (var r = cmd.ExecuteReader())
@@ -231,19 +233,23 @@ namespace KOEditor
             if (arr.Length == 0) return d;
             using (var c = Open())
             using (var cmd = new SqlCommand(
-                "SELECT Num, strName, Kind, Slot, Countable, Duration FROM ITEM WHERE Num IN (" +
+                "SELECT " + ItemCols + " FROM ITEM WHERE Num IN (" +
                 string.Join(",", arr.Select(x => x.ToString()).ToArray()) + ")", c))
             using (var r = cmd.ExecuteReader())
                 while (r.Read()) { var it = ReadItem(r); d[it.Num] = it; }
             return d;
         }
 
+        const string ItemCols = "Num, strName, Kind, Slot, Countable, Duration, ReqLevel, Race, Class, Damage, Ac";
+
         private static ItemRow ReadItem(SqlDataReader r)
         {
             return new ItemRow
             {
                 Num = r.GetInt32(0), Name = r.GetString(1).TrimEnd(), Kind = r.GetByte(2),
-                Slot = r.GetByte(3), Countable = r.GetByte(4), Duration = r.GetInt16(5)
+                Slot = r.GetByte(3), Countable = r.GetByte(4), Duration = r.GetInt16(5),
+                ReqLevel = r.GetByte(6), Race = r.GetByte(7), ClassReq = r.GetByte(8),
+                Damage = r.GetInt16(9), Ac = r.GetInt16(10)
             };
         }
 

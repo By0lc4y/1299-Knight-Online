@@ -401,14 +401,13 @@ bool OperationMessage::Process(const std::string_view command)
 				OffPermanent();
 				break;
 
-#ifdef _DEBUG
+// Myko: +give_item Release surumde de acik (sadece GM kullanabilir).
 			// Unofficial commands for debug builds/purposes only.
 			// +give_item itemId [count]
 			case "+give_item"_djb2:
 				GiveItem();
 				break;
 
-#endif
 
 			// Unhandled command.
 			default:
@@ -888,7 +887,7 @@ void OperationMessage::OffPermanent()
 	}
 }
 
-#ifdef _DEBUG
+// Myko: +give_item Release surumde de acik (sadece GM kullanabilir).
 // unoffical commands for debug builds/purposes only
 // +give_item itemId [count]
 void OperationMessage::GiveItem()
@@ -914,7 +913,6 @@ void OperationMessage::GiveItem()
 				 "count={} success={}]",
 		_srcUser->m_pUserData->m_id, _srcUser->m_pUserData->m_bAuthority, itemId, count, isSuccess);
 }
-#endif
 
 bool OperationMessage::ParseCommand(const std::string_view command, size_t& key)
 {

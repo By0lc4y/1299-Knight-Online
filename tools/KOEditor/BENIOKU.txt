@@ -1,12 +1,122 @@
-MYKO KARAKTER EDITORU
-=====================
-1. SQL Server acik olsun (sunucularin acik olmasi gerekmez).
+MYKO KARAKTER EDITORU - OKU
+===========================
+
+KURULUM VE KULLANIM
+1. SQL Server acik olsun (oyun sunucularinin acik olmasi gerekmez).
 2. Duzenleyecegin karakter oyundan CIKMIS olsun. Oyundayken kaydedersen,
    karakter cikinca sunucu eski bilgileri geri yazar.
-3. KOEditor.exe'yi ac, "Baglan" tusuna bas (sunucu adi: .\SQLEXPRESS).
+3. KOEditor.exe'yi ac. 'Oyun klasoru' kutusuna oyunun veri klasorunu yaz
+   (orn. C:\KOVeri; icinde UI, UI_US, Data klasorleri olmali), Baglan'a bas.
+   Oyun klasoru bulunamazsa editor yine calisir, sadece oyun gorselleri yerine basit kutular cizer.
 4. Soldan karakteri sec.
-   - Ozellikler: seviye, exp, para, NP, STR/STA/DEX/INT/MP, puan, GM yetkisi, bolge.
-   - Envanter: sagdan esya ara (isim veya numara), "Bos canta yuvasina ekle".
+   ENVANTER: oyundaki envanter penceresinin aynisi.
+     - Sagdaki listeden esya ara (tur filtresi + isim/numara), envantere SURUKLE ya da cift tikla.
+     - Envanterde esyayi surukleyerek tasi veya giydir. Yanlis yere giydirmeye izin vermez
+       (kask kaska, cift el silah icin diger el bos olmali vb.).
+     - Cift tik: giydir / cantaya al.  Sag tik: menu (adet, dayaniklilik, sil).
+     - Silmek icin esyayi cop kutusuna (sag alttaki kirmizi kutu) surukle.
+   OZELLIKLER: seviye, exp, para, NP, statlar, puan, yetki (GM), bolge.
 5. KAYDET'e bas, sonra oyuna gir.
 
-Yetki: GM = yonetici. GM komutlari sohbete + ile baslar.
+GM KOMUTLARI
+GM olmak icin: Ozellikler sekmesinde Yetki = GM yap ve KAYDET.
+Komutlar oyunda normal sohbet kutusuna yazilir. Buyuk/kucuk harf fark etmez.
+
+
+--- Oyun ici sohbet (+) ---
++give_item <esya no> [adet]
+    Kendi cantana esya verir (yeni sunucu paketindeki Ebenezer.exe gerekir). Esya numarasini editorun Envanter sekmesinde ararken gorebilirsin.
+    Ornek: "+give_item 379021000 10"
++zonechange <bolge> [x] [z]
+    Baska bir bolgeye isinlanirsin. x ve z yazmazsan ayni koordinata gidersin. Bolge no: 21 Moradon, 1 Luferson, 2 El Morad, 11 Karus Eslant, 12 El Morad Eslant, 30 Delos.
+    Ornek: "+zonechange 21 300 350"
++open
+    Savas bolgesini (ulus savasi) acar.
+    Ornek: "+open"
++snowopen
+    Kar savasi bolgesini acar.
+    Ornek: "+snowopen"
++close
+    Acik savasi kapatir.
+    Ornek: "+close"
++captain
+    Klan siralamasini yeniden yukler (komutanlari yeniler).
+    Ornek: "+captain"
++discount
+    Savasi kazanan ulus icin NPC fiyatlarinda indirim acar.
+    Ornek: "+discount"
++alldiscount
+    Herkes icin NPC indirimi acar.
+    Ornek: "+alldiscount"
++undiscount
+    Indirimi kapatir.
+    Ornek: "+undiscount"
++santa
+    Noel Baba etkinligini baslatir.
+    Ornek: "+santa"
++angel
+    Melek etkinligini baslatir.
+    Ornek: "+angel"
++offsanta
+    Noel Baba / melek etkinligini kapatir.
+    Ornek: "+offsanta"
++down
+    DIKKAT: Sunucuyu kapatir, herkesi oyundan atar.
+    Ornek: "+down"
+
+--- Oyun ici komut (/) ---
+/goto <x> <z>
+    Ayni haritada verdigin koordinata isinlanirsin.
+    Ornek: "/goto 300 350"
+/notice <yazi>
+    Tum oyunculara duyuru yapar.
+    Ornek: "/notice Sunucuya hos geldiniz!"
+/arrest <karakter>
+    Oyuncunun yanina isinlanirsin.
+    Ornek: "/arrest OyuncuAdi"
+/forbidconnect <karakter>
+    Oyuncuyu yasaklar ve oyundan atar (yetkisi 255 olur). Editorde Yetki = Normal yaparak geri acabilirsin.
+    Ornek: "/forbidconnect OyuncuAdi"
+/forbidchat <karakter>
+    Oyuncunun konusmasini yasaklar.
+    Ornek: "/forbidchat OyuncuAdi"
+/permitchat <karakter>
+    Konusma yasagini kaldirir.
+    Ornek: "/permitchat OyuncuAdi"
+/count
+    Oyundaki oyuncu sayisini gosterir.
+    Ornek: "/count"
+/time <saat> <dakika>
+    Oyun saatini degistirir.
+    Ornek: "/time 12 0"
+/clean <yuzde>
+    Havayi acik yapar.
+    Ornek: "/clean 100"
+/raining <yuzde>
+    Yagmur yagdirir (yuzde = yogunluk).
+    Ornek: "/raining 50"
+/snowing <yuzde>
+    Kar yagdirir.
+    Ornek: "/snowing 50"
+/invisible
+    Gorunmez olursun.
+    Ornek: "/invisible"
+/visible
+    Tekrar gorunur olursun.
+    Ornek: "/visible"
+
+--- Ebenezer penceresi ---
+/kill <karakter>
+    Oyuncuyu oyundan atar (Ebenezer sunucu penceresine yazilir).
+    Ornek: "/kill OyuncuAdi"
+/permanent
+    Kalici duyuru modunu acar.
+    Ornek: "/permanent"
+/offpermanent
+    Kalici duyuruyu kapatir.
+    Ornek: "/offpermanent"
++open, +close, +down ...
+    Yukaridaki + komutlarinin cogu Ebenezer penceresine de yazilabilir (give_item ve zonechange haric).
+    Ornek: "+open"
+
+Not: GM karakterler hiz hilesi kontrolunden muaftir; normal oyuncular hiz hilesinde otomatik yasaklanir.

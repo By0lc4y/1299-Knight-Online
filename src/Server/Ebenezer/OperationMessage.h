@@ -97,10 +97,9 @@ protected:
 	void ChallengeStop();
 	void Permanent();
 	void OffPermanent();
-#ifdef _DEBUG
+// Myko: +give_item Release surumde de acik (sadece GM kullanabilir).
 	// unoffical commands for debug builds/purposes only
 	void GiveItem();
-#endif
 
 	bool ParseCommand(const std::string_view command, size_t& key);
 
