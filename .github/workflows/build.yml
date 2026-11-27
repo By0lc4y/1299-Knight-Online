@@ -1,0 +1,83 @@
+name: Derleme ve patch
+
+# Her push'ta: testleri çalıştırır, Windows için oyunu ve launcher'ı derler,
+# patch klasörünü (manifest.json + dosyalar) hazırlar ve "Artifacts" olarak yükler.
+# Sürüm numarası = bu iş akışının çalışma sayısı (github.run_number).
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.3-stable
+  GAME_EXE: Knight1299.exe
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot önbelleği
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-win-template
+
+      - name: Godot ve Windows şablonunu indir
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          base=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION
+          curl -sSL -o g.zip "$base/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q g.zip && mv "Godot_v${GODOT_VERSION}_linux.x86_64" godot && rm g.zip
+          curl -sSL -o t.tpz "$base/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          name=$(unzip -Z1 t.tpz | grep -E '^templates/windows_release_x86_64\.exe$' || true)
+          if [ -z "$name" ]; then
+            echo "::error::Windows şablonu bulunamadı. Arşivdeki windows dosyaları:"
+            unzip -Z1 t.tpz | grep -i windows
+            exit 1
+          fi
+          unzip -q -j t.tpz "$name" && mv windows_release_x86_64.exe win_template.exe && rm t.tpz
+
+      - name: İçe aktar ve test et
+        run: |
+          ~/godot/godot --headless --import || true
+          ~/godot/godot --headless -s res://tests/test_net.gd
+          ~/godot/godot --headless -s res://tests/test_login_ui.gd
+
+      - name: Oyunu derle
+        env:
+          NOTICE: ${{ github.event.head_commit.message }}
+        run: |
+          echo "${{ github.run_number }}" > version.txt
+          ~/godot/godot --headless --import || true
+          mkdir -p build/game
+          ~/godot/godot --headless --export-pack Windows "$PWD/build/game/Knight1299.pck"
+          cp ~/godot/win_template.exe "build/game/$GAME_EXE"
+          python3 tools/make_manifest.py build/game --version ${{ github.run_number }} \
+            --game-exe "$GAME_EXE" --notice "$(printf '%s' "$NOTICE" | head -n 1)"
+
+      - name: Launcher'ı derle
+        env:
+          PATCH_URL: ${{ vars.PATCH_URL }}
+        run: |
+          ~/godot/godot --headless --path launcher --import || true
+          mkdir -p build/launcher
+          ~/godot/godot --headless --path launcher --export-pack Windows "$PWD/build/launcher/Launcher.pck"
+          cp ~/godot/win_template.exe build/launcher/Launcher.exe
+          printf '[patch]\nurl="%s"\n' "$PATCH_URL" > build/launcher/launcher.cfg
+
+      - name: Patch dosyalarını yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: patch-${{ github.run_number }}
+          path: build/game
+
+      - name: Launcher'ı yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-${{ github.run_number }}
+          path: build/launcher

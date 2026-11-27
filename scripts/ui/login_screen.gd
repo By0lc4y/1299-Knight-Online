@@ -122,6 +122,22 @@ func _build_ui() -> void:
 	_status.modulate = Color(0.8, 0.8, 0.8)
 	root.add_child(_status)
 
+	var ver := Label.new()
+	ver.text = "Sürüm: " + _game_version()
+	ver.modulate = Color(1, 1, 1, 0.5)
+	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	ver.position -= Vector2(12, 8)
+	add_child(ver)
+
+
+## CI derlemesinde res://version.txt yazılır; editörde "geliştirme" görünür.
+static func _game_version() -> String:
+	if FileAccess.file_exists("res://version.txt"):
+		return FileAccess.get_file_as_string("res://version.txt").strip_edges()
+	return "geliştirme"
+
 
 func _add_field(parent: Control, caption: String, value: String) -> LineEdit:
 	var l := Label.new()

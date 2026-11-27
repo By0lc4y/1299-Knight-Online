@@ -38,6 +38,34 @@ Dosyayı silersen ilk açılışta `test / 1234` ile yeniden oluşur.
 Şu an desteklenen: login, sunucu listesi, oyun sunucusuna şifreli giriş.
 Karakter seçimi / oluşturma sonraki adım.
 
+## Launcher ve otomatik güncelleme (patch)
+
+KO'daki gibi çalışır: oyuncu bir kere **Launcher.exe** indirir, gerisini launcher halleder.
+
+```
+Launcher.exe + Launcher.pck + launcher.cfg   <- bir kere indirilir
+Knight1299.exe + Knight1299.pck + version.json <- launcher indirir / günceller
+```
+
+1. Launcher, `launcher.cfg` içindeki adresten `manifest.json` dosyasını alır.
+2. Oyun klasöründeki her dosyanın SHA-256 özetini manifest'le karşılaştırır.
+3. Sadece değişen ya da bozuk dosyaları indirir, doğrular ve yerine koyar.
+4. **BAŞLAT** ile oyunu açar. Patch sunucusuna ulaşılamazsa mevcut sürümle başlatmaya izin verir.
+
+**Derleme otomatik:** Her push'ta GitHub Actions (`.github/workflows/build.yml`)
+testleri çalıştırır, oyunu ve launcher'ı Windows için derler, `manifest.json`'u üretir.
+Çıktılar repodaki **Actions** sekmesinde, ilgili çalışmanın altında
+`patch-N` ve `launcher-N` olarak indirilebilir (N = sürüm numarası).
+
+Patch adresi repo ayarlarında **Settings → Secrets and variables → Actions → Variables**
+altına `PATCH_URL` olarak girilir; launcher derlenirken `launcher.cfg`'ye yazılır.
+
+Elle manifest üretmek için:
+
+```
+python3 tools/make_manifest.py KLASÖR --version 12
+```
+
 ## Testler
 
 ```
@@ -54,6 +82,9 @@ scripts/ui/      Giriş ekranı, dokunmatik joystick (sadece dokunmatik cihazda)
 scripts/net/     Bağlantı, paket okuma/yazma, JvCryption, opcode'lar, oturum akışı (autoload "Net")
 server/          Yerel test sunucusu + JSON veritabanı
 tests/           Headless testler
+launcher/        Launcher (ayrı Godot projesi)
+tools/           Derleme araçları (manifest üretici)
+.github/         Otomatik derleme (GitHub Actions)
 formats/         KO dosya formatı okuyucuları (tbl, gtd, n3chr ...)
 ```
 
@@ -73,6 +104,8 @@ olarak konsola yazılır) şunlara bak:
 - [x] **1. Ağ:** Login bağlantısı, giriş paketi, şifreleme, sunucu listesi, oyun sunucusuna giriş
 - [x] **PC:** Klavye/fare kontrolleri, Forward+ renderer, yeniden boyutlanan pencere, tam ekran
 - [x] **Yerel test:** Yerel login/game sunucusu + JSON veritabanı
+- [x] **Launcher:** Manifest tabanlı patch indirme, otomatik Windows derlemesi
+- [ ] **Patch barındırma:** Patch dosyalarının herkese açık bir adrese yüklenmesi
 - [ ] **2. Formatlar:** TBL okuma, harita (gtd/opd), karakter ve nesne modelleri
 - [ ] **3. Oyun:** Karakter seçimi, oyuna giriş, diğer oyuncuları görme, hareket senkronu
 - [ ] **4. Savaş:** Hedef seçme, skill barı, PVP
