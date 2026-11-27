@@ -3,6 +3,9 @@ name: "Myko sunucu paketi (Windows, Release Win32)"
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'tools/KOEditor/**'
+      - '.github/workflows/myko_editor.yml'
   workflow_dispatch:
 
 jobs:

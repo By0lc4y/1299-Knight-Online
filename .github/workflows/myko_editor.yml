@@ -1,0 +1,28 @@
+name: "Myko karakter editoru (Windows)"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/KOEditor/**'
+      - '.github/workflows/myko_editor.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Derle
+        run: dotnet build tools/KOEditor/KOEditor.csproj -c Release
+      - name: Paketle
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force paket | Out-Null
+          Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe paket/
+          Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe.config paket/ -ErrorAction SilentlyContinue
+          Copy-Item tools/KOEditor/BENIOKU.txt paket/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: myko-editor
+          path: paket/

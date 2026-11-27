@@ -1,0 +1,12 @@
+MYKO KARAKTER EDITORU
+=====================
+1. SQL Server acik olsun (sunucularin acik olmasi gerekmez).
+2. Duzenleyecegin karakter oyundan CIKMIS olsun. Oyundayken kaydedersen,
+   karakter cikinca sunucu eski bilgileri geri yazar.
+3. KOEditor.exe'yi ac, "Baglan" tusuna bas (sunucu adi: .\SQLEXPRESS).
+4. Soldan karakteri sec.
+   - Ozellikler: seviye, exp, para, NP, STR/STA/DEX/INT/MP, puan, GM yetkisi, bolge.
+   - Envanter: sagdan esya ara (isim veya numara), "Bos canta yuvasina ekle".
+5. KAYDET'e bas, sonra oyuna gir.
+
+Yetki: GM = yonetici. GM komutlari sohbete + ile baslar.
