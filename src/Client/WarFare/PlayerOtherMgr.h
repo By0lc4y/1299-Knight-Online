@@ -12,6 +12,7 @@
 #include "GameProcedure.h"
 
 #include <map>
+#include <vector>
 
 //typedef std::list<CPlayerOther*>::iterator it_UPC;
 //typedef std::list<CPlayerNPC*>::iterator it_NPC;
@@ -36,10 +37,15 @@ public:
 	std::map<int, CPlayerNPC*> m_Corpses; // 죽은놈.. 죽는 에니메이션 및 시간이 지나면 없어지게 한다..
 	int m_iChrCountToRender;              // 렌더링되는 캐릭 카운트
 
+	// Item box ("Misc\\itembox.n3shape") drawn on corpses that still hold a dropped item bundle.
+	class CN3Shape* m_pItemBox = nullptr;
+	bool m_bItemBoxLoadTried   = false;
+
 public:
 	bool IsValidCharacter(CPlayerBase* pCharacter);
 	void Tick(const __Vector3& vPosPlayer);
 	void Render(float fSunAngle);
+	void RenderItemBoxes(const std::vector<CPlayerNPC*>& Corpses);
 
 	void NPCAdd(CPlayerNPC* pNPC);
 	bool NPCDelete(int iID); // 고유 ID 와 일치하는 NPC를 리스트에서 제거.. 및 리소스 해제

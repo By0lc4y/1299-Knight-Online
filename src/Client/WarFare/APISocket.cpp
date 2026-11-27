@@ -137,6 +137,11 @@ int CAPISocket::Connect(HWND hWnd, const std::string& szIP, uint32_t dwPort)
 	int iRecvBufferLen = RECV_BUF_SIZE;
 	setsockopt(sock, SOL_SOCKET, SO_RCVBUF, (char*) &iRecvBufferLen, 4);
 
+	// Disable Nagle's algorithm so small packets (attacks, moves) are sent immediately
+	// instead of being held back waiting for the previous packet's ACK.
+	BOOL bNoDelay = TRUE;
+	setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (char*) &bNoDelay, sizeof(bNoDelay));
+
 	if (connect(sock, (struct sockaddr*) &server, sizeof(server)) != 0)
 	{
 		int iErrCode = ::WSAGetLastError();

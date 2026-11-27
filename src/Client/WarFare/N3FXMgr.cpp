@@ -13,6 +13,23 @@
 #include "PacketDef.h"
 
 #include <N3Base/N3ShapeExtra.h>
+#include <N3Base/LogWriter.h>
+
+#include <set>
+
+namespace
+{
+// Writes each FX problem to Log.txt only once, so a missing effect can be diagnosed
+// without flooding the log on every hit.
+void LogFXProblemOnce(int iFXID, const char* szWhat, const std::string& szFN)
+{
+	static std::set<int> s_Logged;
+	if (!s_Logged.insert(iFXID).second)
+		return;
+
+	CLogWriter::Write("CN3FXMgr::TriggerBundle - FX {} {} ({})", iFXID, szWhat, szFN);
+}
+} // namespace
 
 CN3FXMgr::CN3FXMgr()
 {
@@ -45,7 +62,10 @@ void CN3FXMgr::TriggerBundle(int SourceID, int SourceJoint, int FXID, int Target
 {
 	__TABLE_FX* pFX = s_pTbl_FXSource.Find(FXID);
 	if (!pFX)
+	{
+		LogFXProblemOnce(FXID, "is not in Data\\fx.tbl", "");
 		return;
+	}
 
 	std::string strTmp = pFX->szFN;
 	_strlwr(&strTmp[0]);
@@ -74,7 +94,8 @@ void CN3FXMgr::TriggerBundle(int SourceID, int SourceJoint, int FXID, int Target
 	{
 		LPFXBUNDLEORIGIN pSrc = new FXBUNDLEORIGIN;
 		pSrc->pBundle         = new CN3FXBundleGame;
-		pSrc->pBundle->LoadFromFile(strTmp);
+		if (!pSrc->pBundle->LoadFromFile(strTmp))
+			LogFXProblemOnce(FXID, "bundle file could not be loaded", strTmp);
 
 		CN3FXBundleGame* pBundle = new CN3FXBundleGame;
 
@@ -101,7 +122,10 @@ void CN3FXMgr::TriggerBundle(int SourceID, int SourceJoint, int FXID, const __Ve
 {
 	__TABLE_FX* pFX = s_pTbl_FXSource.Find(FXID);
 	if (!pFX)
+	{
+		LogFXProblemOnce(FXID, "is not in Data\\fx.tbl", "");
 		return;
+	}
 
 	std::string strTmp = pFX->szFN;
 	_strlwr(&strTmp[0]);
@@ -128,7 +152,8 @@ void CN3FXMgr::TriggerBundle(int SourceID, int SourceJoint, int FXID, const __Ve
 	{
 		LPFXBUNDLEORIGIN pSrc = new FXBUNDLEORIGIN;
 		pSrc->pBundle         = new CN3FXBundleGame;
-		pSrc->pBundle->LoadFromFile(pFX->szFN);
+		if (!pSrc->pBundle->LoadFromFile(pFX->szFN))
+			LogFXProblemOnce(FXID, "bundle file could not be loaded", pFX->szFN);
 
 		CN3FXBundleGame* pBundle = new CN3FXBundleGame;
 

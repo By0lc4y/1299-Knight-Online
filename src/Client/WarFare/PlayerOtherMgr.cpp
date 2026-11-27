@@ -7,6 +7,7 @@
 
 #include <N3Base/DFont.h>
 #include <N3Base/N3ShapeExtra.h>
+#include <N3Base/LogWriter.h>
 
 CPlayerOtherMgr::CPlayerOtherMgr()
 {
@@ -18,6 +19,9 @@ CPlayerOtherMgr::~CPlayerOtherMgr()
 	ReleaseUPCs();
 	ReleaseNPCs();
 	ReleaseCorpses();
+
+	delete m_pItemBox;
+	m_pItemBox = nullptr;
 }
 
 void CPlayerOtherMgr::ReleaseUPCs()
@@ -245,6 +249,43 @@ void CPlayerOtherMgr::Render(float fSunAngle)
 			Corpses[i]->m_InfoBase.bRenderID = false;
 			Corpses[i]->Render(fSunAngle);
 		}
+
+		RenderItemBoxes(Corpses);
+	}
+}
+
+void CPlayerOtherMgr::RenderItemBoxes(const std::vector<CPlayerNPC*>& Corpses)
+{
+	// The server tells us about a dropped item bundle with WIZ_ITEM_DROP, which only sets
+	// m_iDroppedItemID on the corpse. Nothing was ever drawn for it, so the loot could only be
+	// found by clicking the corpse. Draw the client's item box model on such corpses.
+	if (!m_bItemBoxLoadTried)
+	{
+		m_bItemBoxLoadTried = true;
+		m_pItemBox          = new CN3Shape();
+		if (!m_pItemBox->LoadFromFile("Misc\\itembox.n3shape"))
+		{
+			CLogWriter::Write("CPlayerOtherMgr::RenderItemBoxes - Misc\\itembox.n3shape could not be loaded");
+			delete m_pItemBox;
+			m_pItemBox = nullptr;
+		}
+	}
+
+	if (m_pItemBox == nullptr)
+		return;
+
+	for (CPlayerNPC* pCorpse : Corpses)
+	{
+		if (pCorpse == nullptr || pCorpse->m_iDroppedItemID <= 0)
+			continue;
+
+		// Already opened (fading out) - no box.
+		if (pCorpse->m_fTimeAfterDeath >= TIME_CORPSE_REMAIN - TIME_CORPSE_REMOVE)
+			continue;
+
+		m_pItemBox->PosSet(pCorpse->Position());
+		m_pItemBox->Tick();
+		m_pItemBox->Render();
 	}
 }
 
