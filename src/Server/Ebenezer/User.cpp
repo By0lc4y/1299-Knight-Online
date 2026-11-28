@@ -574,6 +574,8 @@ void CUser::Parsing(int len, char* pData)
 		case WIZ_WARP:
 			if (m_pUserData->m_bAuthority == AUTHORITY_MANAGER)
 				Warp(pData + index);
+			else
+				SendGmFeedback("Bu komut icin GM yetkisi gerekir.");
 			break;
 
 		case WIZ_ITEM_MOVE:
@@ -2139,7 +2141,17 @@ void CUser::Chat(char* pBuf)
 	if (m_pUserData->m_bAuthority == AUTHORITY_MANAGER && chatstr[0] == '+')
 	{
 		OperationMessage opMessage(m_pMain, this);
-		opMessage.Process(chatstr);
+		if (opMessage.Process(chatstr))
+			SendGmFeedback(fmt::format("GM komutu calistirildi: {}", chatstr));
+		else
+			SendGmFeedback(fmt::format("Bilinmeyen GM komutu: {}  (liste: GM_Komutlari.txt)", chatstr));
+		return;
+	}
+
+	// Myko: GM olmayan biri GM komutu yazarsa sohbete gitmesin, nedenini soyleyelim.
+	if (chatstr[0] == '+' && OperationMessage::IsKnownChatCommand(chatstr))
+	{
+		SendGmFeedback("Bu komut icin GM yetkisi gerekir. Karakter oyundan cikmisken editorde Yetki = GM yap.");
 		return;
 	}
 
@@ -5759,7 +5771,10 @@ void CUser::StateChange(char* pBuf)
 
 	// Operators only!!!
 	if (type == 5 && m_pUserData->m_bAuthority != AUTHORITY_MANAGER)
+	{
+		SendGmFeedback("Bu komut icin GM yetkisi gerekir.");
 		return;
+	}
 
 	if (type == 1)
 		m_bResHpType = buff;
@@ -7127,7 +7142,10 @@ void CUser::UpdateGameWeather(char* pBuf, uint8_t type)
 
 	// is this user administrator?
 	if (m_pUserData->m_bAuthority != AUTHORITY_MANAGER)
+	{
+		SendGmFeedback("Bu komut icin GM yetkisi gerekir.");
 		return;
+	}
 
 	if (type == WIZ_WEATHER)
 	{
@@ -7444,10 +7462,27 @@ void CUser::SendUserInfo(char* temp_send, int& index)
 	SetByte(temp_send, m_pUserData->m_bAuthority, index);
 }
 
+void CUser::SendGmFeedback(const std::string_view message)
+{
+	char sendBuffer[1024] {};
+	int sendIndex = 0;
+	std::string msg(message.substr(0, 500));
+	SetByte(sendBuffer, WIZ_CHAT, sendIndex);
+	SetByte(sendBuffer, PUBLIC_CHAT, sendIndex); // istemcide sari yazi
+	SetByte(sendBuffer, m_pUserData->m_bNation, sendIndex);
+	SetShort(sendBuffer, -1, sendIndex);
+	SetString1(sendBuffer, "", sendIndex);
+	SetString2(sendBuffer, msg, sendIndex);
+	Send(sendBuffer, sendIndex);
+}
+
 void CUser::CountConcurrentUser()
 {
 	if (m_pUserData->m_bAuthority != AUTHORITY_MANAGER)
+	{
+		SendGmFeedback("Bu komut icin GM yetkisi gerekir.");
 		return;
+	}
 
 	int usercount = 0, sendIndex = 0;
 	char sendBuffer[128] {};
@@ -8530,7 +8565,10 @@ void CUser::OperatorCommand(char* pBuf)
 
 	// Is this user's authority operator?
 	if (m_pUserData->m_bAuthority != AUTHORITY_MANAGER)
+	{
+		SendGmFeedback("Bu komut icin GM yetkisi gerekir.");
 		return;
+	}
 
 	command = GetByte(pBuf, index);
 	idlen   = GetShort(pBuf, index);
@@ -8542,7 +8580,12 @@ void CUser::OperatorCommand(char* pBuf)
 
 	auto pUser = m_pMain->GetUserPtr(userid, NameType::Character);
 	if (pUser == nullptr)
+	{
+		SendGmFeedback(fmt::format("Oyuncu bulunamadi (oyunda degil ya da isim yanlis): {}", userid));
 		return;
+	}
+
+	SendGmFeedback(fmt::format("GM komutu calistirildi: {}", userid));
 
 	switch (command)
 	{

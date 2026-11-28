@@ -281,7 +281,7 @@ namespace KOEditor
         TabPage BuildGmTab()
         {
             var page = new TabPage("  GM Komutlari (OKU)  ") { BackColor = DarkBg, Padding = new Padding(10) };
-            var notes = new Label { Dock = DockStyle.Top, Height = 78, Text = GmCommands.Notes, ForeColor = Color.Gainsboro };
+            var notes = new Label { Dock = DockStyle.Top, Height = 96, Text = GmCommands.Notes, ForeColor = Color.Gainsboro };
             var lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BackColor = Color.FromArgb(24, 22, 20),
                 ForeColor = Color.White, ShowGroups = true, BorderStyle = BorderStyle.FixedSingle };
             lv.Columns.Add("Komut", 190);

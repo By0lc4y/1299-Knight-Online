@@ -18,6 +18,9 @@ public:
 	OperationMessage(EbenezerApp* main, CUser* srcUser);
 	bool Process(const std::string_view command);
 
+	// Myko: sohbette yazilan ilk kelime bilinen bir + komutu mu? (GM olmayanlara uyari icin)
+	static bool IsKnownChatCommand(const std::string_view text);
+
 protected:
 	void Pursue();
 	void ActPursue();

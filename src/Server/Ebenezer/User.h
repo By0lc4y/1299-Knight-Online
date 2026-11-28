@@ -514,6 +514,8 @@ public:
 	void LoyaltyDivide(int tid);
 	void UserDataSaveToAgent();
 	void CountConcurrentUser();
+	// Myko: GM komutlarinin sonucunu sadece bu oyuncuya sari sistem mesaji olarak yazar.
+	void SendGmFeedback(const std::string_view message);
 	void SendUserInfo(char* temp_send, int& index);
 	void ChatTargetSelect(char* pBuf);
 	bool ItemEquipAvailable(const model::Item* pTable) const;

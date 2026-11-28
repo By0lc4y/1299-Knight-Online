@@ -1,0 +1,148 @@
+﻿MYKO SUNUCU - GM KOMUTLARI
+==========================
+
+GM OLMAK İÇİN
+Editörde karakteri seç, Özellikler sekmesinde Yetki = "GM (yönetici)" yap ve KAYDET'e bas.
+Karakter o sırada oyundan çıkmış olmalı.
+
+NASIL YAZILIR
+- "+" ve "/" ile başlayan komutların hepsi oyunda normal sohbet kutusuna yazılır.
+- Büyük/küçük harf fark etmez.
+- <...> yazan yerlere kendi değerini yaz, köşeli parantezli [...] kısımlar isteğe bağlı.
+- Yeni sunucu paketiyle her komuttan sonra sohbet penceresinde sarı bir mesaj çıkar:
+  "GM komutu calistirildi", "Bilinmeyen GM komutu", "Bu komut icin GM yetkisi gerekir" ya da "Oyuncu bulunamadi".
+  Bazı komutların (+open, +santa, +discount, +captain gibi) ekranda başka görünür bir etkisi olmayabilir.
+
+
+--- OYUN İÇİ SOHBET (+) ---
+
++give_item <eşya no> [adet]
+    Kendi çantana eşya verir. Eşya numarasını editörün Envanter sekmesinde arayarak bulabilirsin.
+    Örnek: "+give_item 379021000 10"
+
++zonechange <bölge> [x] [z]
+    Başka bir bölgeye ışınlanırsın. x ve z yazmazsan aynı koordinata gidersin.
+    Bölge no: 21 Moradon, 1 Luferson, 2 El Morad, 11 Karus Eslant, 12 El Morad Eslant, 30 Delos.
+    Örnek: "+zonechange 21 300 350"
+
++open
+    Savaş bölgesini (ulus savaşı) açar.
+    Örnek: "+open"
+
++snowopen
+    Kar savaşı bölgesini açar.
+    Örnek: "+snowopen"
+
++close
+    Açık savaşı kapatır.
+    Örnek: "+close"
+
++captain
+    Klan sıralamasını yeniden yükler (komutanları yeniler).
+    Örnek: "+captain"
+
++discount
+    Savaşı kazanan ulus için NPC fiyatlarında indirim açar.
+    Örnek: "+discount"
+
++alldiscount
+    Herkes için NPC indirimi açar.
+    Örnek: "+alldiscount"
+
++undiscount
+    İndirimi kapatır.
+    Örnek: "+undiscount"
+
++santa
+    Noel Baba etkinliğini başlatır.
+    Örnek: "+santa"
+
++angel
+    Melek etkinliğini başlatır.
+    Örnek: "+angel"
+
++offsanta
+    Noel Baba / melek etkinliğini kapatır.
+    Örnek: "+offsanta"
+
++down
+    DİKKAT: Sunucuyu kapatır, herkesi oyundan atar.
+    Örnek: "+down"
+
+
+--- OYUN İÇİ KOMUT (/) ---
+
+/goto <x> <z>
+    Aynı haritada verdiğin koordinata ışınlanırsın.
+    Örnek: "/goto 300 350"
+
+/notice <yazı>
+    Tüm oyunculara duyuru yapar.
+    Örnek: "/notice Sunucuya hoş geldiniz!"
+
+/arrest <karakter>
+    Oyuncunun yanına ışınlanırsın.
+    Örnek: "/arrest OyuncuAdi"
+
+/forbidconnect <karakter>
+    Oyuncuyu yasaklar ve oyundan atar. Editörde Yetki = Normal yaparak yasağı kaldırabilirsin.
+    Örnek: "/forbidconnect OyuncuAdi"
+
+/forbidchat <karakter>
+    Oyuncunun konuşmasını yasaklar.
+    Örnek: "/forbidchat OyuncuAdi"
+
+/permitchat <karakter>
+    Konuşma yasağını kaldırır.
+    Örnek: "/permitchat OyuncuAdi"
+
+/count
+    Oyundaki oyuncu sayısını gösterir.
+    Örnek: "/count"
+
+/time <saat> <dakika>
+    Oyun saatini değiştirir.
+    Örnek: "/time 12 0"
+
+/clean <yüzde>
+    Havayı açık yapar.
+    Örnek: "/clean 100"
+
+/raining <yüzde>
+    Yağmur yağdırır (yüzde = yoğunluk).
+    Örnek: "/raining 50"
+
+/snowing <yüzde>
+    Kar yağdırır.
+    Örnek: "/snowing 50"
+
+/invisible
+    Görünmez olursun.
+    Örnek: "/invisible"
+
+/visible
+    Tekrar görünür olursun.
+    Örnek: "/visible"
+
+
+--- EBENEZER SUNUCU PENCERESİNE YAZILANLAR ---
+
+/kill <karakter>
+    Oyuncuyu oyundan atar.
+    Örnek: "/kill OyuncuAdi"
+
+/permanent
+    Kalıcı duyuru modunu açar.
+    Örnek: "/permanent"
+
+/offpermanent
+    Kalıcı duyuruyu kapatır.
+    Örnek: "/offpermanent"
+
++open, +close, +down ...
+    Yukarıdaki + komutlarının çoğu Ebenezer penceresine de yazılabilir (+give_item ve +zonechange hariç).
+    Örnek: "+open"
+
+
+NOT
+GM karakterler hız hilesi kontrolünden muaftır. Normal oyuncular hız hilesi yaparsa otomatik yasaklanır.

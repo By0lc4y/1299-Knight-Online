@@ -3,10 +3,10 @@ name: "Myko sunucu paketi (Windows, Release Win32)"
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'tools/KOEditor/**'
-      - '.github/workflows/myko_editor.yml'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,6 +24,9 @@ jobs:
 
     - name: Oyun client'ini derle (KnightOnLine.exe, varliklar haric)
       run: msbuild /m /p:Configuration=Release /p:Platform=Win32 /p:NO_CLIENT_ASSETS="1" Client.slnx
+
+    - name: Editoru derle
+      run: dotnet build tools/KOEditor/KOEditor.csproj -c Release
 
     - name: Paketle
       shell: pwsh
@@ -50,3 +53,28 @@ jobs:
         name: myko-sunucu-win32
         path: paket/
         retention-days: 30
+
+    - name: Zip dosyalarini hazirla
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force surum, editor | Out-Null
+        Compress-Archive -Path paket/sunucu, paket/db -DestinationPath surum/myko-sunucu.zip
+        Compress-Archive -Path paket/client/* -DestinationPath surum/myko-oyun-exe.zip
+        Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe editor/
+        Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe.config editor/ -ErrorAction SilentlyContinue
+        Copy-Item tools/KOEditor/BENIOKU.txt editor/
+        Compress-Archive -Path editor/* -DestinationPath surum/myko-editor.zip
+        Copy-Item docs/GM_Komutlari.txt surum/
+        Get-ChildItem surum | Select-Object Name, Length
+
+    - name: Son surumu yayinla (sabit indirme linkleri)
+      if: github.ref == 'refs/heads/main'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh release delete son-surum --yes --cleanup-tag || true
+        git push origin :refs/tags/son-surum || true
+        gh release create son-surum surum/* --target "$GITHUB_SHA" --latest \
+          --title "Myko son surum (${GITHUB_SHA::7})" \
+          --notes "Her main guncellemesinde otomatik yenilenir. myko-sunucu.zip: sunucu exe'leri + MAP/QUESTS + db scriptleri. myko-oyun-exe.zip: temiz KnightOnLine.exe (oyun verisi icermez). myko-editor.zip: karakter/drop editoru. GM_Komutlari.txt: GM komut listesi."

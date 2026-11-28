@@ -22,6 +22,23 @@ OperationMessage::OperationMessage(EbenezerApp* main, CUser* srcUser) :
 {
 }
 
+bool OperationMessage::IsKnownChatCommand(const std::string_view text)
+{
+	static constexpr std::string_view Known[] = { "+give_item", "+zonechange", "+open", "+snowopen",
+		"+close", "+captain", "+down", "+discount", "+alldiscount", "+undiscount", "+santa", "+angel",
+		"+offsanta" };
+
+	std::string first(text.substr(0, text.find(' ')));
+	strtolower(first);
+	for (const std::string_view k : Known)
+	{
+		if (first == k)
+			return true;
+	}
+
+	return false;
+}
+
 bool OperationMessage::Process(const std::string_view command)
 {
 	size_t key = 0;
@@ -626,6 +643,12 @@ void OperationMessage::ZoneChange()
 		return;
 
 	int zoneId = ParseInt(0);
+	if (_main->GetZoneIndex(zoneId) < 0)
+	{
+		_srcUser->SendGmFeedback(fmt::format("Bu bolge sunucuda yuklu degil: {}", zoneId));
+		return;
+	}
+
 	float x    = _srcUser->m_pUserData->m_curx;
 	float z    = _srcUser->m_pUserData->m_curz;
 
@@ -908,6 +931,10 @@ void OperationMessage::GiveItem()
 	{
 		isSuccess = _srcUser->GiveItem(itemId, count);
 	}
+
+	if (!isSuccess)
+		_srcUser->SendGmFeedback(fmt::format(
+			"Esya verilemedi: {} (esya numarasi yanlis ya da canta dolu)", itemId));
 
 	spdlog::warn("OperationMessage::GiveItem: invoked [srcUser={} authority={} itemId={} "
 				 "count={} success={}]",

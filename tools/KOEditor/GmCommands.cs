@@ -53,6 +53,7 @@ namespace KOEditor
             "GM olmak icin: Ozellikler sekmesinde Yetki = GM yap ve KAYDET (karakter oyundan cikmis olmali).\r\n" +
             "+ ile baslayan komutlar normal sohbet kutusuna yazilir. / ile baslayanlar da sohbet kutusuna yazilir.\r\n" +
             "Komut adlari buyuk/kucuk harf fark etmez. Bir satira cift tiklarsan ornek panoya kopyalanir.\r\n" +
+            "Yeni sunucuda her komuttan sonra sohbette sari bir sonuc mesaji cikar (calistirildi / bilinmeyen komut / GM yetkisi gerekir).\r\n" +
             "Not: GM karakterler hiz hilesi kontrolunden muaftir; normal oyuncular hiz hilesinde otomatik yasaklanir.";
     }
 }
