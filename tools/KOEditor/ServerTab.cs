@@ -82,7 +82,7 @@ namespace KOEditor
 
             Controls.Add(Title("SKILL AYARLARI (%)", y)); y += 24;
             Controls.Add(new Label { Text = "Ok skilleri hizi:", Left = 14, Top = y + 3, Width = 160 });
-            nArrow = new NumericUpDown { Left = 180, Top = y, Width = 80, Minimum = 25, Maximum = 400, Value = 200 };
+            nArrow = new NumericUpDown { Left = 180, Top = y, Width = 80, Minimum = 25, Maximum = 400, Value = 180 };
             Controls.Add(nArrow);
             Controls.Add(new Label { Left = 270, Top = y + 3, Width = 480, ForeColor = Color.Silver,
                 Text = "100 = normal, 200 = 2 kat hizli (cekme, bekleme, cooldown). OK_HIZI" });
@@ -168,7 +168,7 @@ namespace KOEditor
                 if (s == null || !int.TryParse(s.Trim(), out v)) v = 100;
                 nSpeed[i].Value = Math.Max(25, Math.Min(400, v));
             }
-            nArrow.Value = ReadPct(ini, "OK_HIZI", 200);
+            nArrow.Value = ReadPct(ini, "OK_HIZI", 180);
             nCast.Value  = ReadPct(ini, "CAST_SURESI", 200);
             lblIni.Text = "Okundu: " + p;
             lblIni.ForeColor = Color.YellowGreen;

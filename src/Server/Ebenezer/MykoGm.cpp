@@ -721,9 +721,10 @@ void CmdDd(Ctx& c)
 		return;
 	}
 
-	if (pNpc->m_NpcState != NPC_LIVE || pNpc->m_tNpcType != NPCTYPE_MONSTER)
+	// Myko: her mob / NPC turunde calisir (durumu "duruyor / yuruyor / saldiriyor" olanlar da canlidir).
+	if (pNpc->m_NpcState == NPC_DEAD || pNpc->m_iHP <= 0)
 	{
-		Mesaj(c.Gm, "Secili hedef canli bir mob degil.");
+		Mesaj(c.Gm, "Secili mob zaten olu, yeniden dogmasini bekle.");
 		return;
 	}
 

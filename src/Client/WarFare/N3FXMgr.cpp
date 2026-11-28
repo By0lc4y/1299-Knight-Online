@@ -84,6 +84,7 @@ void CN3FXMgr::TriggerBundle(int SourceID, int SourceJoint, int FXID, int Target
 		pBundle->m_iIdx         = idx;
 		pBundle->m_iMoveType    = MoveType;
 		pBundle->m_iSourceJoint = SourceJoint;
+		pBundle->m_fVelocity   *= m_fMykoVelocityMul;
 
 		pBundle->Trigger(SourceID, TargetID, Joint, pFX->dwSoundID);
 
@@ -105,6 +106,7 @@ void CN3FXMgr::TriggerBundle(int SourceID, int SourceJoint, int FXID, int Target
 		pBundle->m_iIdx         = idx;
 		pBundle->m_iMoveType    = MoveType;
 		pBundle->m_iSourceJoint = SourceJoint;
+		pBundle->m_fVelocity   *= m_fMykoVelocityMul;
 
 		pBundle->Trigger(SourceID, TargetID, Joint, pFX->dwSoundID);
 
@@ -143,6 +145,7 @@ void CN3FXMgr::TriggerBundle(int SourceID, int SourceJoint, int FXID, const __Ve
 		pBundle->m_iIdx         = idx;
 		pBundle->m_iMoveType    = MoveType;
 		pBundle->m_iSourceJoint = SourceJoint;
+		pBundle->m_fVelocity   *= m_fMykoVelocityMul;
 
 		pBundle->Trigger(SourceID, TargetPos, pFX->dwSoundID);
 		m_ListBundle.push_back(pBundle);
@@ -163,6 +166,7 @@ void CN3FXMgr::TriggerBundle(int SourceID, int SourceJoint, int FXID, const __Ve
 		pBundle->m_iIdx         = idx;
 		pBundle->m_iMoveType    = MoveType;
 		pBundle->m_iSourceJoint = SourceJoint;
+		pBundle->m_fVelocity   *= m_fMykoVelocityMul;
 
 		pBundle->Trigger(SourceID, TargetPos, pFX->dwSoundID);
 		m_ListBundle.push_back(pBundle);

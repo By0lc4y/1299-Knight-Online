@@ -2110,7 +2110,8 @@ bool CNpc::FindEnemy()
 
 	if (m_sCurZone == ZONE_BIFROST || m_sCurZone == ZONE_MORADON || (m_sCurZone / 10) == 5)
 	{
-		if (m_byGroup != 0)
+		// Myko: ulke kulesi (Guard Tower) Moradon'da da karsi ulkeye vurur
+		if (m_byGroup != 0 && m_tNpcType != NPC_GUARD_TOWER && m_tNpcType != NPC_GUARD_TOWER_NEW)
 			bIsHostileToPlayers = false;
 	}
 

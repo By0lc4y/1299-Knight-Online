@@ -66,7 +66,7 @@ EbenezerApp::EbenezerApp(EbenezerLogger& logger) :
 	m_nDropInfoMode   = 1;
 	for (int& v : m_nMykoAttackSpeed)
 		v = 100;
-	m_nMykoArrowSpeed = 200;
+	m_nMykoArrowSpeed = 180;
 	m_nMykoCastTime   = 200;
 
 	m_bKarusFlag      = 0;
@@ -1192,7 +1192,19 @@ void EbenezerApp::LoadMykoSettings(CIni& iniFile)
 	for (int i = 0; i < 5; i++)
 		m_nMykoAttackSpeed[i] = std::clamp(iniFile.GetInt("MYKO", Keys[i], 100), 25, 400);
 
-	m_nMykoArrowSpeed = std::clamp(iniFile.GetInt("MYKO", "OK_HIZI", 200), 25, 400);
+	int okHizi = iniFile.GetInt("MYKO", "OK_HIZI", 180);
+	// Myko ayar surumu 2: ok skilleri %10 yavaslatildi (eski varsayilan 200 -> 180). Elle baska deger yazildiysa dokunulmaz.
+	if (iniFile.GetInt("MYKO", "AYAR_SURUMU", 1) < 2)
+	{
+		if (okHizi == 200)
+		{
+			okHizi = 180;
+			iniFile.SetInt("MYKO", "OK_HIZI", okHizi);
+		}
+		iniFile.SetInt("MYKO", "AYAR_SURUMU", 2);
+		iniFile.Save();
+	}
+	m_nMykoArrowSpeed = std::clamp(okHizi, 25, 400);
 	m_nMykoCastTime   = std::clamp(iniFile.GetInt("MYKO", "CAST_SURESI", 200), 25, 400);
 
 	spdlog::info("EbenezerApp::LoadMykoSettings: saldiri hizi genel={} warrior={} rogue={} "

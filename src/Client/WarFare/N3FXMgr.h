@@ -43,6 +43,7 @@ public:
 	stlLIST_BUNDLEGAME m_ListBundle;
 	stlMAP_BUNDLEORIGIN m_OriginBundle;
 	float m_fOriginLimitedTime;
+	float m_fMykoVelocityMul = 1.0f; // myko: siradaki tetiklenen efektin ucus hizi carpani (ok ucus hizi)
 
 public:
 	void TriggerBundle(

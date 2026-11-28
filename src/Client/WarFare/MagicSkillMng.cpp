@@ -760,6 +760,9 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 	{
 		if (itNonAction != m_NonActionRecastTimes.end() && itNonAction->second > 0)
 			return false;
+		// myko: bekleme artik skill cikinca basliyor; hazirlanirken ayni skille tekrar basmak hazirligi bastan baslatmasin
+		if (m_dwCastingStateNonAction == 1 && m_dwNonActionMagicID == pSkill->dwID)
+			return false;
 		m_dwCastingStateNonAction = 0;
 		m_fCastTimeNonAction      = 0.0f;
 		m_dwNonActionMagicID      = 0;
@@ -968,11 +971,35 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 	return false;
 }
 
+namespace
+{
+// myko: ok skillerinde karakterden moba giden okun ucus hizi %15 yavas
+constexpr float MYKO_ARROW_FLY_MUL = 0.85f;
+
+struct MykoFxVelocity
+{
+	explicit MykoFxVelocity(const __TABLE_UPC_SKILL* pSkill)
+	{
+		if (pSkill != nullptr && (pSkill->dw1stTableType == 2 || pSkill->dw2ndTableType == 2))
+			CGameProcedure::s_pFX->m_fMykoVelocityMul = MYKO_ARROW_FLY_MUL;
+	}
+	~MykoFxVelocity()
+	{
+		CGameProcedure::s_pFX->m_fMykoVelocityMul = 1.0f;
+	}
+};
+} // namespace
+
 // myko: ok skilleri (tablo tipi 2) sunucunun OK_HIZI carpaniyla hizlanir (cast, bekleme, cooldown).
 float CMagicSkillMng::MykoSkillSpeed(const __TABLE_UPC_SKILL* pSkill)
 {
 	if (pSkill == nullptr || s_pPlayer == nullptr)
 		return 1.0f;
+
+	// myko: Ignition (mage ates 18; 109518 / 110518 / 209518 / 210518) diger skillerden %30 hizli:
+	// hazirlama, animasyon, skill sonrasi bekleme ve cooldown 1.3 kat hizli.
+	if (pSkill->dwID % 1000 == 518 && ((pSkill->dwID / 1000) % 100 == 9 || (pSkill->dwID / 1000) % 100 == 10))
+		return 1.3f;
 
 	if (pSkill->dw1stTableType != 2 && pSkill->dw2ndTableType != 2)
 		return 1.0f;
@@ -1074,7 +1101,7 @@ void CMagicSkillMng::StartSkillMagicAtPosPacket(__TABLE_UPC_SKILL* pSkill, const
 		CGameProcedure::s_pFX->TriggerBundle(SourceID, spart1, pSkill->iSelfFX1, SourceID, spart1, -1);
 		if (spart2 != 0)
 			CGameProcedure::s_pFX->TriggerBundle(SourceID, spart2, pSkill->iSelfFX1, SourceID, spart2, -2);
-		SetSkillCooldown(pSkill);
+		// myko: bekleme suresi skill gercekten cikinca (Tick) baslar
 		return;
 	}
 	m_pGameProcMain->CommandSitDown(false, false); // 혹시라도 앉아있음 일으켜 세운다..
@@ -1155,7 +1182,7 @@ void CMagicSkillMng::StartSkillMagicAtPosPacket(__TABLE_UPC_SKILL* pSkill, const
 	CAPISocket::MP_AddShort(byBuff, iOffset, 0);
 
 	CGameProcedure::s_pSocket->Send(byBuff, iOffset); // 보낸다..
-	SetSkillCooldown(pSkill);
+	// myko: bekleme suresi hazirlama bitip skill cikinca (SuccessCast) baslar, basar basmaz degil
 
 	if (pSkill->iTarget == SKILLMAGIC_TARGET_ENEMY_ONLY)
 		m_pGameProcMain->PlayBGM_Battle();
@@ -1181,7 +1208,7 @@ void CMagicSkillMng::StartSkillMagicAtTargetPacket(__TABLE_UPC_SKILL* pSkill, in
 		CGameProcedure::s_pFX->TriggerBundle(SourceID, spart1, pSkill->iSelfFX1, SourceID, spart1, -1);
 		if (spart2 != 0)
 			CGameProcedure::s_pFX->TriggerBundle(SourceID, spart2, pSkill->iSelfFX1, SourceID, spart2, -2);
-		SetSkillCooldown(pSkill);
+		// myko: bekleme suresi skill gercekten cikinca (Tick) baslar
 		return;
 	}
 
@@ -1428,6 +1455,7 @@ void CMagicSkillMng::Tick()
 			CAPISocket::MP_AddShort(byBuff, iOffset, 0);
 
 			CGameProcedure::s_pSocket->Send(byBuff, iOffset); // 보낸다..
+			SetSkillCooldown(pSkill); // myko: skill cikinca bekleme baslar
 
 			m_dwCastingStateNonAction = 0;
 			m_fCastTimeNonAction      = 0.0f;
@@ -1600,6 +1628,7 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 
 			CPlayerBase* pTarget = m_pGameProcMain->CharacterGetByID(m_iTarget, false);
 			int spart1           = pSkill->iSelfPart1 % 1000;
+			MykoFxVelocity mykoFxVel(pSkill);
 			if (pTarget == nullptr)
 			{
 				CGameProcedure::s_pFX->TriggerBundle(
@@ -1669,8 +1698,16 @@ void CMagicSkillMng::ProcessCasting()
 		{
 			//캐스팅 성공적으로 완료...
 			const float fSpeed         = MykoSkillSpeed(pSkill);
-			s_pPlayer->m_fSpellAniSpeed = fSpeed;
 			float fCastingTime          = ((float) pSkill->iCastTime) / 10.0f * s_pPlayer->m_fAttackDelta / fSpeed * MykoCastMul(pSkill);
+			s_pPlayer->m_fSpellAniSpeed = fSpeed;
+			// myko: hazirlama animasyonu, buyunun cikacagi ana kadar surer (animasyon bitip donup beklemesin).
+			// Ok skilleri haric (onlar OK_HIZI ile ayarli).
+			if (fCastingTime > 0.05f && pSkill->dw1stTableType != 2 && pSkill->dw2ndTableType != 2)
+			{
+				const float fAniLen = s_pPlayer->CurrentAniLength();
+				if (fAniLen > 0.0f)
+					s_pPlayer->m_fSpellAniSpeed = std::clamp(fAniLen / fCastingTime, 0.2f, 4.0f);
+			}
 
 			bool bSuccess = false;
 			if (s_pPlayer->m_fCastingTime >= fCastingTime && s_pPlayer->State() == PSA_SPELLMAGIC && s_pPlayer->StateMove() == PSM_STOP)
@@ -1876,6 +1913,7 @@ void CMagicSkillMng::MsgRecv_Flying(Packet& pkt)
 
 	int spart1           = pSkill->iSelfPart1 % 1000;
 
+	MykoFxVelocity mykoFxVel(pSkill);
 	if (pTarget == nullptr)
 	{
 		if (pPlayer != nullptr)
@@ -2237,6 +2275,7 @@ void CMagicSkillMng::FlyingType2(__TABLE_UPC_SKILL* pSkill, int iSourceID, int i
 	__Vector3 vTargetPos(0, 0, 0);
 
 	CPlayerBase* pTarget = m_pGameProcMain->CharacterGetByID(iTargetID, false);
+	MykoFxVelocity mykoFxVel(pSkill);
 	if (pTarget == nullptr)
 	{
 		vTargetPos = pPlayer->Position() + pPlayer->Direction();
