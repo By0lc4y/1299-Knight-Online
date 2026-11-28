@@ -62,6 +62,12 @@ public:
 	bool RegionUserAdd(int rx, int rz, int uid);
 	bool RegionItemRemove(int rx, int rz, int bundle_index, int itemid, int count);
 	bool RegionItemAdd(int rx, int rz, _ZONE_ITEM* pItem);
+
+	// Myko: kutu (bundle) kullanicinin bolgesinde ya da 8 komsu bolgede aranir
+	// (mob bolge sinirinda olunce kutu acilmiyordu). Suresi gecmis kutu silinir, nullptr doner.
+	_ZONE_ITEM* MykoFindBundle(int rx, int rz, int bundle_index, int* outRx, int* outRz);
+	// Myko: suresi dolan kutulari siler.
+	void MykoExpireBundles();
 	bool ObjectCollision(float x1, float z1, float y1, float x2, float z2, float y2);
 	float GetHeight(float x, float y, float z);
 	void LoadMapTile(File& fs);

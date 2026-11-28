@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net451</TargetFramework>
+    <AssemblyName>KOHarita3D</AssemblyName>
+    <RootNamespace>KOHarita3D</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AssemblyTitle>Myko 3D Harita Editoru</AssemblyTitle>
+    <Version>0.1.0</Version>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Data" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <!-- Editorun veritabani ve oyun dosyasi okuyuculari ortak kullanilir -->
+    <Compile Include="..\KOEditor\SpawnDb.cs" Link="Ortak\SpawnDb.cs" />
+    <Compile Include="..\KOEditor\KoData.cs" Link="Ortak\KoData.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="web\index.html" LogicalName="web.index.html" />
+    <EmbeddedResource Include="web\app.js" LogicalName="web.app.js" />
+    <EmbeddedResource Include="web\three.module.min.js" LogicalName="web.three.module.min.js" />
+    <EmbeddedResource Include="web\OrbitControls.js" LogicalName="web.OrbitControls.js" />
+    <EmbeddedResource Include="web\LICENSE-three.txt" LogicalName="web.LICENSE-three.txt" />
+  </ItemGroup>
+</Project>

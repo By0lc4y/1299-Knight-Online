@@ -54,6 +54,13 @@ bool IsWeatherLocked();
 void OnAiSummonResult(EbenezerApp* main, char* pBuf);
 void OnAiDropRoll(EbenezerApp* main, char* pBuf);
 
+// Sinif bazli upgrade orani (editorden): MYKO_ESYA_SINIF (esya -> 1 low, 2 middle, 3 high)
+// ve MYKO_UPGRADE_SINIF (sinif + arti seviyesi -> oran 0..10000). Init ve +ayar_yenile yukler.
+void LoadUpgradeGrades();
+
+// Bu esya icin editorde oran ayarlanmissa rate'e yazar ve true doner.
+bool UpgradeRateOverride(int originItemId, int& rate);
+
 } // namespace MykoGm
 
 } // namespace Ebenezer

@@ -30,7 +30,22 @@ namespace KOEditor
     public class ScrollInfo
     {
         public int Id; public string Name; public int Count;
-        public override string ToString() { return Id == 0 ? "Tum parsomenler" : Name + "  (" + Count + " satir)  [" + Id + "]"; }
+        // Parsomen turu (isminden): arti yukseltme, taki, ozellik, element ...
+        public string Category
+        {
+            get
+            {
+                string n = (Name ?? "").ToLowerInvariant();
+                if (n.Contains("accessory")) return "Taki";
+                if (n.Contains("upgrade") || n.Contains("trina")) return "Arti yukseltme";
+                if (n.Contains("enchant")) return "Ozellik (Enchant)";
+                if (n.Contains("elemental") || n.Contains("dispell")) return "Element";
+                if (n.Contains("immune") || n.Contains("reduce")) return "Direnc / Azaltma";
+                return "Diger";
+            }
+        }
+        public int CategoryOrder { get { switch (Category) { case "Arti yukseltme": return 0; case "Taki": return 1; case "Ozellik (Enchant)": return 2; case "Element": return 3; case "Direnc / Azaltma": return 4; default: return 5; } } }
+        public override string ToString() { return Id == 0 ? "Tum parsomenler" : "[" + Category + "]  " + Name + "  (" + Count + " satir)  [" + Id + "]"; }
     }
 
     public class UpgradeDb
@@ -131,6 +146,101 @@ namespace KOEditor
                 tx.Commit();
             }
             return n;
+        }
+
+        // ===== Esya sinifina gore oran (sunucu: MykoGm::UpgradeRateOverride) =====
+        // MYKO_ESYA_SINIF: temel esya no -> 1 low, 2 middle, 3 high (oyunun Item_Org tablosundan)
+        // MYKO_UPGRADE_SINIF: sinif + arti seviyesi (0 = +0 -> +1) -> oran 0..10000. Satiri olmayan seviye tablodaki orani kullanir.
+        public const string GradeTables = @"
+IF OBJECT_ID('dbo.MYKO_ESYA_SINIF', 'U') IS NULL
+CREATE TABLE dbo.MYKO_ESYA_SINIF (nNum int NOT NULL PRIMARY KEY, bSinif tinyint NOT NULL);
+IF OBJECT_ID('dbo.MYKO_UPGRADE_SINIF', 'U') IS NULL
+CREATE TABLE dbo.MYKO_UPGRADE_SINIF (bSinif tinyint NOT NULL, bSeviye tinyint NOT NULL, nOran smallint NOT NULL,
+ CONSTRAINT PK_MYKO_UPGRADE_SINIF PRIMARY KEY (bSinif, bSeviye));";
+
+        void EnsureGrades(SqlConnection c)
+        {
+            using (var cmd = new SqlCommand(GradeTables, c)) cmd.ExecuteNonQuery();
+        }
+
+        // [sinif 1..3, seviye 0..9] -> oran (0..10000), -1 = ayarlanmamis
+        public int[,] LoadGradeRates()
+        {
+            var r = new int[4, 10];
+            for (int g = 0; g < 4; g++) for (int l = 0; l < 10; l++) r[g, l] = -1;
+            using (var c = Open())
+            {
+                EnsureGrades(c);
+                using (var cmd = new SqlCommand("SELECT bSinif, bSeviye, nOran FROM MYKO_UPGRADE_SINIF", c))
+                using (var rd = cmd.ExecuteReader())
+                    while (rd.Read())
+                    {
+                        int g = rd.GetByte(0), l = rd.GetByte(1);
+                        if (g >= 1 && g <= 3 && l < 10) r[g, l] = rd.GetInt16(2);
+                    }
+            }
+            return r;
+        }
+
+        public void SaveGradeRates(int[,] rates)
+        {
+            using (var c = Open())
+            {
+                EnsureGrades(c);
+                using (var tx = c.BeginTransaction())
+                {
+                    using (var cmd = new SqlCommand("DELETE FROM MYKO_UPGRADE_SINIF", c, tx)) cmd.ExecuteNonQuery();
+                    for (int g = 1; g <= 3; g++)
+                        for (int l = 0; l < 10; l++)
+                        {
+                            if (rates[g, l] < 0) continue;
+                            using (var cmd = new SqlCommand("INSERT INTO MYKO_UPGRADE_SINIF (bSinif, bSeviye, nOran) VALUES (@g, @l, @o)", c, tx))
+                            {
+                                cmd.Parameters.Add("@g", SqlDbType.TinyInt).Value = (byte)g;
+                                cmd.Parameters.Add("@l", SqlDbType.TinyInt).Value = (byte)l;
+                                cmd.Parameters.Add("@o", SqlDbType.SmallInt).Value = (short)Math.Max(0, Math.Min(10000, rates[g, l]));
+                                cmd.ExecuteNonQuery();
+                            }
+                        }
+                    tx.Commit();
+                }
+            }
+        }
+
+        // Sinif basina esya sayisi [0..3]
+        public int[] GradeCounts()
+        {
+            var n = new int[4];
+            using (var c = Open())
+            {
+                EnsureGrades(c);
+                using (var cmd = new SqlCommand("SELECT bSinif, COUNT(*) FROM MYKO_ESYA_SINIF GROUP BY bSinif", c))
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read()) { int g = r.GetByte(0); if (g < 4) n[g] = r.GetInt32(1); }
+            }
+            return n;
+        }
+
+        // Oyunun Item_Org tablosundaki siniflari sunucuya yazar (eskileri silinir)
+        public int SaveItemGrades(Dictionary<int, byte> grades)
+        {
+            using (var c = Open())
+            {
+                EnsureGrades(c);
+                using (var tx = c.BeginTransaction())
+                {
+                    using (var cmd = new SqlCommand("DELETE FROM MYKO_ESYA_SINIF", c, tx)) cmd.ExecuteNonQuery();
+                    var all = grades.Where(kv => kv.Value >= 1 && kv.Value <= 3).ToList();
+                    for (int i = 0; i < all.Count; i += 500)
+                    {
+                        var part = all.Skip(i).Take(500).Select(kv => "(" + kv.Key + "," + kv.Value + ")").ToArray();
+                        using (var cmd = new SqlCommand("INSERT INTO MYKO_ESYA_SINIF (nNum, bSinif) VALUES " + string.Join(",", part), c, tx))
+                            cmd.ExecuteNonQuery();
+                    }
+                    tx.Commit();
+                    return all.Count;
+                }
+            }
         }
 
         // Tum oranlari yedekteki orijinal degerlere dondurur

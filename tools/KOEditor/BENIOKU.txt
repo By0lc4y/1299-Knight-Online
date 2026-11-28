@@ -77,13 +77,27 @@ Bolge sec: o haritadaki tum moblar (kirmizi) ve NPC'ler (mavi) harita resmi uzer
   Her ozellikli esya oyunda ayri bir esya numarasidir.
 - Listede esyaya tikla: altta buyuk simgesi ve tum ozellikleri cikar. Simge cikmazsa nedenini yazar
   (cogu zaman ustteki "Oyun klasoru" yanlistir: C:\KnightOnline\KOVeri olmali).
-- "Iki ele serbest giydir": her silah ve kalkan sag ya da sol ele konabilir, cift el kontrolu yapilmaz.
+- "Silahi istedigin ele giydir" (varsayilan ACIK): her silah ve kalkan sag ya da sol ele konabilir
+  (Hell Breaker, yaylar ... iki ele de), cift el kontrolu yapilmaz.
+- Liste TUM esyalari gosterir (60 binden fazla, sinir yok). Arama kutusu bos = hepsi.
+- Editordeki her esya listesinde (Droplar, Toplu, Envanter) esyanin uzerine gelince resmi ve
+  oyundaki gibi bilgi kutusu cikar.
 
 === DROPLAR: HER MOBDAN 1 SATIR ===
 - Ayni isimli moblar (ayni mobun farkli seviye/bolge kopyalari) tek satirda gorunur.
   "Kod" sutunu oyundaki mob numaralaridir. KAYDET hepsine ayni parayi ve drop listesini yazar.
 
+=== DROPLAR: SADE GORUNUM (YENI) ===
+- Mobu secince "bu mobdan neler duser" tek listede: esyanin resmi, adi, OLUM BASINA sansi ve nereden geldigi.
+- Eklemek: sagdan esya ara, sec, "Sans %" yaz, "Sagdaki esyayi EKLE" (ya da esyaya cift tikla).
+  Tek esya yerleri (3 tane) doluysa esya listenin grubuna eklenir.
+- "Secilenin sansini yaz" / "Secileni CIKAR". Bitince DROPLARI KAYDET.
+- Eski ayrintili gorunum (5 satir + grup) "Gelismis gorunum" kutusunda.
+
 === TOPLU / ESYA GRUPLARI SEKMESI ===
+- YENI: "Harita" secimi: toplu islemler sadece o haritada doganlara uygulanir. "Moblari goster" = secime girenler.
+- YENI: Gruplarda "Icinde esya ara", "Bosalt", sagda birden cok esya secip "Secilenlerin hepsini bos yuvalara ekle".
+- YENI: "Her yerde degistir": bir esyayi tum drop listelerinde ve gruplarda baska bir esyayla degistirir.
 - Esya gruplari: soldan grup sec ya da Yeni / Kopyala. 30 yuvaya esya koy (sagdan ara, "Secili yuvaya koy"),
   GRUBU KAYDET. Grubu Droplar sekmesinde satir 1 veya 2'ye numarasiyla yazarsin.
 - Toplu drop: seviye araligi sec (orn. 1-80 = hepsi). Esya no + sans % yaz:
@@ -102,3 +116,37 @@ Bolge sec: o haritadaki tum moblar (kirmizi) ve NPC'ler (mavi) harita resmi uzer
 - %100 = hep basarir, %0 = hep yanar. Ilk degisiklikte ITEM_UPGRADE_YEDEK_MYKO yedegi alinir,
   "Tum oranlari orijinale dondur" ile geri donersin.
 - Gecerli olmasi icin sunucuyu yeniden baslat (Sunucu sekmesi).
+- Parsomenler turune gore gruplu: [Arti yukseltme] [Taki] [Ozellik (Enchant)] [Element] [Direnc / Azaltma].
+  Not: bu veritabaninda "Low / Middle / High class" adli parsomen yok; siniflar ESYALARDA var.
+
+=== ESYA SINIFINA GORE ORAN (Upgrade sekmesinin alti) ===
+- Oyunda her silah / zirh Low, Middle ya da High class'tir (oyunun Item_Org tablosunda yazar).
+- Bir kez "Esya siniflarini oyundan al (Item_Org)" bas (ust kutuda Oyun klasoru dogru olmali).
+- Tabloda sinif + arti seviyesi hucresine oran yaz (orn. High class, +6 > +7 = 20). Bos hucre = parsomenin
+  kendi orani. "Sinif oranlarini KAYDET". Oyunda +ayar_yenile yaz (ya da sunucuyu yeniden baslat).
+- Hangi parsomenle basilirsa basilsin o esya sinifinin orani kullanilir (sadece +1 arti veren yukseltmeler).
+
+=== MOB LISTESI / BOSLAR SEKMESI ===
+- Tum moblarin ve NPC'lerin numarasi, adi, seviyesi, cani ve hangi haritada kac tane oldugu. Ara kutusu.
+  "Listeyi dosyaya kaydet (.txt)" ile disari alinir. +mr <No> ile mob cagirilir.
+- Altta "BOSLAR": ayni haritada birden fazla dogan guclu moblar. Isaretliler "1 taneye indir" ile
+  o haritada tek dogma yerine ve 1 adede iner. Isim / can ile tahmin edilenler isaretli gelir, kontrol et.
+  Geri almak: Harita / Spawnlar sekmesinde o haritayi "orijinale dondur". AI sunucusunu yeniden baslat.
+
+=== TBL EDITOR SEKMESI ===
+- Oyun klasorundeki Data\*.tbl dosyalari (esyalar, skiller, buff'lar, haritalar ...). Dosyayi sec, hucreye
+  cift tikla, degistir, KAYDET. Sutun basligina gelince ne oldugu ustte yazar.
+  Onemli olanlar turuncu: Item_Org "VURMA HIZI", Skill_Magic_Main "cast suresi / donme suresi (cooldown)",
+  Skill_Magic_1 "skill gecikmesi", Skill_Magic_4 "vurma hizi % / yurume hizi %".
+- Ilk kayitta orijinal dosya Data\_yedek_myko klasorune kopyalanir, "Yedekten geri al" ile doner.
+- Oyunu kapatip ac. Bu dosyalar OYUNUN (istemcinin) gordugu degerlerdir; sunucudaki gercek hiz / hasar
+  icin sunucu ayarlari (Sunucu sekmesi saldiri hizi, MAGIC tablolari) ayridir.
+
+=== 3D HARITA EDITORU (KOHarita3D.exe, ayri program) ===
+- KOHarita3D.exe'yi ac, SQL sunucu ve Oyun klasoru (editorle ayni) dogru olsun, "3D HARITAYI AC".
+  Tarayicida (Chrome / Edge) harita 3D acilir; pencere acik kalmali.
+- Fare: sol tus dondur, sag tus kaydir, tekerlek yaklas. Kutuya / soldaki listeye tikla = sec,
+  seciliyi surukle = tasi. Sagda: mob / NPC no, kac tane, dogma suresi, alan eni / boyu, Kopyala, Sil.
+- "+ Yeni dogma yeri": sagda numarayi yaz, butona bas, haritada bir yere tikla.
+- KAYDET: K_NPCPOS tablosuna yazar (Harita sekmesiyle ayni yedek). AI sunucusunu yeniden baslat.
+- Arazi ve renk oyun dosyalarindan; binalar / agaclar cizilmez.

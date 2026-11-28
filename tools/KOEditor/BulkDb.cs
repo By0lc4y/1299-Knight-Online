@@ -97,12 +97,60 @@ namespace KOEditor
 
         // ================= toplu drop / para =================
         // Seviye araligindaki moblarin kullandigi drop listeleri (0 haric)
-        const string TablesInRange = "SELECT DISTINCT sItem FROM K_MONSTER WHERE sLevel BETWEEN @lmin AND @lmax AND sItem > 0";
+        // Mob secimi: seviye araligi + istenirse sadece bir haritada (K_NPCPOS) doganlar
+        const string MobWhere = "(sLevel BETWEEN @lmin AND @lmax AND (@zone = 0 OR sSid IN (SELECT NpcID FROM K_NPCPOS WHERE ZoneID = @zone)))";
+        const string TablesInRange = "SELECT DISTINCT sItem FROM K_MONSTER WHERE " + MobWhere + " AND sItem > 0";
 
-        static void Range(SqlCommand cmd, int lmin, int lmax)
+        // 0 = tum haritalar
+        public short ZoneFilter;
+
+        void Range(SqlCommand cmd, int lmin, int lmax)
         {
             cmd.Parameters.Add("@lmin", SqlDbType.SmallInt).Value = (short)lmin;
             cmd.Parameters.Add("@lmax", SqlDbType.SmallInt).Value = (short)lmax;
+            cmd.Parameters.Add("@zone", SqlDbType.SmallInt).Value = ZoneFilter;
+        }
+
+        // Bir esyayi her yerde baska bir esyayla degistirir (drop listeleri satir 3-5 + tum esya gruplari).
+        public void ReplaceItem(int from, int to, out int tables, out int groups)
+        {
+            using (var c = Open())
+            using (var tx = c.BeginTransaction())
+            {
+                _drops.EnsureBackup(c, tx);
+                using (var cmd = new SqlCommand("UPDATE K_MONSTER_ITEM SET " +
+                    "iItem03 = CASE WHEN iItem03 = @a THEN @b ELSE iItem03 END, iItem04 = CASE WHEN iItem04 = @a THEN @b ELSE iItem04 END, " +
+                    "iItem05 = CASE WHEN iItem05 = @a THEN @b ELSE iItem05 END WHERE @a IN (iItem03, iItem04, iItem05); SELECT @@ROWCOUNT;", c, tx))
+                {
+                    cmd.Parameters.Add("@a", SqlDbType.Int).Value = from;
+                    cmd.Parameters.Add("@b", SqlDbType.Int).Value = to;
+                    tables = Convert.ToInt32(cmd.ExecuteScalar());
+                }
+                string sets = string.Join(", ", Enumerable.Range(1, DropDb.GroupSize).Select(i => "iItem_" + i + " = CASE WHEN iItem_" + i + " = @a THEN @b ELSE iItem_" + i + " END").ToArray());
+                string any = string.Join(" OR ", Enumerable.Range(1, DropDb.GroupSize).Select(i => "iItem_" + i + " = @a").ToArray());
+                using (var cmd = new SqlCommand("UPDATE MAKE_ITEM_GROUP SET " + sets + " WHERE " + any + "; SELECT @@ROWCOUNT;", c, tx))
+                {
+                    cmd.Parameters.Add("@a", SqlDbType.Int).Value = from;
+                    cmd.Parameters.Add("@b", SqlDbType.Int).Value = to;
+                    groups = Convert.ToInt32(cmd.ExecuteScalar());
+                }
+                tx.Commit();
+            }
+        }
+
+        // Secime giren moblar (onizleme listesi)
+        public List<string> MobsInRange(int lmin, int lmax, int max)
+        {
+            var l = new List<string>();
+            using (var c = Open())
+            using (var cmd = new SqlCommand("SELECT TOP " + max + " sSid, RTRIM(strName), sLevel, sItem, iMoney FROM K_MONSTER WHERE " + MobWhere + " ORDER BY sLevel, strName", c))
+            {
+                Range(cmd, lmin, lmax);
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read())
+                        l.Add(r.GetInt16(2) + " sv  " + r.GetString(1) + "  [" + r.GetInt16(0) + "]  liste " + r.GetInt16(3) + ", para " + r.GetInt32(4));
+            }
+            return l;
         }
 
         public class Preview
@@ -116,10 +164,10 @@ namespace KOEditor
             var p = new Preview();
             using (var c = Open())
             using (var cmd = new SqlCommand(
-                "SELECT (SELECT COUNT(*) FROM K_MONSTER WHERE sLevel BETWEEN @lmin AND @lmax), " +
-                "(SELECT COUNT(*) FROM K_MONSTER WHERE sLevel BETWEEN @lmin AND @lmax AND sItem = 0), " +
+                "SELECT (SELECT COUNT(*) FROM K_MONSTER WHERE " + MobWhere + "), " +
+                "(SELECT COUNT(*) FROM K_MONSTER WHERE " + MobWhere + " AND sItem = 0), " +
                 "(SELECT COUNT(*) FROM (" + TablesInRange + ") t), " +
-                "(SELECT COUNT(*) FROM K_MONSTER WHERE sItem IN (" + TablesInRange + ") AND NOT (sLevel BETWEEN @lmin AND @lmax))", c))
+                "(SELECT COUNT(*) FROM K_MONSTER WHERE sItem IN (" + TablesInRange + ") AND NOT " + MobWhere + ")", c))
             {
                 Range(cmd, lmin, lmax);
                 using (var r = cmd.ExecuteReader())
@@ -244,7 +292,7 @@ namespace KOEditor
                 _drops.EnsureBackup(c, tx);
                 using (var cmd = new SqlCommand(
                     "UPDATE K_MONSTER SET iMoney = CASE WHEN iMoney * @f / 100.0 > 32000 THEN 32000 WHEN iMoney * @f / 100.0 < 0 THEN 0 " +
-                    "ELSE CAST(ROUND(iMoney * @f / 100.0, 0) AS int) END WHERE sLevel BETWEEN @lmin AND @lmax AND iMoney > 0; SELECT @@ROWCOUNT;", c, tx))
+                    "ELSE CAST(ROUND(iMoney * @f / 100.0, 0) AS int) END WHERE " + MobWhere + " AND iMoney > 0; SELECT @@ROWCOUNT;", c, tx))
                 {
                     Range(cmd, lmin, lmax);
                     cmd.Parameters.Add("@f", SqlDbType.Int).Value = percent;

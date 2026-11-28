@@ -9,6 +9,8 @@
 #include <N3Base/N3ShapeExtra.h>
 #include <N3Base/LogWriter.h>
 
+#include <cfloat>
+
 CPlayerOtherMgr::CPlayerOtherMgr()
 {
 	m_iChrCountToRender = 0; // 렌더링되는 캐릭 카운트
@@ -52,6 +54,7 @@ void CPlayerOtherMgr::ReleaseCorpses()
 //////////////////////////////////////////////////////////////////////
 void CPlayerOtherMgr::Release()
 {
+	m_ItemBoxes.clear();
 	ReleaseUPCs();
 	ReleaseNPCs();
 	ReleaseCorpses();
@@ -62,6 +65,15 @@ void CPlayerOtherMgr::Release()
 //////////////////////////////////////////////////////////////////////
 void CPlayerOtherMgr::Tick(const __Vector3& vPosPlayer)
 {
+	for (auto it = m_ItemBoxes.begin(); it != m_ItemBoxes.end();)
+	{
+		it->fTimeLeft -= s_fSecPerFrm;
+		if (it->fTimeLeft <= 0.0f)
+			it = m_ItemBoxes.erase(it);
+		else
+			++it;
+	}
+
 	// 자동 캐릭터 LOD 조절..
 	int iLOD      = 0;
 	int iLODTotal = 0;
@@ -250,15 +262,16 @@ void CPlayerOtherMgr::Render(float fSunAngle)
 			Corpses[i]->Render(fSunAngle);
 		}
 
-		RenderItemBoxes(Corpses);
 	}
+
+	RenderItemBoxes();
 }
 
-void CPlayerOtherMgr::RenderItemBoxes(const std::vector<CPlayerNPC*>& Corpses)
+void CPlayerOtherMgr::RenderItemBoxes()
 {
-	// The server tells us about a dropped item bundle with WIZ_ITEM_DROP, which only sets
-	// m_iDroppedItemID on the corpse. Nothing was ever drawn for it, so the loot could only be
-	// found by clicking the corpse. Draw the client's item box model on such corpses.
+	if (m_ItemBoxes.empty())
+		return;
+
 	if (!m_bItemBoxLoadTried)
 	{
 		m_bItemBoxLoadTried = true;
@@ -274,19 +287,95 @@ void CPlayerOtherMgr::RenderItemBoxes(const std::vector<CPlayerNPC*>& Corpses)
 	if (m_pItemBox == nullptr)
 		return;
 
-	for (CPlayerNPC* pCorpse : Corpses)
+	m_pItemBox->ScaleSet(ITEMBOX_SCALE, ITEMBOX_SCALE, ITEMBOX_SCALE);
+	for (const __MykoItemBox& box : m_ItemBoxes)
 	{
-		if (pCorpse == nullptr || pCorpse->m_iDroppedItemID <= 0)
-			continue;
-
-		// Already opened (fading out) - no box.
-		if (pCorpse->m_fTimeAfterDeath >= TIME_CORPSE_REMAIN - TIME_CORPSE_REMOVE)
-			continue;
-
-		m_pItemBox->PosSet(pCorpse->Position());
+		m_pItemBox->PosSet(box.vPos);
 		m_pItemBox->Tick();
 		m_pItemBox->Render();
 	}
+}
+
+void CPlayerOtherMgr::ItemBoxAdd(int iBundleID, const __Vector3& vPos)
+{
+	if (iBundleID <= 0)
+		return;
+
+	for (__MykoItemBox& box : m_ItemBoxes)
+	{
+		if (box.iBundleID == iBundleID)
+		{
+			box.vPos      = vPos;
+			box.fTimeLeft = ITEMBOX_LIFE_SEC;
+			return;
+		}
+	}
+
+	m_ItemBoxes.push_back({ iBundleID, vPos, ITEMBOX_LIFE_SEC });
+}
+
+void CPlayerOtherMgr::ItemBoxRemove(int iBundleID)
+{
+	for (auto it = m_ItemBoxes.begin(); it != m_ItemBoxes.end(); ++it)
+	{
+		if (it->iBundleID == iBundleID)
+		{
+			m_ItemBoxes.erase(it);
+			return;
+		}
+	}
+}
+
+bool CPlayerOtherMgr::ItemBoxGet(int iBundleID, __Vector3* pvPos) const
+{
+	for (const __MykoItemBox& box : m_ItemBoxes)
+	{
+		if (box.iBundleID == iBundleID)
+		{
+			if (pvPos != nullptr)
+				*pvPos = box.vPos;
+			return true;
+		}
+	}
+
+	return false;
+}
+
+int CPlayerOtherMgr::ItemBoxPick(int ixScreen, int iyScreen, __Vector3* pvPos)
+{
+	if (m_ItemBoxes.empty())
+		return -1;
+
+	__Vector3 vPos, vDir;
+	::_Convert2D_To_3DCoordinate(
+		ixScreen, iyScreen, s_CameraData.mtxView, s_CameraData.mtxProjection, s_CameraData.vp.Width, s_CameraData.vp.Height, vPos, vDir);
+	vDir.Normalize();
+
+	// Kutuyu kure gibi dusun: isin kutunun ortasina yeterince yakin geciyorsa tiklanmistir.
+	const float fRadius = 0.45f * ITEMBOX_SCALE;
+	int iBest           = -1;
+	float fBestT        = FLT_MAX;
+	for (const __MykoItemBox& box : m_ItemBoxes)
+	{
+		__Vector3 vCenter  = box.vPos;
+		vCenter.y         += fRadius * 0.6f;
+		__Vector3 vToBox   = vCenter - vPos;
+		float t            = vToBox.Dot(vDir);
+		if (t < 0.0f)
+			continue;
+		__Vector3 vClosest = vPos + vDir * t;
+		if ((vClosest - vCenter).Magnitude() > fRadius)
+			continue;
+		if (t < fBestT)
+		{
+			fBestT = t;
+			iBest  = box.iBundleID;
+			if (pvPos != nullptr)
+				*pvPos = box.vPos;
+		}
+	}
+
+	return iBest;
 }
 
 CPlayerNPC* CPlayerOtherMgr::NPCGetByPos(const __Vector3& vPos)

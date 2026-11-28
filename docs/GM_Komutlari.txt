@@ -46,6 +46,9 @@ NASIL YAZILIR
 +mr 750 5
     Bulunduğun yere mob çıkarır (750 = K_MONSTER tablosundaki mob kodu). İkinci sayı adet (en çok 20).
     Çağrılan mob ölünce tekrar doğmaz. Aynı anda en çok 100 çağrılmış mob olabilir.
+    Mob yürünebilir zemine doğar: bina içi / duvar dibi gibi yerdeyken en yakın (60 metreye kadar)
+    yürünebilir yere çıkar. Yakında hiç yoksa "biraz yürü, tekrar dene" yazar.
+    Bütün mob kodları: editörde "Mob Listesi / Boslar" sekmesi.
 
 +death 5
     En yakınındaki mobun (60 metre içinde) drop listesinden 5 kez zar atılır,
@@ -153,9 +156,11 @@ NASIL YAZILIR
     Başka bir bölgeye ışınlanırsın. x ve z yazmazsan aynı koordinata gidersin.
     Bölge no: 21 Moradon, 1 Luferson, 2 El Morad, 11 Karus Eslant, 12 El Morad Eslant, 30 Delos.
     Örnek: "+zonechange 21 300 350"
+    GM her bölgeye ışınlanabilir (karşı ırkın şehri ve savaş bölgeleri dahil); karşı ırkın bölgesinde
+    oturum açınca da atılmaz.
 
 +ayar_yenile
-    Editörde kaydettiğin saldırı hızını sunucuyu kapatmadan hemen uygular.
+    Editörde kaydettiğin saldırı hızını ve Low / Middle / High upgrade oranlarını sunucuyu kapatmadan hemen uygular.
     Ebenezer penceresine de yazılabilir.
     Örnek: "+ayar_yenile"
 

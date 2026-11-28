@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "pch.h"
+#include <cstdlib>
 #include "GameSocket.h"
 #include "Extern.h"
 #include "Map.h"
@@ -1244,7 +1245,8 @@ void CGameSocket::RecvNpcDropInfo(char* pBuf)
 
 // Myko: +mr -> GM'in istedigi mobu bos bir yuvada canlandirir.
 // Istek:  int16 uid, int16 monsterId, int16 zoneId, float x, float z, uint8 count
-// Cevap:  int16 uid, int16 monsterId, uint8 result (0 tamam, 1 mob yok, 2 bolge yok, 3 yuva yok), uint8 spawned
+// Cevap:  int16 uid, int16 monsterId, uint8 result (0 tamam, 1 mob yok, 2 bolge yok, 3 yuva yok,
+//         4 yakinda yurunebilir yer yok), uint8 spawned
 void CGameSocket::RecvMykoSummon(char* pBuf)
 {
 	int index         = 0;
@@ -1293,6 +1295,42 @@ void CGameSocket::RecvMykoSummon(char* pBuf)
 		if (fz < 1.0f)
 			fz = 1.0f;
 
+		// Myko: mob sadece yurunebilir karede (m_sEvent > 0) dogabilir. GM'in durdugu kare
+		// yurunemez sayiliyorsa (kasaba zemini, kopru, bina kenari) mob sessizce hic dogmuyordu.
+		// En yakin yurunebilir kareyi ara (en fazla ~60 m).
+		int tileX = -1, tileZ = -1;
+		{
+			const int cx = static_cast<int>(fx) / TILE_SIZE, cz = static_cast<int>(fz) / TILE_SIZE;
+			for (int rad = 0; rad <= 15 && tileX < 0; rad++)
+			{
+				for (int dx = -rad; dx <= rad && tileX < 0; dx++)
+				{
+					for (int dz = -rad; dz <= rad; dz++)
+					{
+						if (std::abs(dx) != rad && std::abs(dz) != rad)
+							continue; // sadece halkanin kenari
+						int tx = cx + dx, tz = cz + dz;
+						if (tx < 0 || tz < 0 || tx >= pMap->m_sizeMap.cx - 1 || tz >= pMap->m_sizeMap.cy - 1)
+							continue;
+						if (pMap->m_pMap[tx][tz].m_sEvent <= 0)
+							continue;
+						tileX = tx;
+						tileZ = tz;
+						break;
+					}
+				}
+			}
+		}
+
+		if (tileX < 0)
+		{
+			result = 4;
+			break;
+		}
+
+		fx = static_cast<float>(tileX * TILE_SIZE + TILE_SIZE / 2);
+		fz = static_cast<float>(tileZ * TILE_SIZE + TILE_SIZE / 2);
+
 		pNpc->m_sSid           = monsterId;
 		pNpc->m_byMoveType     = 1; // yakininda rastgele dolasir
 		pNpc->m_byInitMoveType = 1;
@@ -1313,10 +1351,11 @@ void CGameSocket::RecvMykoSummon(char* pBuf)
 
 		int ix                = static_cast<int>(fx);
 		int iz                = static_cast<int>(fz);
-		pNpc->m_nInitMinX     = ix - 1;
-		pNpc->m_nInitMinY     = iz - 1;
-		pNpc->m_nInitMaxX     = ix + 1;
-		pNpc->m_nInitMaxY     = iz + 1;
+		// SetLive bu araliktan rastgele nokta secer; ayni (yurunebilir) karenin icinde kalsin.
+		pNpc->m_nInitMinX     = tileX * TILE_SIZE;
+		pNpc->m_nInitMinY     = tileZ * TILE_SIZE;
+		pNpc->m_nInitMaxX     = tileX * TILE_SIZE + TILE_SIZE - 1;
+		pNpc->m_nInitMaxY     = tileZ * TILE_SIZE + TILE_SIZE - 1;
 		pNpc->m_nLimitMinX    = ix - 20;
 		pNpc->m_nLimitMinZ    = iz - 20;
 		pNpc->m_nLimitMaxX    = ix + 20;
@@ -1346,7 +1385,7 @@ void CGameSocket::RecvMykoSummon(char* pBuf)
 		++spawned;
 	}
 
-	if (spawned > 0 && result == 3)
+	if (spawned > 0 && (result == 3 || result == 4))
 		result = 0; // bir kismi cagrildi, GM'e sayi gider
 
 	spdlog::info("CGameSocket::RecvMykoSummon: uid={} monsterId={} zoneId={} x={} z={} "

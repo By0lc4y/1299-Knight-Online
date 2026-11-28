@@ -218,16 +218,16 @@ namespace KOEditor
             }
         }
 
-        public List<ItemRow> SearchItems(string text, int[] kinds) { return SearchItems(text, kinds, -1, 1); }
+        public List<ItemRow> SearchItems(string text, int[] kinds) { return SearchItems(text, kinds, -1, 1, 500); }
 
-        // bonus >= 0 ise sadece o ozelligi en az minBonus olan esyalar, en yuksekten baslayarak
-        public List<ItemRow> SearchItems(string text, int[] kinds, int bonus, int minBonus)
+        // bonus >= 0 ise sadece o ozelligi en az minBonus olan esyalar, en yuksekten baslayarak. limit 0 = hepsi
+        public List<ItemRow> SearchItems(string text, int[] kinds, int bonus, int minBonus, int limit = 500)
         {
             var list = new List<ItemRow>();
             string bcol = bonus >= 0 && bonus < ItemInfo.Bonuses.Length ? ItemInfo.Bonuses[bonus].Column : null;
             using (var c = Open())
             using (var cmd = new SqlCommand(
-                "SELECT TOP 500 " + ItemCols + " FROM ITEM " +
+                "SELECT " + (limit > 0 ? "TOP " + limit + " " : "") + ItemCols + " FROM ITEM " +
                 "WHERE (strName LIKE @t OR CAST(Num AS varchar(12)) LIKE @t)" +
                 (kinds != null && kinds.Length > 0 ? " AND Kind IN (" + string.Join(",", kinds.Select(k => k.ToString()).ToArray()) + ")" : "") +
                 (bcol != null ? " AND [" + bcol + "] >= @mb" : "") +

@@ -20,6 +20,7 @@
 #include <climits>
 #include <cstdint>
 #include <ctime>
+#include <map>
 #include <mutex>
 #include <set>
 #include <vector>
@@ -1636,6 +1637,79 @@ CREATE TABLE dbo.MYKO_GIRIS (
 	}
 
 	spdlog::info("MykoGm::Init: {} aktif ceza yuklendi", s_cezalar.size());
+
+	LoadUpgradeGrades();
+}
+
+namespace
+{
+std::mutex s_sinifLock;
+std::map<int, int> s_esyaSinif;   // temel esya no (Num / 1000 * 1000) -> sinif 1..3
+std::map<int, int> s_sinifOran;   // sinif * 100 + seviye -> oran
+} // namespace
+
+void LoadUpgradeGrades()
+{
+	const std::string tablolar = R"SQL(
+IF OBJECT_ID('dbo.MYKO_ESYA_SINIF', 'U') IS NULL
+CREATE TABLE dbo.MYKO_ESYA_SINIF (
+	nNum int NOT NULL PRIMARY KEY,
+	bSinif tinyint NOT NULL
+);
+IF OBJECT_ID('dbo.MYKO_UPGRADE_SINIF', 'U') IS NULL
+CREATE TABLE dbo.MYKO_UPGRADE_SINIF (
+	bSinif tinyint NOT NULL,
+	bSeviye tinyint NOT NULL,
+	nOran smallint NOT NULL,
+	CONSTRAINT PK_MYKO_UPGRADE_SINIF PRIMARY KEY (bSinif, bSeviye)
+);
+)SQL";
+
+	if (!DbCalistir(tablolar, {}))
+		return;
+
+	std::map<int, int> esya, oran;
+	try
+	{
+		auto conn = Baglanti();
+		if (conn == nullptr)
+			return;
+
+		nanodbc::result r1 = conn->CreateStatement("SELECT nNum, bSinif FROM MYKO_ESYA_SINIF").execute();
+		while (r1.next())
+			esya[r1.get<int>(0, 0) / 1000 * 1000] = r1.get<int>(1, 0);
+
+		nanodbc::result r2 =
+			conn->CreateStatement("SELECT bSinif, bSeviye, nOran FROM MYKO_UPGRADE_SINIF").execute();
+		while (r2.next())
+			oran[r2.get<int>(0, 0) * 100 + r2.get<int>(1, 0)] = r2.get<int>(2, 0);
+	}
+	catch (const nanodbc::database_error& err)
+	{
+		db::utils::LogDatabaseError(err, "MykoGm::LoadUpgradeGrades");
+		return;
+	}
+
+	std::lock_guard<std::mutex> lock(s_sinifLock);
+	s_esyaSinif = std::move(esya);
+	s_sinifOran = std::move(oran);
+	spdlog::info("MykoGm: {} esya sinifi, {} sinif orani yuklendi", s_esyaSinif.size(),
+		s_sinifOran.size());
+}
+
+bool UpgradeRateOverride(int originItemId, int& rate)
+{
+	std::lock_guard<std::mutex> lock(s_sinifLock);
+	auto e = s_esyaSinif.find(originItemId / 1000 * 1000);
+	if (e == s_esyaSinif.end())
+		return false;
+
+	auto o = s_sinifOran.find(e->second * 100 + originItemId % 10);
+	if (o == s_sinifOran.end())
+		return false;
+
+	rate = std::clamp(o->second, 0, 10000);
+	return true;
 }
 
 bool IsKnownCommand(std::string_view text)
@@ -1785,6 +1859,9 @@ void OnAiSummonResult(EbenezerApp* main, char* pBuf)
 			break;
 		case 2:
 			Mesaj(pUser.get(), "Bu bolge AI sunucusunda yok.");
+			break;
+		case 4:
+			Mesaj(pUser.get(), "Yakininda mob dogabilecek yurunebilir yer yok. Biraz yuru, tekrar dene.");
 			break;
 		default:
 			Mesaj(pUser.get(), "Cagrilan mob siniri (100) dolu. Biraz mob oldur ya da AIServer'i "

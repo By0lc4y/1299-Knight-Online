@@ -60,3 +60,4 @@ last-build-states/
 
 # KOEditor build output
 tools/KOEditor/obj/
+tools/KOHarita3D/obj/
