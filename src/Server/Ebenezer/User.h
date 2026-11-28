@@ -481,6 +481,11 @@ public:
 	void FriendReport(char* pBuf);
 	std::shared_ptr<CUser> GetItemRoutingUser(int itemid, int16_t itemcount);
 	bool GetStartPosition(int16_t* x, int16_t* z, int zoneId) const;
+	static bool GetFixedTownSpawn(int zoneId, float* x, float* z);
+
+	// Myko: fixed Moradon spawn point (X, Z ground coordinates).
+	static constexpr float MORADON_SPAWN_X = 262.1f;
+	static constexpr float MORADON_SPAWN_Z = 300.1f;
 	void Home();
 	void ReportBug(char* pBuf);
 	int GetEmptySlot(int itemid, int bCountable) const;

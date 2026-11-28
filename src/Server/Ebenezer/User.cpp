@@ -2425,7 +2425,11 @@ void CUser::Regene(char* pBuf, int magicid)
 			else
 			{
 				int16_t spawnX = 0, spawnZ = 0;
-				if (GetStartPosition(&spawnX, &spawnZ, m_pUserData->m_bZone))
+				if (GetFixedTownSpawn(m_pUserData->m_bZone, &x, &z))
+				{
+					// Myko: fixed Moradon respawn point.
+				}
+				else if (GetStartPosition(&spawnX, &spawnZ, m_pUserData->m_bZone))
 				{
 					x = static_cast<float>(spawnX);
 					z = static_cast<float>(spawnZ);
@@ -2594,6 +2598,11 @@ void CUser::ZoneChange(int zone, float x, float z)
 		x = static_cast<float>(sx);
 		z = static_cast<float>(sz);
 	}
+
+	// Myko: arriving in Moradon from another zone (gate, warp list, NPC, quest, GM)
+	// always lands on the fixed Moradon spawn point.
+	if (zone != m_pUserData->m_bZone)
+		GetFixedTownSpawn(zone, &x, &z);
 
 	// Zone changes within the same zone should just warp instead.
 	// This eliminates a redundant full zone reload.
@@ -9065,8 +9074,28 @@ void CUser::ReportBug(char* pBuf)
 	spdlog::info("User::ReportBug: [charId={} chatMsg={}]", m_pUserData->m_id, chatMsg);
 }
 
+bool CUser::GetFixedTownSpawn(int zoneId, float* x, float* z)
+{
+	// Myko: fixed arrival point in Moradon (no random spread), same for both nations.
+	if (zoneId == ZONE_MORADON)
+	{
+		*x = MORADON_SPAWN_X;
+		*z = MORADON_SPAWN_Z;
+		return true;
+	}
+
+	return false;
+}
+
 void CUser::Home()
 {
+	float fixedX = 0.0f, fixedZ = 0.0f;
+	if (GetFixedTownSpawn(m_pUserData->m_bZone, &fixedX, &fixedZ))
+	{
+		Warp(fixedX, fixedZ);
+		return;
+	}
+
 	int16_t x = 0, z = 0;
 	if (!GetStartPosition(&x, &z, m_pUserData->m_bZone))
 		return;
