@@ -760,6 +760,9 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 	{
 		if (itNonAction != m_NonActionRecastTimes.end() && itNonAction->second > 0)
 			return false;
+		// myko: bekleme artik skill cikinca basliyor; hazirlanirken ayni skille tekrar basmak hazirligi bastan baslatmasin
+		if (m_dwCastingStateNonAction == 1 && m_dwNonActionMagicID == pSkill->dwID)
+			return false;
 		m_dwCastingStateNonAction = 0;
 		m_fCastTimeNonAction      = 0.0f;
 		m_dwNonActionMagicID      = 0;
@@ -1074,7 +1077,7 @@ void CMagicSkillMng::StartSkillMagicAtPosPacket(__TABLE_UPC_SKILL* pSkill, const
 		CGameProcedure::s_pFX->TriggerBundle(SourceID, spart1, pSkill->iSelfFX1, SourceID, spart1, -1);
 		if (spart2 != 0)
 			CGameProcedure::s_pFX->TriggerBundle(SourceID, spart2, pSkill->iSelfFX1, SourceID, spart2, -2);
-		SetSkillCooldown(pSkill);
+		// myko: bekleme suresi skill gercekten cikinca (Tick) baslar
 		return;
 	}
 	m_pGameProcMain->CommandSitDown(false, false); // 혹시라도 앉아있음 일으켜 세운다..
@@ -1155,7 +1158,7 @@ void CMagicSkillMng::StartSkillMagicAtPosPacket(__TABLE_UPC_SKILL* pSkill, const
 	CAPISocket::MP_AddShort(byBuff, iOffset, 0);
 
 	CGameProcedure::s_pSocket->Send(byBuff, iOffset); // 보낸다..
-	SetSkillCooldown(pSkill);
+	// myko: bekleme suresi hazirlama bitip skill cikinca (SuccessCast) baslar, basar basmaz degil
 
 	if (pSkill->iTarget == SKILLMAGIC_TARGET_ENEMY_ONLY)
 		m_pGameProcMain->PlayBGM_Battle();
@@ -1181,7 +1184,7 @@ void CMagicSkillMng::StartSkillMagicAtTargetPacket(__TABLE_UPC_SKILL* pSkill, in
 		CGameProcedure::s_pFX->TriggerBundle(SourceID, spart1, pSkill->iSelfFX1, SourceID, spart1, -1);
 		if (spart2 != 0)
 			CGameProcedure::s_pFX->TriggerBundle(SourceID, spart2, pSkill->iSelfFX1, SourceID, spart2, -2);
-		SetSkillCooldown(pSkill);
+		// myko: bekleme suresi skill gercekten cikinca (Tick) baslar
 		return;
 	}
 
@@ -1428,6 +1431,7 @@ void CMagicSkillMng::Tick()
 			CAPISocket::MP_AddShort(byBuff, iOffset, 0);
 
 			CGameProcedure::s_pSocket->Send(byBuff, iOffset); // 보낸다..
+			SetSkillCooldown(pSkill); // myko: skill cikinca bekleme baslar
 
 			m_dwCastingStateNonAction = 0;
 			m_fCastTimeNonAction      = 0.0f;
@@ -1669,8 +1673,16 @@ void CMagicSkillMng::ProcessCasting()
 		{
 			//캐스팅 성공적으로 완료...
 			const float fSpeed         = MykoSkillSpeed(pSkill);
-			s_pPlayer->m_fSpellAniSpeed = fSpeed;
 			float fCastingTime          = ((float) pSkill->iCastTime) / 10.0f * s_pPlayer->m_fAttackDelta / fSpeed * MykoCastMul(pSkill);
+			s_pPlayer->m_fSpellAniSpeed = fSpeed;
+			// myko: hazirlama animasyonu, buyunun cikacagi ana kadar surer (animasyon bitip donup beklemesin).
+			// Ok skilleri haric (onlar OK_HIZI ile ayarli).
+			if (fCastingTime > 0.05f && pSkill->dw1stTableType != 2 && pSkill->dw2ndTableType != 2)
+			{
+				const float fAniLen = s_pPlayer->CurrentAniLength();
+				if (fAniLen > 0.0f)
+					s_pPlayer->m_fSpellAniSpeed = std::clamp(fAniLen / fCastingTime, 0.2f, 4.0f);
+			}
 
 			bool bSuccess = false;
 			if (s_pPlayer->m_fCastingTime >= fCastingTime && s_pPlayer->State() == PSA_SPELLMAGIC && s_pPlayer->StateMove() == PSM_STOP)

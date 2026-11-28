@@ -2642,3 +2642,12 @@ bool CPlayerBase::IsHostileTarget(const CPlayerBase* rhs) const
 
 	return true;
 }
+
+// myko: su an oynayan animasyonun (ust beden varsa o) normal hizdaki uzunlugu, saniye
+float CPlayerBase::CurrentAniLength() const
+{
+	const __AnimData* pAni = m_Chr.m_FrmCtrlUpper.pAniData != nullptr ? m_Chr.m_FrmCtrlUpper.pAniData : m_Chr.m_FrmCtrl.pAniData;
+	if (pAni == nullptr || pAni->fFrmPerSec <= 0.0f || pAni->fFrmEnd <= pAni->fFrmStart)
+		return 0.0f;
+	return (pAni->fFrmEnd - pAni->fFrmStart) / pAni->fFrmPerSec;
+}
