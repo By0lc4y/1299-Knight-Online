@@ -33,7 +33,10 @@ namespace KOEditor
         GroupRow _group;
         bool _groupDirty, _loading;
 
-        NumericUpDown nLmin, nLmax, nBulkItem, nChance, nChanceScale, nMoneyScale;
+        NumericUpDown nLmin, nLmax, nBulkItem, nChance, nChanceScale, nMoneyScale, nReplaceTo;
+        ComboBox cbZone;
+        TextBox tbGroupFilter;
+        List<GroupRow> _allGroups = new List<GroupRow>();
         CheckBox chkAllTables, chkFromGroups;
 
         public BulkTab() : base("  Toplu / Esya Gruplari  ")
@@ -54,7 +57,18 @@ namespace KOEditor
             _bulk = db == null ? null : new BulkDb(db.ConnectionString);
             _group = null; _groupDirty = false;
             gSlots.Rows.Clear();
-            if (_bulk != null) { LoadGroups(); UpdatePreview(); }
+            if (_bulk != null)
+            {
+                try
+                {
+                    cbZone.Items.Clear();
+                    cbZone.Items.Add("(tum haritalar)");
+                    foreach (var z in new SpawnDb(db.ConnectionString).GetZones()) cbZone.Items.Add(z);
+                    cbZone.SelectedIndex = 0;
+                }
+                catch { }
+                LoadGroups(); UpdatePreview();
+            }
         }
 
         // ================= yerlesim =================
@@ -82,7 +96,13 @@ namespace KOEditor
             var bNew = Btn("Yeni grup", 90); bNew.Click += (s, e) => NewGroup(); lb.Controls.Add(bNew);
             var bCopy = Btn("Kopyala", 80); bCopy.Click += (s, e) => CopyGroup(); lb.Controls.Add(bCopy);
             var bDel = Btn("Sil", 60); bDel.Click += (s, e) => DeleteGroup(); lb.Controls.Add(bDel);
+            var bClr = Btn("Bosalt", 64); bClr.Click += (s, e) => ClearGroup(); lb.Controls.Add(bClr);
+            tbGroupFilter = new TextBox { Dock = DockStyle.Top };
+            tbGroupFilter.TextChanged += (s, e) => FillGroupList();
+            var lf = new Label { Text = "Icinde esya ara (ad veya no):", Dock = DockStyle.Top, Height = 18, ForeColor = Color.Silver };
             left.Controls.Add(lvGroups);
+            left.Controls.Add(tbGroupFilter);
+            left.Controls.Add(lf);
             left.Controls.Add(lt);
             left.Controls.Add(lb);
 
@@ -130,18 +150,22 @@ namespace KOEditor
             tbItem = new TextBox { Dock = DockStyle.Top };
             tbItem.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SearchItems(); } };
             ilItems = new ImageList { ImageSize = new Size(32, 32), ColorDepth = ColorDepth.Depth32Bit };
-            lvItems = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false,
+            lvItems = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = true, HideSelection = false,
                 SmallImageList = ilItems, BackColor = GridBg, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
             lvItems.Columns.Add("Esya", 160);
             lvItems.Columns.Add("No", 80);
             lvItems.DoubleClick += (s, e) => PutInGroup();
             var b1 = Btn("Secili yuvaya koy (cift tik)", 250); b1.Dock = DockStyle.Bottom; b1.Click += (s, e) => PutInGroup();
+            var b3 = Btn("Secilenlerin hepsini bos yuvalara ekle", 250); b3.Dock = DockStyle.Bottom; b3.Click += (s, e) => FillEmptySlots();
+            ItemHover.Attach(lvItems, li => li.Tag is ItemRow ? ((ItemRow)li.Tag).Num : 0);
+            ItemHover.Attach(gSlots, row => row >= 0 && _group != null && row < _group.Items.Length ? _group.Items[row] : 0);
             var b2 = Btn("Toplu islem esyasi yap ->", 250); b2.Dock = DockStyle.Bottom; b2.Click += (s, e) => UseForBulk();
             p.Controls.Add(lvItems);
             p.Controls.Add(tbItem);
             p.Controls.Add(t);
             p.Controls.Add(b1);
             p.Controls.Add(b2);
+            p.Controls.Add(b3);
             return p;
         }
 
@@ -157,6 +181,15 @@ namespace KOEditor
             nLmax = new NumericUpDown { Left = 180, Top = y, Width = 60, Minimum = 0, Maximum = 255, Value = 255 };
             p.Controls.Add(nLmax);
             nLmin.ValueChanged += (s, e) => UpdatePreview(); nLmax.ValueChanged += (s, e) => UpdatePreview();
+            var bList = Btn("Moblari goster", 130); bList.Left = 250; bList.Top = y - 1; bList.Click += (s, e) => ShowMobList();
+            p.Controls.Add(bList);
+            y += 30;
+            p.Controls.Add(new Label { Text = "Harita:", Left = 8, Top = y + 3, Width = 90 });
+            cbZone = new ComboBox { Left = 100, Top = y, Width = 280, DropDownStyle = ComboBoxStyle.DropDownList };
+            cbZone.Items.Add("(tum haritalar)");
+            cbZone.SelectedIndex = 0;
+            cbZone.SelectedIndexChanged += (s, e) => { if (_bulk != null) { _bulk.ZoneFilter = ZoneSel(); UpdatePreview(); } };
+            p.Controls.Add(cbZone);
             y += 30;
             lblPreview = new Label { Left = 8, Top = y, Width = 400, Height = 48, ForeColor = Color.Silver };
             p.Controls.Add(lblPreview); y += 54;
@@ -175,12 +208,21 @@ namespace KOEditor
             p.Controls.Add(bAdd); y += 32;
             p.Controls.Add(new Label { Left = 8, Top = y, Width = 400, Height = 30, ForeColor = Color.Silver,
                 Text = "Listede zaten varsa sansi guncellenir, yoksa 3-5. satirlardan ilk bos olana konur." }); y += 32;
-            chkAllTables = new CheckBox { Text = "Seviyeye bakma, TUM listelerden", Left = 8, Top = y, Width = 260 };
+            chkAllTables = new CheckBox { Text = "Seviye / haritaya bakma, TUM listelerden", Left = 8, Top = y, Width = 260 };
             p.Controls.Add(chkAllTables); y += 24;
             chkFromGroups = new CheckBox { Text = "Esya gruplarindan da cikar", Left = 8, Top = y, Width = 260, Checked = true };
             p.Controls.Add(chkFromGroups);
             var bRem = Btn("Bu esyayi CIKAR", 140); bRem.Left = 270; bRem.Top = y - 14; bRem.Click += (s, e) => RemoveItem();
             p.Controls.Add(bRem); y += 40;
+
+            p.Controls.Add(Title("Her yerde degistir", y)); y += 24;
+            p.Controls.Add(new Label { Text = "Yukaridaki esya yerine:", Left = 8, Top = y + 3, Width = 150 });
+            nReplaceTo = new NumericUpDown { Left = 160, Top = y, Width = 110, Minimum = 1, Maximum = 999999999, Value = 1 };
+            p.Controls.Add(nReplaceTo);
+            var bRep = Btn("Degistir", 120); bRep.Left = 280; bRep.Top = y - 1; bRep.Click += (s, e) => ReplaceItem();
+            p.Controls.Add(bRep); y += 30;
+            p.Controls.Add(new Label { Left = 8, Top = y, Width = 400, Height = 30, ForeColor = Color.Silver,
+                Text = "Tum drop listelerinde ve TUM esya gruplarinda o esya bu esyayla degisir (seviye / harita bakilmaz)." }); y += 34;
 
             p.Controls.Add(Title("Dusme sanslari", y)); y += 24;
             p.Controls.Add(new Label { Text = "Yeni sans = eski x", Left = 8, Top = y + 3, Width = 120 });
@@ -259,23 +301,101 @@ namespace KOEditor
         {
             try
             {
-                var groups = _bulk.ListGroups();
-                ResolveNames(groups.SelectMany(g => g.Items.Take(4)));
-                _loading = true;
-                lvGroups.BeginUpdate();
-                lvGroups.Items.Clear();
-                foreach (var g in groups)
-                {
-                    var first = string.Join(", ", g.Items.Where(x => x != 0).Distinct().Take(4).Select(x => { string n; return _names.TryGetValue(x, out n) ? n : x.ToString(); }).ToArray());
-                    var li = new ListViewItem(new[] { g.Num.ToString(), g.Filled.ToString(), g.UsedBy.ToString(), first }) { Tag = g };
-                    if (_group != null && g.Num == _group.Num) li.Selected = true;
-                    lvGroups.Items.Add(li);
-                }
-                lvGroups.EndUpdate();
-                _loading = false;
-                Info(groups.Count + " esya grubu.");
+                _allGroups = _bulk.ListGroups();
+                ResolveNames(_allGroups.SelectMany(g => g.Items));
+                FillGroupList();
+                Info(_allGroups.Count + " esya grubu. Uzerine gelince esyanin resmi ve bilgisi cikar.");
             }
-            catch (Exception ex) { _loading = false; lvGroups.EndUpdate(); Fail(ex, "Gruplar okunamadi."); }
+            catch (Exception ex) { Fail(ex, "Gruplar okunamadi."); }
+        }
+
+        void FillGroupList()
+        {
+            string f = tbGroupFilter == null ? "" : tbGroupFilter.Text.Trim();
+            _loading = true;
+            lvGroups.BeginUpdate();
+            lvGroups.Items.Clear();
+            foreach (var g in _allGroups)
+            {
+                if (f.Length > 0 && !g.Items.Any(x => x != 0 && (x.ToString().Contains(f) ||
+                        (_names.ContainsKey(x) && _names[x].IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0)))) continue;
+                var first = string.Join(", ", g.Items.Where(x => x != 0).Distinct().Take(4).Select(x => { string n; return _names.TryGetValue(x, out n) ? n : x.ToString(); }).ToArray());
+                var li = new ListViewItem(new[] { g.Num.ToString(), g.Filled.ToString(), g.UsedBy.ToString(), first }) { Tag = g };
+                if (_group != null && g.Num == _group.Num) li.Selected = true;
+                lvGroups.Items.Add(li);
+            }
+            lvGroups.EndUpdate();
+            _loading = false;
+        }
+
+        void ClearGroup()
+        {
+            if (_group == null) { Info("Once bir grup sec."); return; }
+            if (!Ask("Grup " + _group.Num + " icindeki 30 yuvanin hepsi bosaltilsin mi? (GRUBU KAYDET'e basinca yazilir)")) return;
+            for (int i = 0; i < DropDb.GroupSize; i++) { _group.Items[i] = 0; RefreshSlot(i); }
+            _groupDirty = true;
+            UpdateGroupLabel();
+        }
+
+        void FillEmptySlots()
+        {
+            if (_group == null) { Info("Once soldan bir grup sec."); return; }
+            var picked = lvItems.SelectedItems.Cast<ListViewItem>().Select(li => li.Tag as ItemRow).Where(x => x != null).ToList();
+            if (picked.Count == 0) { Info("Sagdaki listeden bir ya da daha cok esya sec (Ctrl / Shift)."); return; }
+            int put = 0;
+            foreach (var it in picked)
+            {
+                int k = Array.IndexOf(_group.Items, 0);
+                if (k < 0) break;
+                _group.Items[k] = it.Num; _names[it.Num] = it.Name; RefreshSlot(k); put++;
+            }
+            if (put > 0) _groupDirty = true;
+            UpdateGroupLabel();
+            Info(put + " esya bos yuvalara kondu" + (put < picked.Count ? " (yer kalmadi, " + (picked.Count - put) + " esya konamadi)" : "") + ". GRUBU KAYDET'e bas.");
+        }
+
+        short ZoneSel()
+        {
+            var z = cbZone == null ? null : cbZone.SelectedItem as ZoneRow;
+            return z == null ? (short)0 : z.ZoneNo;
+        }
+
+        string RangeText()
+        {
+            var z = cbZone == null ? null : cbZone.SelectedItem as ZoneRow;
+            return "seviye " + Lmin + "-" + Lmax + (z != null ? ", harita " + z : "");
+        }
+
+        void ShowMobList()
+        {
+            if (!Ready()) return;
+            try
+            {
+                var l = _bulk.MobsInRange(Lmin, Lmax, 2000);
+                var f = new Form { Text = "Secime giren moblar (" + RangeText() + ")", Width = 560, Height = 600, StartPosition = FormStartPosition.CenterParent };
+                f.Controls.Add(new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill,
+                    Font = new Font("Consolas", 9f), Text = l.Count + " mob\r\n\r\n" + string.Join("\r\n", l.ToArray()) });
+                f.ShowDialog(this);
+            }
+            catch (Exception ex) { Fail(ex, "Mob listesi okunamadi."); }
+        }
+
+        void ReplaceItem()
+        {
+            if (!Ready()) return;
+            int a = (int)nBulkItem.Value, b = (int)nReplaceTo.Value;
+            ResolveNames(new[] { a, b });
+            if (a <= 0 || b <= 0 || a == b) { MessageBox.Show("Ustteki 'Esya no' degistirilecek esya, buradaki yeni esya olmali (ikisi farkli).", "Toplu"); return; }
+            if (NameOf(b).StartsWith("!!")) { MessageBox.Show(b + " numarali esya ITEM tablosunda yok.", "Toplu"); return; }
+            if (!Ask(NameOf(a) + " (" + a + ") her yerde " + NameOf(b) + " (" + b + ") ile degissin mi?")) return;
+            try
+            {
+                int tb, gr;
+                _bulk.ReplaceItem(a, b, out tb, out gr);
+                Info(tb + " drop listesinde, " + gr + " grupta degisti. Sunucuyu yeniden baslat.");
+                LoadGroups();
+            }
+            catch (Exception ex) { Fail(ex, "Degistirilemedi, hicbir sey degismedi."); }
         }
 
         void ShowGroup(GroupRow g)
@@ -439,7 +559,7 @@ namespace KOEditor
             try
             {
                 var p = _bulk.PreviewRange(Lmin, Lmax);
-                lblPreview.Text = "Seviye " + Lmin + "-" + Lmax + ": " + p.Mobs + " mob, " + p.Tables + " drop listesi." +
+                lblPreview.Text = RangeText() + ": " + p.Mobs + " mob, " + p.Tables + " drop listesi." +
                                   (p.MobsNoTable > 0 ? " (" + p.MobsNoTable + " mobun listesi yok, onlara esya eklenmez.)" : "") +
                                   (p.OutsideMobs > 0 ? "\r\nDIKKAT: bu listeleri araligin disindaki " + p.OutsideMobs + " mob da kullaniyor, onlar da degisir." : "");
                 return p;
@@ -455,7 +575,7 @@ namespace KOEditor
             if (id <= 0 || NameOf(id).StartsWith("!!")) { MessageBox.Show("Gecerli bir esya numarasi yaz (ITEM tablosunda olmali).", "Toplu"); return; }
             var p = UpdatePreview();
             short chance = (short)Math.Round(nChance.Value * 100);
-            if (!Ask(NameOf(id) + " (" + id + "), %" + nChance.Value + " sansla seviye " + Lmin + "-" + Lmax + " arasindaki " +
+            if (!Ask(NameOf(id) + " (" + id + "), %" + nChance.Value + " sansla " + RangeText() + " icindeki " +
                      (p != null ? p.Tables.ToString() : "?") + " drop listesine eklensin mi?")) return;
             try
             {
@@ -473,7 +593,7 @@ namespace KOEditor
             int id = (int)nBulkItem.Value;
             if (id <= 0) { MessageBox.Show("Esya numarasi yaz.", "Toplu"); return; }
             ResolveNames(new[] { id });
-            string where = chkAllTables.Checked ? "TUM drop listelerinden" : "seviye " + Lmin + "-" + Lmax + " listelerinden";
+            string where = chkAllTables.Checked ? "TUM drop listelerinden" : RangeText() + " listelerinden";
             if (!Ask(NameOf(id) + " (" + id + ") " + where + (chkFromGroups.Checked ? " ve TUM esya gruplarindan" : "") + " cikarilsin mi?")) return;
             try
             {
@@ -491,7 +611,7 @@ namespace KOEditor
             int f = (int)nChanceScale.Value;
             if (f == 100) { Info("100 = degisiklik yok."); return; }
             var p = UpdatePreview();
-            if (!Ask("Seviye " + Lmin + "-" + Lmax + " arasindaki " + (p != null ? p.Tables.ToString() : "?") + " drop listesindeki tum sanslar %" + f + " ile carpilsin mi?")) return;
+            if (!Ask(RangeText() + " icindeki " + (p != null ? p.Tables.ToString() : "?") + " drop listesindeki tum sanslar %" + f + " ile carpilsin mi?")) return;
             try { int n = _bulk.ScaleChances(Lmin, Lmax, f); Info(n + " liste guncellendi. Sunucuyu yeniden baslat."); }
             catch (Exception ex) { Fail(ex, "Uygulanamadi, hicbir sey degismedi."); }
         }
@@ -501,7 +621,7 @@ namespace KOEditor
             if (!Ready()) return;
             int d = (int)nMoneyScale.Value;
             if (d == 0) { Info("0 = degisiklik yok."); return; }
-            if (!Ask("Seviye " + Lmin + "-" + Lmax + " arasindaki tum moblarin parasi %" + (d > 0 ? "+" : "") + d + " degissin mi?")) return;
+            if (!Ask(RangeText() + " icindeki tum moblarin parasi %" + (d > 0 ? "+" : "") + d + " degissin mi?")) return;
             try { int n = _bulk.ScaleMoney(Lmin, Lmax, 100 + d); Info(n + " mobun parasi degisti. Sunucuyu yeniden baslat."); }
             catch (Exception ex) { Fail(ex, "Uygulanamadi, hicbir sey degismedi."); }
         }

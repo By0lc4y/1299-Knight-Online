@@ -53,6 +53,8 @@ namespace KOEditor
         NumericUpDown nSkFree, nSk1, nSk2, nSk3, nSkM;
         Label lblSk1, lblSk2, lblSk3, lblSkInfo;
         ServerTab serverTab;
+        MobsTab mobsTab;
+        TblTab tblTab;
 
         readonly string[] _args;
 
@@ -163,15 +165,29 @@ namespace KOEditor
             tabs.TabPages.Add(BuildStatsTab());
             tabs.TabPages.Add(BuildGmTab());
             dropsTab = new DropsTab();
+            dropsTab.IconOf = id => inv.Icon(id);
             tabs.TabPages.Add(dropsTab);
             bulkTab = new BulkTab();
             bulkTab.IconOf = id => inv.Icon(id);
+            ItemHover.Icon = id => inv.Icon(id);
+            ItemHover.Lookup = id =>
+            {
+                var r = Lookup(id);
+                if (r == null && _db != null) { var d = _db.GetItems(new[] { id }); if (d.TryGetValue(id, out r)) _items[id] = r; }
+                return r;
+            };
             tabs.TabPages.Add(bulkTab);
             upgradeTab = new UpgradeTab();
             upgradeTab.NamesOf = ids => _db == null ? new Dictionary<int, string>() : _db.GetItems(ids).ToDictionary(kv => kv.Key, kv => kv.Value.Name);
+            upgradeTab.ClientOf = () => _cd;
             tabs.TabPages.Add(upgradeTab);
             spawnTab = new SpawnTab();
             tabs.TabPages.Add(spawnTab);
+            mobsTab = new MobsTab();
+            tabs.TabPages.Add(mobsTab);
+            tblTab = new TblTab();
+            tblTab.RootOf = () => _cd != null ? _cd.Root : null;
+            tabs.TabPages.Add(tblTab);
             serverTab = new ServerTab(Path.GetDirectoryName(SettingsPath));
             tabs.TabPages.Add(serverTab);
             return tabs;
@@ -243,6 +259,10 @@ namespace KOEditor
             lvItems.Columns.Add("Sv", 40);
             lvItems.Columns.Add("No", 90);
             lvItems.Columns.Add("Ozellikler", 220);
+            // Tum esyalar (60 binden fazla) sanal listede: satirlar ve simgeler gorundukce yuklenir
+            ItemHover.Attach(lvItems, li => li.Tag is ItemRow ? ((ItemRow)li.Tag).Num : 0);
+            lvItems.VirtualMode = true;
+            lvItems.RetrieveVirtualItem += (s, e) => e.Item = MakeItemRow(e.ItemIndex);
             lvItems.SelectedIndexChanged += (s, e) => ShowItemDetail();
             lvItems.ItemDrag += (s, e) => {
                 var it = ((ListViewItem)e.Item).Tag as ItemRow;
@@ -259,7 +279,9 @@ namespace KOEditor
             bAdd.Margin = new Padding(0, 3, 0, 0);
             bAdd.Click += (s, e) => AddSelectedToBag();
             row2.Controls.Add(bAdd);
-            chkFreeHands = new CheckBox { Text = "Iki ele serbest giydir (sag/sol el kurali yok)", AutoSize = true, Margin = new Padding(16, 8, 0, 0), ForeColor = Color.Gainsboro };
+            chkFreeHands = new CheckBox { Text = "Silahi istedigin ele giydir (Hell Breaker, yay ... iki ele de)", AutoSize = true, Margin = new Padding(16, 8, 0, 0), ForeColor = Color.Gainsboro };
+            chkFreeHands.Checked = true; // Myko: varsayilan acik (Hell Breaker, yay ... iki ele de takilir)
+            inv.FreeHands = true;
             chkFreeHands.CheckedChanged += (s, e) => {
                 inv.FreeHands = chkFreeHands.Checked;
                 if (chkFreeHands.Checked)
@@ -549,9 +571,10 @@ namespace KOEditor
             if (_cd != null && string.Equals(_cd.Root, dir, StringComparison.OrdinalIgnoreCase)) return;
             _cd = Directory.Exists(dir) ? new ClientData(dir) : null;
             if (spawnTab != null) spawnTab.SetClientData(_cd);
+            if (tblTab != null) tblTab.RefreshFiles();
             ApplyLayout();
             ilItems.Images.Clear();
-            if (lvItems.Items.Count > 0) SearchItems();
+            if (_shownItems.Count > 0) SearchItems();
         }
 
         void ApplyLayout()
@@ -575,14 +598,17 @@ namespace KOEditor
                 cbZone.Items.Clear();
                 foreach (var z in _db.GetZones()) cbZone.Items.Add(new ZoneOpt { Z = z });
                 RefreshChars();
+                SearchItems(); // tum esyalar
                 dropsTab.SetDb(_db);
                 spawnTab.SetDb(_db);
                 bulkTab.SetDb(_db);
                 upgradeTab.SetDb(_db);
+                mobsTab.SetDb(_db);
+                ItemHover.ClearCache();
                 SaveSettings();
                 Status("Baglandi. Soldan bir karakter sec.");
             }
-            catch (Exception ex) { _db = null; dropsTab.SetDb(null); spawnTab.SetDb(null); bulkTab.SetDb(null); upgradeTab.SetDb(null); Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
+            catch (Exception ex) { _db = null; dropsTab.SetDb(null); spawnTab.SetDb(null); bulkTab.SetDb(null); upgradeTab.SetDb(null); mobsTab.SetDb(null); Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
             finally { Cursor = Cursors.Default; }
         }
 
@@ -682,6 +708,33 @@ namespace KOEditor
             _loading = false;
         }
 
+        List<ItemRow> _shownItems = new List<ItemRow>();
+
+        ItemRow SelectedListItem()
+        {
+            if (lvItems.SelectedIndices.Count == 0) return null;
+            int i = lvItems.SelectedIndices[0];
+            return i >= 0 && i < _shownItems.Count ? _shownItems[i] : null;
+        }
+
+        ListViewItem MakeItemRow(int index)
+        {
+            if (index < 0 || index >= _shownItems.Count) return new ListViewItem("");
+            var it = _shownItems[index];
+            string key = it.Num.ToString();
+            int img = ilItems.Images.IndexOfKey(key);
+            if (img < 0)
+            {
+                var bmp = inv.Icon(it.Num);
+                ilItems.Images.Add(key, bmp != null ? Crop(bmp) : Swatch(ItemInfo.GroupColor(ItemInfo.GroupOf(it.Kind))));
+                img = ilItems.Images.Count - 1;
+            }
+            var li = new ListViewItem(new[] { it.Name, ItemInfo.KindName(it.Kind), it.ReqLevel > 0 ? it.ReqLevel.ToString() : "", it.Num.ToString(), ItemInfo.BonusSummary(it) }, img)
+                { Tag = it, ToolTipText = ItemInfo.Describe(it, null) };
+            li.ForeColor = ControlPaint.Light(ItemInfo.GroupColor(ItemInfo.GroupOf(it.Kind)), 0.6f);
+            return li;
+        }
+
         void SearchItems()
         {
             if (_db == null) { Status("Once Baglan'a bas."); return; }
@@ -689,25 +742,15 @@ namespace KOEditor
             {
                 Cursor = Cursors.WaitCursor;
                 var f = cbFilter.SelectedItem as FilterOpt;
-                var list = _db.SearchItems(tbItemSearch.Text.Trim(), f != null ? f.K : null, cbBonus.SelectedIndex - 1, (int)nMinBonus.Value);
+                var list = _db.SearchItems(tbItemSearch.Text.Trim(), f != null ? f.K : null, cbBonus.SelectedIndex - 1, (int)nMinBonus.Value, 0);
+                foreach (var it in list) _items[it.Num] = it;
                 lvItems.BeginUpdate();
-                lvItems.Items.Clear();
-                foreach (var it in list)
-                {
-                    _items[it.Num] = it;
-                    string key = it.Num.ToString();
-                    if (!ilItems.Images.ContainsKey(key))
-                    {
-                        var bmp = inv.Icon(it.Num);
-                        ilItems.Images.Add(key, bmp != null ? Crop(bmp) : Swatch(ItemInfo.GroupColor(ItemInfo.GroupOf(it.Kind))));
-                    }
-                    var li = new ListViewItem(new[] { it.Name, ItemInfo.KindName(it.Kind), it.ReqLevel > 0 ? it.ReqLevel.ToString() : "", it.Num.ToString(), ItemInfo.BonusSummary(it) }, key)
-                        { Tag = it, ToolTipText = ItemInfo.Describe(it, null) };
-                    li.ForeColor = ControlPaint.Light(ItemInfo.GroupColor(ItemInfo.GroupOf(it.Kind)), 0.6f);
-                    lvItems.Items.Add(li);
-                }
+                lvItems.SelectedIndices.Clear();
+                _shownItems = list;
+                lvItems.VirtualListSize = list.Count;
                 lvItems.EndUpdate();
-                Status(list.Count + " esya bulundu" + (list.Count >= 500 ? " (ilk 500 gosteriliyor, aramayi daralt)" : "") + ". Envantere surukleyebilirsin.");
+                lvItems.Invalidate();
+                Status(list.Count.ToString("N0") + " esya listelendi (sinir yok: zirh, silah, taki, kagit, gorev esyasi hepsi). Envantere surukleyebilirsin.");
             }
             catch (Exception ex) { Error(ex, "Esya aranamadi."); }
             finally { Cursor = Cursors.Default; }
@@ -715,8 +758,8 @@ namespace KOEditor
 
         void ShowItemDetail()
         {
-            if (lvItems.SelectedItems.Count == 0) return;
-            var it = (ItemRow)lvItems.SelectedItems[0].Tag;
+            var it = SelectedListItem();
+            if (it == null) return;
             var bmp = inv.Icon(it.Num);
             pbItem.Image = bmp;
             tipItem.SetItem(it, null, _cur, null);
@@ -751,8 +794,9 @@ namespace KOEditor
         void AddSelectedToBag()
         {
             if (_cur == null) { Status("Once karakter sec."); return; }
-            if (lvItems.SelectedItems.Count == 0) { Status("Listeden bir esya sec."); return; }
-            inv.AddToBag((ItemRow)lvItems.SelectedItems[0].Tag);
+            var sel = SelectedListItem();
+            if (sel == null) { Status("Listeden bir esya sec."); return; }
+            inv.AddToBag(sel);
         }
 
         void EditSlot(int slot)

@@ -418,6 +418,9 @@ namespace KOEditor
             return null;
         }
 
+        // Item_Org: esya no (temel, Num / 1000 * 1000) -> satir. Sutun 37 (indeks 36) = sinif (1 low, 2 middle, 3 high)
+        public Dictionary<uint, object[]> ItemOrg() { LoadTables(); return _org; }
+
         bool LoadTables()
         {
             if (_org != null) return _org.Count > 0;

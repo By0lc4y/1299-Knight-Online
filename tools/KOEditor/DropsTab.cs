@@ -35,6 +35,24 @@ namespace KOEditor
         DataGridView gSlots, gGroup;
         Button btnSave, btnCopy, btnRestore;
 
+        // Sade gorunum: bu mobdan dusebilecek her esya tek listede (resim, ad, olum basina sans)
+        public Func<int, Bitmap> IconOf = id => null;
+        ListView lvSum;
+        ImageList ilSum;
+        NumericUpDown nSumChance;
+        CheckBox chkAdvanced;
+        Panel advPanel;
+        Label lblSumInfo;
+        readonly Dictionary<int, int[]> _groupCache = new Dictionary<int, int[]>();
+
+        class SumEntry
+        {
+            public int Slot, ItemId, Count; // Count: grupta kac yuvada var (0 = dogrudan satir)
+            public int Group;               // 0 = dogrudan esya
+            public double Pct;
+            public bool Produced;
+        }
+
         public DropsTab() : base("  Droplar  ")
         {
             BackColor = DarkBg;
@@ -109,13 +127,15 @@ namespace KOEditor
             // sag: esya arama
             var right = new Panel { Dock = DockStyle.Right, Width = 230, Padding = new Padding(8, 0, 0, 0) };
             var rTop = new Panel { Dock = DockStyle.Top, Height = 50 };
-            rTop.Controls.Add(new Label { Text = "ESYA ARA (Enter, cift tik = koy)", Dock = DockStyle.Top, Height = 20, ForeColor = Gold, Font = new Font(Font, FontStyle.Bold) });
+            rTop.Controls.Add(new Label { Text = "ESYA ARA (Enter, cift tik = ekle)", Dock = DockStyle.Top, Height = 20, ForeColor = Gold, Font = new Font(Font, FontStyle.Bold) });
             tbItem = new TextBox { Dock = DockStyle.Bottom };
             tbItem.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SearchItems(); } };
             rTop.Controls.Add(tbItem);
             lbItems = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, BackColor = GridBg, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
-            lbItems.DoubleClick += (s, e) => PutSelectedItem();
-            var bPut = Btn("Secili satira koy", 120);
+            lbItems.DoubleClick += (s, e) => { if (chkAdvanced.Checked) PutSelectedItem(); else SumAdd(); };
+            ItemHover.DrawIcons(lbItems, o => o is ItemRow ? ((ItemRow)o).Num : 0);
+            ItemHover.Attach(lbItems, o => o is ItemRow ? ((ItemRow)o).Num : 0);
+            var bPut = Btn("Secili satira koy (gelismis)", 120);
             bPut.Dock = DockStyle.Bottom;
             bPut.Click += (s, e) => PutSelectedItem();
             right.Controls.Add(lbItems);
@@ -130,7 +150,7 @@ namespace KOEditor
             var row1 = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 32, WrapContents = false };
             row1.Controls.Add(new Label { Text = "Para (iMoney):", AutoSize = true, Margin = new Padding(0, 6, 4, 0) });
             nMoney = new NumericUpDown { Minimum = 0, Maximum = DropDb.MoneyMax, Width = 80 };
-            nMoney.ValueChanged += (s, e) => { UpdateMoneyLabel(); MarkDirty(); };
+            nMoney.ValueChanged += (s, e) => { UpdateMoneyLabel(); MarkDirty(); if (!_loading) RefreshSummary(); };
             row1.Controls.Add(nMoney);
             lblMoney = new Label { AutoSize = true, Margin = new Padding(8, 6, 0, 0), ForeColor = Color.Silver };
             row1.Controls.Add(lblMoney);
@@ -175,15 +195,47 @@ namespace KOEditor
             gGroup.Columns.Add(cOne);
             gGroup.CellEndEdit += (s, e) => GroupEdited(e.RowIndex, e.ColumnIndex);
 
-            // Dock sirasi: once eklenen en altta kalir. Alt kisim: grup tablosu + sagda esya arama.
+            // Gelismis: drop listesi satirlari + esya grubu (eski gorunum)
+            advPanel = new Panel { Dock = DockStyle.Fill, Visible = false };
+            advPanel.Controls.Add(gGroup);
+            advPanel.Controls.Add(lblGroup);
+            advPanel.Controls.Add(gSlots);
+            advPanel.Controls.Add(lblShared);
+            advPanel.Controls.Add(row2);
+
+            // Sade: tek liste
+            var sumPanel = new Panel { Dock = DockStyle.Fill };
+            ilSum = new ImageList { ImageSize = new Size(32, 32), ColorDepth = ColorDepth.Depth32Bit };
+            lvSum = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false,
+                SmallImageList = ilSum, BackColor = GridBg, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+            lvSum.Columns.Add("Esya", 230);
+            lvSum.Columns.Add("Olum basina sans", 120);
+            lvSum.Columns.Add("Nereden", 330);
+            lvSum.SelectedIndexChanged += (s, e) => { var se = SelectedSum(); if (se != null && se.Group == 0 && !se.Produced) nSumChance.Value = (decimal)Math.Min(100, se.Pct); };
+            ItemHover.Attach(lvSum, li => li.Tag is SumEntry ? ((SumEntry)li.Tag).ItemId : 0);
+            var sumAct = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 36, WrapContents = false, Padding = new Padding(0, 4, 0, 0) };
+            sumAct.Controls.Add(new Label { Text = "Sans %:", AutoSize = true, Margin = new Padding(0, 6, 4, 0) });
+            nSumChance = new NumericUpDown { Minimum = 0.01m, Maximum = 100, DecimalPlaces = 2, Increment = 0.5m, Value = 5, Width = 70 };
+            sumAct.Controls.Add(nSumChance);
+            var bAdd = Btn("Sagdaki esyayi EKLE", 150); bAdd.Click += (s, e) => SumAdd(); sumAct.Controls.Add(bAdd);
+            var bCh = Btn("Secilenin sansini yaz", 150); bCh.Click += (s, e) => SumSetChance(); sumAct.Controls.Add(bCh);
+            var bRm = Btn("Secileni CIKAR", 120); bRm.Click += (s, e) => SumRemove(); sumAct.Controls.Add(bRm);
+            lblSumInfo = new Label { Dock = DockStyle.Bottom, Height = 34, ForeColor = Color.Silver,
+                Text = "Bu liste, mob olunce neyin hangi ihtimalle dusecegini gosterir. Ekle: sagdan esya sec, sansi yaz, EKLE. " +
+                       "Bitince DROPLARI KAYDET." };
+            sumPanel.Controls.Add(lvSum);
+            sumPanel.Controls.Add(sumAct);
+            sumPanel.Controls.Add(lblSumInfo);
+
+            chkAdvanced = new CheckBox { Text = "Gelismis gorunum (drop listesi satirlari ve esya gruplari)", AutoSize = true, Margin = new Padding(16, 6, 0, 0) };
+            chkAdvanced.CheckedChanged += (s, e) => { advPanel.Visible = chkAdvanced.Checked; sumPanel.Visible = !chkAdvanced.Checked; if (!chkAdvanced.Checked) RefreshSummary(); };
+            row1.Controls.Add(chkAdvanced);
+
             var lower = new Panel { Dock = DockStyle.Fill };
-            lower.Controls.Add(gGroup);
+            lower.Controls.Add(advPanel);
+            lower.Controls.Add(sumPanel);
             lower.Controls.Add(right);
             mid.Controls.Add(lower);
-            mid.Controls.Add(lblGroup);
-            mid.Controls.Add(gSlots);
-            mid.Controls.Add(lblShared);
-            mid.Controls.Add(row2);
             mid.Controls.Add(row1);
             mid.Controls.Add(lblMob);
 
@@ -227,6 +279,7 @@ namespace KOEditor
         void SetEnabled(bool on)
         {
             nMoney.Enabled = nTable.Enabled = gSlots.Enabled = gGroup.Enabled = btnSave.Enabled = btnCopy.Enabled = on;
+            if (lvSum != null) lvSum.Enabled = nSumChance.Enabled = on;
         }
 
         void Info(string s) { lblInfo.Text = s; }
@@ -273,6 +326,8 @@ namespace KOEditor
             lblShared.Text = lblMoney.Text = "";
             gSlots.Rows.Clear();
             gGroup.Rows.Clear();
+            if (lvSum != null) lvSum.Items.Clear();
+            _groupCache.Clear();
             SetEnabled(false);
             UpdateSaveButton();
         }
@@ -314,6 +369,7 @@ namespace KOEditor
             FillSlots();
             UpdateShared();
             if (markDirty && index != _mob.DropTable) MarkDirty();
+            RefreshSummary();
         }
 
         void UpdateShared()
@@ -475,6 +531,7 @@ namespace KOEditor
             }
             _loading = true; RefreshSlotRow(row); _loading = false;
             if (_group != null && _table.Items[row] == _groupNum) { _loading = true; RefreshGroupRows(_table.Chances[row]); _loading = false; }
+            RefreshSummary();
         }
 
         void GroupEdited(int row, int col)
@@ -485,6 +542,7 @@ namespace KOEditor
             if (!int.TryParse(text, NumberStyles.Integer, Inv, out v) || v < 0) Info("Esya numarasi 0 veya pozitif tam sayi olmali.");
             else if (v != _group[row]) { _group[row] = v; ResolveNames(new[] { v }); _groupDirty = true; MarkDirty(); }
             _loading = true; RefreshGroupRows(CurrentGroupSlotChance()); _loading = false;
+            RefreshSummary();
         }
 
         void PutSelectedItem()
@@ -505,6 +563,195 @@ namespace KOEditor
             _table.Items[i] = it.Num;
             MarkDirty();
             _loading = true; RefreshSlotRow(i); _loading = false;
+            RefreshSummary();
+        }
+
+        // ================= sade gorunum =================
+        int[] GroupItems(int num)
+        {
+            if (_group != null && num == _groupNum) return _group;
+            int[] g;
+            if (!_groupCache.TryGetValue(num, out g))
+            {
+                try { g = _drops.GetGroup(num); } catch { g = null; }
+                _groupCache[num] = g;
+                if (g != null) ResolveNames(g);
+            }
+            return g;
+        }
+
+        Image SumIcon(int id)
+        {
+            string key = id.ToString();
+            if (ilSum.Images.ContainsKey(key)) return null;
+            var b = id > 0 ? IconOf(id) : null;
+            var r = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(r))
+            {
+                if (b != null)
+                {
+                    float uv = 45f / 64f;
+                    g.DrawImage(b, new Rectangle(0, 0, 32, 32), new RectangleF(0, 0, b.Width * uv, b.Height * uv), GraphicsUnit.Pixel);
+                }
+                else g.Clear(Color.FromArgb(60, 55, 50));
+            }
+            ilSum.Images.Add(key, r);
+            return r;
+        }
+
+        List<SumEntry> BuildSummary()
+        {
+            var l = new List<SumEntry>();
+            if (_table == null) return l;
+            for (int i = 0; i < DropDb.SlotCount; i++)
+            {
+                int id = _table.Items[i];
+                short c = _table.Chances[i];
+                if (id == 0 || c <= 0) continue;
+                double pct = c / 100.0;
+                if (i == 0 && id <= DropDb.ProducedItemMax) { l.Add(new SumEntry { Slot = i, ItemId = 0, Pct = pct, Produced = true, Group = id }); continue; }
+                if (DropDb.SlotIsGroup(i, id))
+                {
+                    var g = GroupItems(id);
+                    if (g == null) continue;
+                    foreach (var grp in g.Where(x => x > 0).GroupBy(x => x))
+                        l.Add(new SumEntry { Slot = i, ItemId = grp.Key, Group = id, Count = grp.Count(), Pct = pct * grp.Count() / DropDb.GroupSize });
+                }
+                else l.Add(new SumEntry { Slot = i, ItemId = id, Pct = pct });
+            }
+            return l.OrderByDescending(x => x.Pct).ToList();
+        }
+
+        void RefreshSummary()
+        {
+            if (lvSum == null || chkAdvanced.Checked) return;
+            lvSum.BeginUpdate();
+            lvSum.Items.Clear();
+            var list = BuildSummary();
+            foreach (var e in list)
+            {
+                string name, from;
+                if (e.Produced) { name = "Seviyeye gore rastgele silah / zirh"; from = "Satir 1 (derece " + e.Group + ")"; }
+                else
+                {
+                    name = NameOf(e.ItemId) ?? ("!! " + e.ItemId + " ITEM tablosunda yok");
+                    if (e.ItemId >= DropDb.ArrowMin && e.ItemId < DropDb.ArrowMax) name += " (20 adet)";
+                    from = e.Group == 0 ? "Tek esya (satir " + (e.Slot + 1) + ")"
+                        : "Grup " + e.Group + ": %" + Pct(_table.Chances[e.Slot] / 100.0) + " ile 30 yuvadan biri" + (e.Count > 1 ? " (" + e.Count + " yuvada)" : "");
+                }
+                SumIcon(e.ItemId);
+                var li = new ListViewItem(new[] { name, "%" + Pct(e.Pct), from }, e.ItemId.ToString()) { Tag = e };
+                if (e.Group != 0 && !e.Produced) li.ForeColor = Color.FromArgb(200, 200, 160);
+                lvSum.Items.Add(li);
+            }
+            lvSum.EndUpdate();
+            double money = (double)nMoney.Value;
+            lblSumInfo.Text = (list.Count == 0 ? "Bu mob esya dusurmez." : list.Count + " cesit esya dusebilir.") +
+                (money > 0 ? " Para: " + (int)(money * 0.7) + " - " + (int)money + " Noah." : "") +
+                "  Ekle: sagdan esya sec, sansi yaz, EKLE. Bitince DROPLARI KAYDET.";
+        }
+
+        SumEntry SelectedSum() { return lvSum.SelectedItems.Count == 0 ? null : lvSum.SelectedItems[0].Tag as SumEntry; }
+
+        bool EnsureTable()
+        {
+            if (_mob == null) { Info("Soldan bir mob sec."); return false; }
+            if (_table == null || _table.Index == 0)
+            {
+                if (MessageBox.Show("Bu mobun drop listesi yok. Yeni bir liste olusturulsun mu?", "Droplar", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+                short idx = _drops.NextFreeTableIndex();
+                _table = new DropTable { Index = idx, Exists = false };
+                _loading = true; nTable.Value = idx; _loading = false;
+                FillSlots();
+                MarkDirty();
+            }
+            return true;
+        }
+
+        void SumAdd()
+        {
+            var it = lbItems.SelectedItem as ItemRow;
+            if (it == null) { Info("Sagdaki aramadan bir esya sec."); return; }
+            if (!EnsureTable()) return;
+            _names[it.Num] = it.Name;
+            short c = (short)Math.Round(nSumChance.Value * 100);
+            // zaten dogrudan satirda varsa sansini guncelle
+            for (int i = 2; i < DropDb.SlotCount; i++)
+                if (_table.Items[i] == it.Num) { _table.Chances[i] = c; AfterSumEdit(i); Info(it.Name + " zaten listedeydi, sansi %" + nSumChance.Value + " yapildi."); return; }
+            for (int i = 2; i < DropDb.SlotCount; i++)
+                if (_table.Items[i] == 0 || _table.Chances[i] == 0)
+                {
+                    _table.Items[i] = it.Num; _table.Chances[i] = c; AfterSumEdit(i);
+                    Info(it.Name + " eklendi (%" + nSumChance.Value + "). Kaydetmeyi unutma.");
+                    return;
+                }
+            // tek esya yerleri (3) dolu: satir 2'deki gruba ekle
+            int gnum = _table.Items[1];
+            if (gnum > 0 && DropDb.SlotIsGroup(1, gnum))
+            {
+                if (!LoadGroupForEdit(gnum)) return;
+                int k = Array.IndexOf(_group, 0);
+                if (k < 0) { MessageBox.Show("Tek esya yerleri (3 tane) ve grup " + gnum + " dolu. Gelismis gorunumden bir esyayi cikarip yer ac.", "Droplar"); return; }
+                _group[k] = it.Num; _groupDirty = true; MarkDirty();
+                _loading = true; RefreshGroupRows(CurrentGroupSlotChance()); _loading = false;
+                RefreshSummary();
+                Info(it.Name + " grup " + gnum + " icine eklendi (tek esya yerleri doluydu). Sansi grubun sansina baglidir.");
+                return;
+            }
+            MessageBox.Show("Tek esya yerleri (3 tane) dolu ve bu listede grup yok. Birini cikar ya da gelismis gorunumden bir grup ekle.", "Droplar");
+        }
+
+        bool LoadGroupForEdit(int gnum)
+        {
+            if (_group != null && _groupNum == gnum) return true;
+            if (_groupDirty && MessageBox.Show("Grup " + _groupNum + " uzerindeki degisiklikler kaybolacak. Devam?", "Droplar",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return false;
+            short ch = 0;
+            for (int i = 0; i < DropDb.SlotCount; i++) if (_table.Items[i] == gnum && DropDb.SlotIsGroup(i, gnum)) ch = _table.Chances[i];
+            LoadGroup(gnum, ch);
+            return _group != null;
+        }
+
+        void AfterSumEdit(int slot)
+        {
+            MarkDirty();
+            _loading = true; RefreshSlotRow(slot); _loading = false;
+            RefreshSummary();
+        }
+
+        void SumSetChance()
+        {
+            var e = SelectedSum();
+            if (e == null) { Info("Listeden bir esya sec."); return; }
+            short c = (short)Math.Round(nSumChance.Value * 100);
+            if (e.Group != 0 || e.Produced)
+            {
+                if (MessageBox.Show("Bu esya bir grubun icinde. Yazacagin sans GRUBUN sansi olur (gruptaki tum esyalar etkilenir, " +
+                        "her esyanin kendi sansi = grup sansi x yuva / 30). Devam?", "Droplar", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            }
+            _table.Chances[e.Slot] = c;
+            if (_group != null && _table.Items[e.Slot] == _groupNum) { _loading = true; RefreshGroupRows(c); _loading = false; }
+            AfterSumEdit(e.Slot);
+        }
+
+        void SumRemove()
+        {
+            var e = SelectedSum();
+            if (e == null) { Info("Listeden bir esya sec."); return; }
+            if (e.Produced || e.Group == 0)
+            {
+                _table.Items[e.Slot] = 0; _table.Chances[e.Slot] = 0;
+                AfterSumEdit(e.Slot);
+                return;
+            }
+            if (!LoadGroupForEdit(e.Group)) return;
+            for (int k = 0; k < DropDb.GroupSize; k++) if (_group[k] == e.ItemId) _group[k] = 0;
+            _groupDirty = true; MarkDirty();
+            _loading = true; RefreshGroupRows(CurrentGroupSlotChance()); _loading = false;
+            RefreshSummary();
+            int users = 0;
+            try { users = _drops.TablesUsingGroup(e.Group); } catch { }
+            Info("Grup " + e.Group + " icinden cikarildi" + (users > 1 ? " (DIKKAT: bu grubu " + users + " liste kullaniyor)" : "") + ". Kaydetmeyi unutma.");
         }
 
         void MakePrivateCopy()
@@ -521,6 +768,7 @@ namespace KOEditor
                 FillSlots();
                 lblShared.Text = "Yeni liste " + idx + " (bu moba ozel kopya). KAYDET'e basinca olusturulur.";
                 MarkDirty();
+                RefreshSummary();
             }
             catch (Exception ex) { Fail(ex, "Kopya olusturulamadi."); }
         }

@@ -18,6 +18,10 @@ namespace KOEditor
         List<UpgradeRow> _rows = new List<UpgradeRow>();
         readonly Dictionary<int, string> _itemNames = new Dictionary<int, string>();
         public Func<IEnumerable<int>, Dictionary<int, string>> NamesOf = ids => new Dictionary<int, string>();
+        public Func<ClientData> ClientOf = () => null;
+        DataGridView gGrade;
+        Label lblGrade;
+        static readonly string[] GradeNames = { "", "Low class", "Middle class", "High class" };
 
         ComboBox cbScroll;
         ListView lvLevels, lvRows;
@@ -91,7 +95,115 @@ namespace KOEditor
             Controls.Add(act);
             Controls.Add(left);
             Controls.Add(top);
+            Controls.Add(BuildGrades());
             Controls.Add(bottom);
+        }
+
+        // Alt bolum: esyanin sinifina (Low / Middle / High) gore her arti seviyesi icin oran
+        Control BuildGrades()
+        {
+            var p = new Panel { Dock = DockStyle.Bottom, Height = 214, BackColor = Color.FromArgb(40, 36, 32), Padding = new Padding(6) };
+            var title = new Label { Dock = DockStyle.Top, Height = 22, ForeColor = Gold, Font = new Font(Font, FontStyle.Bold),
+                Text = "ESYA SINIFINA GORE ORAN (Low / Middle / High class)  -  bos hucre = yukaridaki tablo orani kullanilir" };
+            gGrade = new DataGridView
+            {
+                Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
+                RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.CellSelect, BackgroundColor = GridBg,
+                BorderStyle = BorderStyle.FixedSingle, EnableHeadersVisualStyles = false, EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2
+            };
+            gGrade.DefaultCellStyle.BackColor = Color.FromArgb(40, 52, 40); gGrade.DefaultCellStyle.ForeColor = Color.White;
+            gGrade.DefaultCellStyle.SelectionBackColor = Color.FromArgb(90, 72, 40);
+            gGrade.ColumnHeadersDefaultCellStyle.BackColor = PanelBg; gGrade.ColumnHeadersDefaultCellStyle.ForeColor = Gold;
+            gGrade.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sinif", Width = 110, ReadOnly = true });
+            for (int l = 0; l < 10; l++)
+                gGrade.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "+" + l + " > +" + (l + 1) + " %", Width = 78, SortMode = DataGridViewColumnSortMode.NotSortable });
+            gGrade.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Esya sayisi", Width = 90, ReadOnly = true });
+            for (int g = 1; g <= 3; g++) gGrade.Rows.Add(new object[] { GradeNames[g] });
+            gGrade.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0 && e.ColumnIndex > 0) gGrade.BeginEdit(true); };
+
+            var btns = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 40, WrapContents = false, Padding = new Padding(0, 4, 0, 0) };
+            var bSave = Btn("Sinif oranlarini KAYDET", 200); bSave.Click += (s, e) => SaveGrades(); btns.Controls.Add(bSave);
+            var bImp = Btn("Esya siniflarini oyundan al (Item_Org)", 280); bImp.Click += (s, e) => ImportGrades(); btns.Controls.Add(bImp);
+            var bClr = Btn("Hepsini bosalt", 130); bClr.BackColor = Color.FromArgb(110, 50, 40);
+            bClr.Click += (s, e) => { foreach (DataGridViewRow r in gGrade.Rows) for (int l = 1; l <= 10; l++) r.Cells[l].Value = ""; };
+            btns.Controls.Add(bClr);
+            lblGrade = new Label { Dock = DockStyle.Bottom, Height = 34, ForeColor = Color.DarkGray,
+                Text = "Ornek: High class satirinda +6 > +7 hucresine 20 yazarsan High class esyalar +6'dan +7'ye %20 ile cikar (her parsomen icin). " +
+                       "Once bir kez 'Esya siniflarini oyundan al'. Oyunda +ayar_yenile yazinca (ya da sunucu yeniden baslayinca) gecerli olur." };
+            p.Controls.Add(gGrade);
+            p.Controls.Add(title);
+            p.Controls.Add(lblGrade);
+            p.Controls.Add(btns);
+            return p;
+        }
+
+        void LoadGrades()
+        {
+            if (_up == null) return;
+            try
+            {
+                var rates = _up.LoadGradeRates();
+                var counts = _up.GradeCounts();
+                for (int g = 1; g <= 3; g++)
+                {
+                    var r = gGrade.Rows[g - 1];
+                    for (int l = 0; l < 10; l++) r.Cells[l + 1].Value = rates[g, l] < 0 ? "" : (rates[g, l] / 100.0).ToString("0.##");
+                    r.Cells[11].Value = counts[g].ToString();
+                }
+            }
+            catch (Exception ex) { lblGrade.Text = "Sinif tablolari okunamadi: " + ex.Message; }
+        }
+
+        void SaveGrades()
+        {
+            if (_up == null) { lblInfo.Text = "Once ustten 'Baglan'."; return; }
+            gGrade.EndEdit();
+            var rates = new int[4, 10];
+            for (int g = 1; g <= 3; g++)
+                for (int l = 0; l < 10; l++)
+                {
+                    string s = Convert.ToString(gGrade.Rows[g - 1].Cells[l + 1].Value).Trim().Replace(',', '.').TrimStart('%');
+                    double v;
+                    if (s.Length == 0) { rates[g, l] = -1; continue; }
+                    if (!double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) || v < 0 || v > 100)
+                    {
+                        MessageBox.Show(GradeNames[g] + " +" + l + " hucresi 0 ile 100 arasinda bir sayi olmali (ya da bos).", "Upgrade");
+                        return;
+                    }
+                    rates[g, l] = (int)Math.Round(v * 100);
+                }
+            try
+            {
+                _up.SaveGradeRates(rates);
+                var counts = _up.GradeCounts();
+                lblGrade.Text = "Kaydedildi." + (counts[1] + counts[2] + counts[3] == 0 ? " DIKKAT: esya siniflari henuz yok, 'Esya siniflarini oyundan al' tusuna bas." : "") +
+                                " Oyunda +ayar_yenile yaz (ya da sunucuyu yeniden baslat).";
+            }
+            catch (Exception ex) { MessageBox.Show("Kaydedilemedi: " + ex.Message, "Upgrade"); }
+        }
+
+        void ImportGrades()
+        {
+            if (_up == null) { lblInfo.Text = "Once ustten 'Baglan'."; return; }
+            var cd = ClientOf();
+            if (cd == null) { MessageBox.Show("Ustte 'Oyun klasoru' kutusuna KOVeri klasorunu sec (Data\\Item_Org_us.tbl okunacak).", "Upgrade"); return; }
+            try
+            {
+                var org = cd.ItemOrg();
+                if (org == null || org.Count == 0) { MessageBox.Show("Item_Org tablosu okunamadi." + (cd.LastError != null ? "\r\n" + cd.LastError : ""), "Upgrade"); return; }
+                var d = new Dictionary<int, byte>();
+                foreach (var kv in org)
+                    if (kv.Value.Length > 36)
+                    {
+                        int g = Convert.ToInt32(kv.Value[36]);
+                        if (g >= 1 && g <= 3) d[(int)(kv.Key / 1000 * 1000)] = (byte)g;
+                    }
+                int n = _up.SaveItemGrades(d);
+                LoadGrades();
+                lblGrade.Text = n + " esyanin sinifi alindi (Low " + d.Count(x => x.Value == 1) + ", Middle " + d.Count(x => x.Value == 2) +
+                                ", High " + d.Count(x => x.Value == 3) + "). Simdi oranlari yazip KAYDET.";
+            }
+            catch (Exception ex) { MessageBox.Show("Siniflar alinamadi: " + ex.Message, "Upgrade"); }
         }
 
         static ListView LV()
@@ -109,6 +221,7 @@ namespace KOEditor
         {
             _up = db == null ? null : new UpgradeDb(db.ConnectionString);
             Reload();
+            LoadGrades();
         }
 
         void Reload()
@@ -120,7 +233,7 @@ namespace KOEditor
                 _loading = true;
                 var list = _up.ListScrolls();
                 cbScroll.Items.Add(new ScrollInfo { Id = 0, Count = list.Sum(x => x.Count) });
-                foreach (var s in list) cbScroll.Items.Add(s);
+                foreach (var s in list.OrderBy(x => x.CategoryOrder).ThenByDescending(x => x.Count)) cbScroll.Items.Add(s);
                 // en cok kullanilan normal upgrade parsomeni (Upgrade Scroll / Blessed Upgrade Scroll) secili gelsin
                 var def = list.FirstOrDefault(s => s.Name.StartsWith("Blessed Upgrade Scroll", StringComparison.OrdinalIgnoreCase)) ?? list.FirstOrDefault();
                 cbScroll.SelectedItem = def != null ? (object)def : cbScroll.Items[0];
