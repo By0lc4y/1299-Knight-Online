@@ -1469,6 +1469,10 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 	s_pPlayer->m_dwMagicID    = 0xffffffff;
 	s_pPlayer->m_fCastingTime = 0.0f;
 
+	// myko: birakma animasyonu ProcessCasting'de oynadiysa bitti; tekrar baslatma, temel duruma don.
+	const bool bReleasePlayed = m_bMykoReleaseStarted;
+	m_bMykoReleaseStarted     = false;
+
 	uint8_t byBuff[32];
 	int iOffset = 0;
 	CAPISocket::MP_AddByte(byBuff, iOffset, (uint8_t) WIZ_MAGIC_PROCESS);
@@ -1573,7 +1577,10 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 				}
 			}
 			s_pPlayer->m_fCastFreezeTime = 0.0f;
-			s_pPlayer->Action(PSA_SPELLMAGIC, false);
+			if (bReleasePlayed)
+				s_pPlayer->Action(PSA_BASIC, false); // myko: birakma animasyonu zaten oynadi
+			else
+				s_pPlayer->Action(PSA_SPELLMAGIC, false);
 			//s_pPlayer->Action(PSA_BASIC, false);
 
 			CGameProcedure::s_pFX->Stop(SourceID, SourceID, pSkill->iSelfFX1, -1, true);
@@ -1607,7 +1614,10 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 			{
 				s_pPlayer->m_iMagicAni       = pSkill->iSelfAnimID2;
 				s_pPlayer->m_fCastFreezeTime = 0.0f;
-				s_pPlayer->Action(PSA_SPELLMAGIC, false);
+				if (bReleasePlayed)
+					s_pPlayer->Action(PSA_BASIC, false); // myko: birakma animasyonu zaten oynadi
+				else
+					s_pPlayer->Action(PSA_SPELLMAGIC, false);
 				//s_pPlayer->Action(PSA_BASIC, false);
 			}
 		}
@@ -1622,6 +1632,7 @@ void CMagicSkillMng::FailCast(__TABLE_UPC_SKILL* pSkill)
 {
 	s_pPlayer->m_dwMagicID    = 0xffffffff;
 	s_pPlayer->m_fCastingTime = 0.0f;
+	m_bMykoReleaseStarted     = false;
 
 	uint8_t byBuff[32];
 	int iOffset = 0;
@@ -1660,8 +1671,36 @@ void CMagicSkillMng::ProcessCasting()
 			s_pPlayer->m_fSpellAniSpeed = fSpeed;
 			float fCastingTime          = ((float) pSkill->iCastTime) / 10.0f * s_pPlayer->m_fAttackDelta / fSpeed;
 
-			bool bSuccess = false;
-			if (s_pPlayer->m_fCastingTime >= fCastingTime && s_pPlayer->State() == PSA_SPELLMAGIC && s_pPlayer->StateMove() == PSM_STOP)
+			bool bSuccess       = false;
+			const bool bCasting = s_pPlayer->State() == PSA_SPELLMAGIC && s_pPlayer->StateMove() == PSM_STOP;
+
+			// myko: buyulerde (mage / priest, tip 1 ve ok haric) once birakma animasyonu oynar,
+			// vurus (sunucuya giden paket, efekt, hasar) animasyon bitince olur. Eskiden vurus
+			// animasyonla ayni anda gidiyordu, karakter elini indirmeden buyu hedefe varyordu.
+			const bool bReleaseWait = pSkill->iSelfAnimID2 >= 0 && pSkill->dw1stTableType != 1 && pSkill->dw2ndTableType != 1
+									  && pSkill->dw1stTableType != 2 && pSkill->dw2ndTableType != 2;
+
+			if (s_pPlayer->m_fCastingTime < fCastingTime)
+			{
+				m_bMykoReleaseStarted = false;
+			}
+			else if (bCasting && bReleaseWait)
+			{
+				if (!m_bMykoReleaseStarted)
+				{
+					m_bMykoReleaseStarted        = true;
+					s_pPlayer->m_iMagicAni       = pSkill->iSelfAnimID2;
+					s_pPlayer->m_fCastFreezeTime = 10.0f; // vurus gidene kadar PSA_SPELLMAGIC'te kal
+					s_pPlayer->Action(PSA_SPELLMAGIC, false);
+					m_fMykoReleaseStart = s_pPlayer->m_fCastingTime;
+					m_fMykoReleaseWait  = std::clamp(s_pPlayer->MykoCurAniSeconds(), 0.0f, 1.2f);
+				}
+
+				bSuccess = true; // bekliyoruz, iptal degil
+				if (s_pPlayer->m_fCastingTime - m_fMykoReleaseStart >= m_fMykoReleaseWait)
+					SuccessCast(pSkill, pTarget);
+			}
+			else if (bCasting)
 			{
 				SuccessCast(pSkill, pTarget);
 				bSuccess = true;
@@ -1933,6 +1972,36 @@ void CMagicSkillMng::MsgRecv_Effecting(Packet& pkt)
 
 	if (pSkill->iFlyingFX != 0 && (pSkill->iTarget < SKILLMAGIC_TARGET_AREA_ENEMY || pSkill->iTarget > SKILLMAGIC_TARGET_AREA))
 		return; //플라잉이 있는 마법의 경우는 효과를 fail에서 처리한다..
+
+	// myko: alan skilleri (Inferno, Supernova, Meteor Fall, Blizzard...) sunucudan alandaki her mob icin
+	// ayri bir EFFECTING paketi olarak gelir. Eskiden her mobun ustunde ayri alan efekti oynuyordu.
+	// Artik ayni atis icin efekt yalnizca bir kez, alanin ortasinda oynar.
+	if (pSkill->iTarget >= SKILLMAGIC_TARGET_AREA_ENEMY && pSkill->iTarget <= SKILLMAGIC_TARGET_AREA)
+	{
+		const uint64_t key = (static_cast<uint64_t>(static_cast<uint16_t>(iSourceID)) << 32) | dwMagicID;
+		const float fNow   = CN3Base::TimeGet();
+		auto it            = m_MykoAreaFxTime.find(key);
+		if (it != m_MykoAreaFxTime.end() && fNow - it->second < 1.0f)
+			return;
+
+		for (auto jt = m_MykoAreaFxTime.begin(); jt != m_MykoAreaFxTime.end();)
+		{
+			if (fNow - jt->second > 5.0f)
+				jt = m_MykoAreaFxTime.erase(jt);
+			else
+				++jt;
+		}
+		m_MykoAreaFxTime[key] = fNow;
+
+		// Paketin ilk 3 degeri atisin hedef noktasi (x, y, z). Mob paketinde y yerine sonuc gelir,
+		// o yuzden yuksekligi zeminden aliyoruz. Nokta yoksa (0,0) skili atanin ayaginin dibini kullan.
+		__Vector3 vCenter((float) Data[0], 0.0f, (float) Data[2]);
+		if ((Data[0] == 0 && Data[2] == 0) || pSkill->iTarget == SKILLMAGIC_TARGET_AREA)
+			vCenter = pPlayer->Position();
+		vCenter.y = ACT_WORLD->GetHeightWithTerrain(vCenter.x, vCenter.z);
+		CGameProcedure::s_pFX->TriggerBundle(iSourceID, 0, pSkill->iTargetFX, vCenter);
+		return;
+	}
 
 	if (iTargetID == -1)
 	{

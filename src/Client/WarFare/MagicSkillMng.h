@@ -76,6 +76,14 @@ public:
 private:
 	std::map<uint32_t, float> m_RecastTimes;          // Casting skills
 	std::map<uint32_t, float> m_NonActionRecastTimes; // Instant skills, don't think this is actually needed
+
+	// myko: alan skillerinde efekt tek sefer oynasin. anahtar = (kaynak id << 32) | skill id, deger = son oynama zamani
+	std::map<uint64_t, float> m_MykoAreaFxTime;
+
+	// myko: cast bitince once birakma (vurus) animasyonu oynar, vurus paketi animasyon bitince gider.
+	bool m_bMykoReleaseStarted = false;
+	float m_fMykoReleaseStart  = 0.0f;
+	float m_fMykoReleaseWait   = 0.0f;
 #ifdef _DEBUG
 	float m_fMsgUpdateTimer = 0.0f;
 #endif
