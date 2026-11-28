@@ -35,10 +35,17 @@ namespace KOEditor
         NumericUpDown nLevel, nExp, nGold, nNp, nStr, nSta, nDex, nInt, nCha, nPts, nNewCount;
         ComboBox cbAuth, cbZone, cbFilter;
         ListView lvItems;
+        ComboBox cbBonus;
+        NumericUpDown nMinBonus;
+        PictureBox pbItem;
+        Label lblItemInfo;
+        CheckBox chkFreeHands;
         ImageList ilItems;
         InventoryView inv;
         Button btnSave;
         DropsTab dropsTab;
+        SpawnTab spawnTab;
+        ServerTab serverTab;
 
         readonly string[] _args;
 
@@ -150,6 +157,10 @@ namespace KOEditor
             tabs.TabPages.Add(BuildGmTab());
             dropsTab = new DropsTab();
             tabs.TabPages.Add(dropsTab);
+            spawnTab = new SpawnTab();
+            tabs.TabPages.Add(spawnTab);
+            serverTab = new ServerTab(Path.GetDirectoryName(SettingsPath));
+            tabs.TabPages.Add(serverTab);
             return tabs;
         }
 
@@ -184,6 +195,27 @@ namespace KOEditor
             bSearch.Click += (s, e) => SearchItems();
             row1.Controls.Add(cbFilter, 0, 0); row1.Controls.Add(tbItemSearch, 1, 0); row1.Controls.Add(bSearch, 2, 0);
 
+            // Ozellige gore arama: STR, HP, ates hasari ... (her bonuslu esya ayri numara)
+            var rowB = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 32, WrapContents = false };
+            rowB.Controls.Add(new Label { Text = "Ozelligi olanlar:", AutoSize = true, Margin = new Padding(0, 7, 4, 0), ForeColor = Color.Gainsboro });
+            cbBonus = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
+            cbBonus.Items.Add("(fark etmez)");
+            foreach (var b in ItemInfo.Bonuses) cbBonus.Items.Add(b.Name);
+            cbBonus.SelectedIndex = 0;
+            cbBonus.SelectedIndexChanged += (s, e) => SearchItems();
+            rowB.Controls.Add(cbBonus);
+            rowB.Controls.Add(new Label { Text = "en az:", AutoSize = true, Margin = new Padding(8, 7, 4, 0), ForeColor = Color.Gainsboro });
+            nMinBonus = new NumericUpDown { Minimum = 1, Maximum = 1000, Value = 1, Width = 60 };
+            rowB.Controls.Add(nMinBonus);
+
+            // Secili esyanin buyuk simgesi ve tum ozellikleri
+            var detail = new Panel { Dock = DockStyle.Bottom, Height = 210, Padding = new Padding(0, 6, 0, 0) };
+            pbItem = new PictureBox { Dock = DockStyle.Left, Width = 76, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.FromArgb(24, 22, 20) };
+            lblItemInfo = new Label { Dock = DockStyle.Fill, ForeColor = Color.Gainsboro, Padding = new Padding(8, 0, 0, 0),
+                Text = "Listeden bir esya sec: simgesi ve tum ozellikleri burada gorunur." };
+            detail.Controls.Add(lblItemInfo);
+            detail.Controls.Add(pbItem);
+
             ilItems = new ImageList { ImageSize = new Size(32, 32), ColorDepth = ColorDepth.Depth32Bit };
             lvItems = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false,
                 SmallImageList = ilItems, BackColor = Color.FromArgb(24, 22, 20), ForeColor = Color.White, HideSelection = false,
@@ -192,6 +224,8 @@ namespace KOEditor
             lvItems.Columns.Add("Tur", 130);
             lvItems.Columns.Add("Sv", 40);
             lvItems.Columns.Add("No", 90);
+            lvItems.Columns.Add("Ozellikler", 220);
+            lvItems.SelectedIndexChanged += (s, e) => ShowItemDetail();
             lvItems.ItemDrag += (s, e) => {
                 var it = ((ListViewItem)e.Item).Tag as ItemRow;
                 if (it != null) lvItems.DoDragDrop(it, DragDropEffects.Copy);
@@ -207,6 +241,13 @@ namespace KOEditor
             bAdd.Margin = new Padding(0, 3, 0, 0);
             bAdd.Click += (s, e) => AddSelectedToBag();
             row2.Controls.Add(bAdd);
+            chkFreeHands = new CheckBox { Text = "Iki ele serbest giydir (sag/sol el kurali yok)", AutoSize = true, Margin = new Padding(16, 8, 0, 0), ForeColor = Color.Gainsboro };
+            chkFreeHands.CheckedChanged += (s, e) => {
+                inv.FreeHands = chkFreeHands.Checked;
+                if (chkFreeHands.Checked)
+                    Status("Serbest mod: her silah / kalkan sag ya da sol ele konur, cift el kontrolu yok. Oyunda tuhaf gorunebilir; oyuncu esyayi elinden cikarinca normal kurallar gecerli olur.");
+            };
+            row2.Controls.Add(chkFreeHands);
 
             var help = new Label { Dock = DockStyle.Bottom, Height = 64, ForeColor = Color.DarkGray,
                 Text = "Listeden bir esyayi envantere SURUKLE ya da cift tikla (cantaya ekler).\r\n" +
@@ -214,8 +255,10 @@ namespace KOEditor
                        "Silmek icin esyayi cop kutusuna (sag alttaki kirmizi kutu) surukle." };
 
             side.Controls.Add(lvItems);
+            side.Controls.Add(rowB);
             side.Controls.Add(row1);
             side.Controls.Add(title);
+            side.Controls.Add(detail);
             side.Controls.Add(help);
             side.Controls.Add(row2);
 
@@ -374,8 +417,13 @@ namespace KOEditor
         void LoadClientData()
         {
             var dir = tbClient.Text.Trim();
+            // Klasor tasindiysa bilinen yerlere bak (C:\KOVeri -> C:\KnightOnline\KOVeri)
+            if (!Directory.Exists(dir))
+                foreach (var d in new[] { @"C:\KnightOnline\KOVeri", @"C:\KOVeri" })
+                    if (Directory.Exists(d)) { dir = d; tbClient.Text = d; break; }
             if (_cd != null && string.Equals(_cd.Root, dir, StringComparison.OrdinalIgnoreCase)) return;
             _cd = Directory.Exists(dir) ? new ClientData(dir) : null;
+            if (spawnTab != null) spawnTab.SetClientData(_cd);
             ApplyLayout();
             ilItems.Images.Clear();
             if (lvItems.Items.Count > 0) SearchItems();
@@ -403,10 +451,11 @@ namespace KOEditor
                 foreach (var z in _db.GetZones()) cbZone.Items.Add(new ZoneOpt { Z = z });
                 RefreshChars();
                 dropsTab.SetDb(_db);
+                spawnTab.SetDb(_db);
                 SaveSettings();
                 Status("Baglandi. Soldan bir karakter sec.");
             }
-            catch (Exception ex) { _db = null; dropsTab.SetDb(null); Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
+            catch (Exception ex) { _db = null; dropsTab.SetDb(null); spawnTab.SetDb(null); Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
             finally { Cursor = Cursors.Default; }
         }
 
@@ -507,7 +556,7 @@ namespace KOEditor
             {
                 Cursor = Cursors.WaitCursor;
                 var f = cbFilter.SelectedItem as FilterOpt;
-                var list = _db.SearchItems(tbItemSearch.Text.Trim(), f != null ? f.K : null);
+                var list = _db.SearchItems(tbItemSearch.Text.Trim(), f != null ? f.K : null, cbBonus.SelectedIndex - 1, (int)nMinBonus.Value);
                 lvItems.BeginUpdate();
                 lvItems.Items.Clear();
                 foreach (var it in list)
@@ -519,7 +568,7 @@ namespace KOEditor
                         var bmp = inv.Icon(it.Num);
                         ilItems.Images.Add(key, bmp != null ? Crop(bmp) : Swatch(ItemInfo.GroupColor(ItemInfo.GroupOf(it.Kind))));
                     }
-                    var li = new ListViewItem(new[] { it.Name, ItemInfo.KindName(it.Kind), it.ReqLevel > 0 ? it.ReqLevel.ToString() : "", it.Num.ToString() }, key)
+                    var li = new ListViewItem(new[] { it.Name, ItemInfo.KindName(it.Kind), it.ReqLevel > 0 ? it.ReqLevel.ToString() : "", it.Num.ToString(), ItemInfo.BonusSummary(it) }, key)
                         { Tag = it, ToolTipText = ItemInfo.Describe(it, null) };
                     li.ForeColor = ControlPaint.Light(ItemInfo.GroupColor(ItemInfo.GroupOf(it.Kind)), 0.6f);
                     lvItems.Items.Add(li);
@@ -529,6 +578,18 @@ namespace KOEditor
             }
             catch (Exception ex) { Error(ex, "Esya aranamadi."); }
             finally { Cursor = Cursors.Default; }
+        }
+
+        void ShowItemDetail()
+        {
+            if (lvItems.SelectedItems.Count == 0) return;
+            var it = (ItemRow)lvItems.SelectedItems[0].Tag;
+            var bmp = inv.Icon(it.Num);
+            pbItem.Image = bmp;
+            string info = ItemInfo.Describe(it, null);
+            if (bmp == null)
+                info = "SIMGE YOK: " + (_cd == null ? "ustte 'Oyun klasoru' kutusuna KOVeri klasorunu sec." : (_cd.IconProblem(it.Num) ?? "bilinmiyor.")) + "\r\n\r\n" + info;
+            lblItemInfo.Text = info;
         }
 
         static Bitmap Crop(Bitmap icon)

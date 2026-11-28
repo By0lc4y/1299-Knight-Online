@@ -15,6 +15,8 @@ namespace KOEditor
             // --- Oyunda sohbete + ile yazilanlar (sunucu isler) ---
             new Cmd("Oyun ici sohbet (+)", "+give_item <esya no> [adet]", "Kendi cantana esya verir (yeni sunucu paketindeki Ebenezer.exe gerekir). Esya numarasini editorun Envanter sekmesinde ararken gorebilirsin.", "\"+give_item 379021000 10\""),
             new Cmd("Oyun ici sohbet (+)", "+zonechange <bolge> [x] [z]", "Baska bir bolgeye isinlanirsin. x ve z yazmazsan ayni koordinata gidersin. Bolge no: 21 Moradon, 1 Luferson, 2 El Morad, 11 Karus Eslant, 12 El Morad Eslant, 30 Delos.", "\"+zonechange 21 300 350\""),
+            new Cmd("Oyun ici sohbet (+)", "+konum", "Bulundugun bolgeyi ve X / Z koordinatini yazar. Editorun Spawnlar sekmesinde mobu buraya koymak icin bu sayilari kullan.", "\"+konum\""),
+            new Cmd("Oyun ici sohbet (+)", "+ayar_yenile", "Editorde kaydettigin saldiri hizini sunucuyu kapatmadan hemen uygular (gameserver.ini [MYKO] yeniden okunur, oyundaki herkese gider). Ebenezer penceresine de yazilabilir.", "\"+ayar_yenile\""),
             new Cmd("Oyun ici sohbet (+)", "+open", "Savas bolgesini (ulus savasi) acar.", "\"+open\""),
             new Cmd("Oyun ici sohbet (+)", "+snowopen", "Kar savasi bolgesini acar.", "\"+snowopen\""),
             new Cmd("Oyun ici sohbet (+)", "+close", "Acik savasi kapatir.", "\"+close\""),

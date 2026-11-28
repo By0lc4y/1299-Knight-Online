@@ -14575,6 +14575,7 @@ void CUser::GameStart(char* pBuf)
 		m_pMain->NpcInOutForMe(this);
 		SendNotice();
 		SendTimeStatus();
+		SendMykoSettings();
 
 		spdlog::debug(
 			"User::GameStart: loading [charId={} socketId={}]", m_pUserData->m_id, _socketId);
@@ -15036,6 +15037,33 @@ bool CUser::SaveEvent(e_QuestId questId, e_QuestState questState)
 	}
 
 	return true;
+}
+
+
+// myko: WIZ_MYKO_SETTINGS
+//   uint8 type = 1 (saldiri hizi), int16 yuzde (100 = normal, 150 = %50 daha hizli)
+// Istemci bunu normal silah araligina (Item tablosu) carpar; animasyon da ayni oranda hizlanir.
+// Eski istemci bilinmeyen paketi yok sayar.
+void CUser::SendMykoSettings()
+{
+	int classPct = 100;
+	if (JobGroupCheck(JOB_GROUP_WARRIOR))
+		classPct = m_pMain->m_nMykoAttackSpeed[1];
+	else if (JobGroupCheck(JOB_GROUP_ROGUE))
+		classPct = m_pMain->m_nMykoAttackSpeed[2];
+	else if (JobGroupCheck(JOB_GROUP_MAGE))
+		classPct = m_pMain->m_nMykoAttackSpeed[3];
+	else if (JobGroupCheck(JOB_GROUP_CLERIC))
+		classPct = m_pMain->m_nMykoAttackSpeed[4];
+
+	int pct = std::clamp(m_pMain->m_nMykoAttackSpeed[0] * classPct / 100, 25, 400);
+
+	int sendIndex = 0;
+	char sendBuffer[16] {};
+	SetByte(sendBuffer, WIZ_MYKO_SETTINGS, sendIndex);
+	SetByte(sendBuffer, 1, sendIndex);
+	SetShort(sendBuffer, pct, sendIndex);
+	Send(sendBuffer, sendIndex);
 }
 
 } // namespace Ebenezer

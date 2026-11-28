@@ -301,6 +301,17 @@ public:
 	// myko: in-game mob drop tooltip. 0 = off, 1 = everyone, 2 = GMs only. ([SETTINGS] DROP_INFO)
 	int m_nDropInfoMode;
 
+	// myko: saldiri hizi yuzdeleri, gameserver.ini [MYKO]. 100 = normal, 150 = %50 daha hizli.
+	// [0] genel (herkes), [1] warrior, [2] rogue, [3] mage, [4] priest. Etkin = genel * sinif / 100.
+	int m_nMykoAttackSpeed[5];
+
+	/// \brief myko: [MYKO] bolumunu okur (acilista ve +ayar_yenile ile).
+	void LoadMykoSettings(CIni& iniFile);
+
+	/// \brief myko: gameserver.ini dosyasini yeniden okur ve oyundaki herkese yeni degerleri gonderir.
+	/// \returns false if the ini could not be read.
+	bool ReloadMykoSettings();
+
 	// ~Yookozuna 2002.06.12
 	uint8_t m_byBattleOpen,
 		m_byOldBattleOpen; // 0:전쟁중이 아님, 1:전쟁중(국가간전쟁), 2:눈싸움전쟁

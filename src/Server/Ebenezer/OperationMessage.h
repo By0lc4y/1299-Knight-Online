@@ -104,6 +104,12 @@ protected:
 	// unoffical commands for debug builds/purposes only
 	void GiveItem();
 
+	// Myko: bulundugun bolge ve koordinat
+	void Konum();
+
+	// Myko: gameserver.ini [MYKO] yeniden oku
+	void AyarYenile();
+
 	bool ParseCommand(const std::string_view command, size_t& key);
 
 	// Returns the number of arguments, excluding the command name.

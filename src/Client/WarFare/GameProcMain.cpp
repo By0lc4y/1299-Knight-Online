@@ -932,6 +932,9 @@ bool CGameProcMain::ProcessPacket(Packet& pkt)
 		case WIZ_DROP_INFO:
 			this->MsgRecv_DropInfo(pkt);
 			return true;
+		case WIZ_MYKO_SETTINGS:
+			this->MsgRecv_MykoSettings(pkt);
+			return true;
 		case WIZ_ITEM_MOVE:
 			this->MsgRecv_ItemMove(pkt); // Item Move에 대한 응답..
 			return true;
@@ -4268,6 +4271,21 @@ void CGameProcMain::MsgSend_RequestDropInfo(int16_t siIDTarget)
 	CAPISocket::MP_AddByte(byBuff, iOffset, WIZ_DROP_INFO);
 	CAPISocket::MP_AddShort(byBuff, iOffset, siIDTarget);
 	s_pSocket->Send(byBuff, iOffset);
+}
+
+// myko: server tuning values. See CUser::SendMykoSettings() (Ebenezer).
+//   uint8 type = 1: int16 attack speed percent (100 = normal)
+void CGameProcMain::MsgRecv_MykoSettings(Packet& pkt)
+{
+	int iType = pkt.read<uint8_t>();
+	if (iType == 1)
+	{
+		int iPct = pkt.read<int16_t>();
+		iPct     = std::clamp(iPct, 25, 400);
+		if (s_pPlayer != nullptr)
+			s_pPlayer->m_fAttackSpeedServer = iPct / 100.0f;
+		CLogWriter::Write("myko: saldiri hizi %{}", iPct);
+	}
 }
 
 // myko: what the targeted monster can drop, shown as a tooltip on the target bar.

@@ -142,3 +142,29 @@ Komutlar oyunda normal sohbet kutusuna yazilir. Buyuk/kucuk harf fark etmez.
     Ornek: "+open"
 
 Not: GM karakterler hiz hilesi kontrolunden muaftir; normal oyuncular hiz hilesinde otomatik yasaklanir.
+
+=== HARITA / SPAWNLAR SEKMESI ===
+Bolge sec: o haritadaki tum moblar (kirmizi) ve NPC'ler (mavi) harita resmi uzerinde gorunur
+(resim oyun klasorunden okunur; yoksa izgara cikar).
+- Kutuyu surukle = yerini degistir. Koselerinden surukle = alanini buyut/kucult.
+- Sagdan: kac tane, kac saniyede dogsun, alan koordinatlari, Kopyala, Sil.
+- Yeni mob/NPC: sagdaki kutuya isim yaz, Enter, listeden sec, haritaya cift tikla.
+- Oyunda "+konum" yazinca X ve Z cikar; sagdaki "Oyundaki konum" kutularina yazip
+  "Seciliyi buraya tasi" ya da "buraya ekle".
+- BOLGEYI KAYDET. Ilk kayitta tum spawnlarin yedegi alinir (K_NPCPOS_YEDEK_MYKO),
+  "Bu bolgeyi orijinale dondur" ile geri donulur.
+- Gecerli olmasi icin: Sunucu / Ayarlar sekmesinde SUNUCUYU YENIDEN BASLAT.
+
+=== SUNUCU / AYARLAR SEKMESI ===
+- Sunucu klasorunu sec (Ebenezer.exe ve gameserver.ini olan klasor).
+- Saldiri hizi %: genel ve sinif basina. KAYDET, sonra oyunda "+ayar_yenile" yaz: aninda gecerli.
+  (Yeni Ebenezer.exe ve yeni KnightOnLine.exe gerekir, bir kere.)
+- SUNUCUYU YENIDEN BASLAT: tum sunucu pencerelerini kapatip baslat.cmd ile acar.
+
+=== ESYA ARAMA (Envanter sekmesi) ===
+- "Ozelligi olanlar" listesinden STR, HP, MP, DEX, INT, ates/buz/yildirim/zehir hasari, lanet
+  direnci gibi bir ozellik sec: sadece o ozelligi olan esyalar, en yuksekten baslayarak gelir.
+  Her ozellikli esya oyunda ayri bir esya numarasidir.
+- Listede esyaya tikla: altta buyuk simgesi ve tum ozellikleri cikar. Simge cikmazsa nedenini yazar
+  (cogu zaman ustteki "Oyun klasoru" yanlistir: C:\KnightOnline\KOVeri olmali).
+- "Iki ele serbest giydir": her silah ve kalkan sag ya da sol ele konabilir, cift el kontrolu yapilmaz.
