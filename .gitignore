@@ -57,3 +57,6 @@ last-build-states/
 
 # Do not ignore CMakeLists.txt
 !CMakeLists.txt
+
+# KOEditor build output
+tools/KOEditor/obj/
