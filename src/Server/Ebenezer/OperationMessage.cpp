@@ -26,7 +26,7 @@ bool OperationMessage::IsKnownChatCommand(const std::string_view text)
 {
 	static constexpr std::string_view Known[] = { "+give_item", "+zonechange", "+open", "+snowopen",
 		"+close", "+captain", "+down", "+discount", "+alldiscount", "+undiscount", "+santa", "+angel",
-		"+offsanta" };
+		"+offsanta", "+konum", "+ayar_yenile" };
 
 	std::string first(text.substr(0, text.find(' ')));
 	strtolower(first);
@@ -423,6 +423,17 @@ bool OperationMessage::Process(const std::string_view command)
 			// +give_item itemId [count]
 			case "+give_item"_djb2:
 				GiveItem();
+				break;
+
+			// Myko: +konum -> bulundugun bolge ve X/Z koordinati (editorde spawn yeri icin).
+			case "+konum"_djb2:
+				Konum();
+				break;
+
+			// Myko: +ayar_yenile -> gameserver.ini [MYKO] (saldiri hizi) yeniden okunur, herkese gider.
+			case "/ayar_yenile"_djb2:
+			case "+ayar_yenile"_djb2:
+				AyarYenile();
 				break;
 
 
@@ -939,6 +950,38 @@ void OperationMessage::GiveItem()
 	spdlog::warn("OperationMessage::GiveItem: invoked [srcUser={} authority={} itemId={} "
 				 "count={} success={}]",
 		_srcUser->m_pUserData->m_id, _srcUser->m_pUserData->m_bAuthority, itemId, count, isSuccess);
+}
+
+// Myko: +konum
+// Bulundugun bolgeyi ve koordinati sana yazar. Editorun Spawnlar sekmesinde bu X/Z'yi kullanirsin.
+void OperationMessage::Konum()
+{
+	// Requires a user.
+	if (_srcUser == nullptr)
+		return;
+
+	const auto* data = _srcUser->m_pUserData;
+	_srcUser->SendGmFeedback(fmt::format("Konum: bolge {}  X {}  Z {}  (Y {})", (int) data->m_bZone,
+		(int) data->m_curx, (int) data->m_curz, (int) data->m_cury));
+}
+
+// Myko: +ayar_yenile
+void OperationMessage::AyarYenile()
+{
+	bool ok = _main->ReloadMykoSettings();
+	if (_srcUser == nullptr)
+		return;
+
+	if (!ok)
+	{
+		_srcUser->SendGmFeedback("Ayarlar okunamadi (gameserver.ini).");
+		return;
+	}
+
+	const int* v = _main->m_nMykoAttackSpeed;
+	_srcUser->SendGmFeedback(fmt::format("Ayarlar yenilendi. Saldiri hizi: genel %{}  warrior %{}  "
+										 "rogue %{}  mage %{}  priest %{}",
+		v[0], v[1], v[2], v[3], v[4]));
 }
 
 bool OperationMessage::ParseCommand(const std::string_view command, size_t& key)

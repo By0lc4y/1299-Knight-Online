@@ -355,6 +355,54 @@ namespace KOEditor
             return t;
         }
 
+        // ---------------- bolge haritasi (minimap + harita boyu) ----------------
+        Dictionary<uint, object[]> _zones;
+
+        // Data\Zones.tbl: [1] arazi dosyasi (.gtd), [7] minimap (.dxt). Minimap tum haritayi kaplar,
+        // istemci gibi: u = x / boy, v = 1 - z / boy. Boy = (tile sayisi - 1) * 4 metre.
+        public bool GetZoneMap(int zone, out Tex map, out float sizeMeters)
+        {
+            map = null; sizeMeters = 0;
+            try
+            {
+                if (_zones == null)
+                {
+                    var p = KoFiles.Resolve(Root, @"Data\Zones.tbl");
+                    _zones = p == null ? new Dictionary<uint, object[]>() : KoFiles.LoadTable(p);
+                }
+                object[] row;
+                if (!_zones.TryGetValue((uint)zone, out row) || row.Length < 8) return false;
+                map = GetTexture(row[7] as string);
+                var gtd = KoFiles.Resolve(Root, row[1] as string);
+                if (gtd != null) sizeMeters = ReadTerrainSize(gtd);
+                return map != null || sizeMeters > 0;
+            }
+            catch (Exception ex) { LastError = "Zones.tbl: " + ex.Message; return false; }
+        }
+
+        // N3Terrain::Load: (1264+ formatinda once surum + isim) sonra int tile sayisi.
+        static float ReadTerrainSize(string path)
+        {
+            using (var r = new BinaryReader(File.OpenRead(path)))
+            {
+                int a = r.ReadInt32();
+                if (IsMapSize(a)) return (a - 1) * 4f;
+                if (a >= 0 && a <= 2)
+                {
+                    int nl = r.ReadInt32();
+                    if (nl >= 0 && nl <= 30)
+                    {
+                        r.ReadBytes(nl);
+                        int n = r.ReadInt32();
+                        if (IsMapSize(n)) return (n - 1) * 4f;
+                    }
+                }
+            }
+            return 0;
+        }
+
+        static bool IsMapSize(int n) { return n > 1 && n - 1 <= 4096 && (n - 1) % 4 == 0; }
+
         public UiNode LoadInventoryUi(bool karus)
         {
             string[] names = karus

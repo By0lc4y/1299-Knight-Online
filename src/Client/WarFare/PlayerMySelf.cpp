@@ -189,6 +189,8 @@ void CPlayerMySelf::Tick()
 						float fInterval = (pSkill->iCastTime / 10.f) + 0.15f;
 						if (m_fAttackDelta > 0)
 							fInterval /= m_fAttackDelta;
+						if (m_fAttackSpeedServer > 0)
+							fInterval /= m_fAttackSpeedServer;
 						if (fTime > m_fAttackTimeRecent + fInterval) // 공격 간격이 넘으면.. 공격!
 						{
 							// 스킬 패킷 보내기에 성공하면.
@@ -227,6 +229,8 @@ void CPlayerMySelf::Tick()
 				// scale for attack speed modifiers
 				if (m_fAttackDelta > 0)
 					fInterval /= m_fAttackDelta;
+				if (m_fAttackSpeedServer > 0)
+					fInterval /= m_fAttackSpeedServer;
 
 				if (fTime > m_fAttackTimeRecent + fInterval)
 				{

@@ -157,6 +157,7 @@ protected:
 
 	void MsgRecv_TargetHP(Packet& pkt);
 	void MsgRecv_DropInfo(Packet& pkt);
+	void MsgRecv_MykoSettings(Packet& pkt); // myko: server tuning values (attack speed)
 
 	void MsgRecv_ZoneChange(Packet& pkt); // 걍 단순한 존 체인지.
 

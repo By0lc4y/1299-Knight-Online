@@ -39,6 +39,8 @@ namespace KOEditor
         InventoryView inv;
         Button btnSave;
         DropsTab dropsTab;
+        SpawnTab spawnTab;
+        ServerTab serverTab;
 
         readonly string[] _args;
 
@@ -150,6 +152,10 @@ namespace KOEditor
             tabs.TabPages.Add(BuildGmTab());
             dropsTab = new DropsTab();
             tabs.TabPages.Add(dropsTab);
+            spawnTab = new SpawnTab();
+            tabs.TabPages.Add(spawnTab);
+            serverTab = new ServerTab(Path.GetDirectoryName(SettingsPath));
+            tabs.TabPages.Add(serverTab);
             return tabs;
         }
 
@@ -376,6 +382,7 @@ namespace KOEditor
             var dir = tbClient.Text.Trim();
             if (_cd != null && string.Equals(_cd.Root, dir, StringComparison.OrdinalIgnoreCase)) return;
             _cd = Directory.Exists(dir) ? new ClientData(dir) : null;
+            if (spawnTab != null) spawnTab.SetClientData(_cd);
             ApplyLayout();
             ilItems.Images.Clear();
             if (lvItems.Items.Count > 0) SearchItems();
@@ -403,10 +410,11 @@ namespace KOEditor
                 foreach (var z in _db.GetZones()) cbZone.Items.Add(new ZoneOpt { Z = z });
                 RefreshChars();
                 dropsTab.SetDb(_db);
+                spawnTab.SetDb(_db);
                 SaveSettings();
                 Status("Baglandi. Soldan bir karakter sec.");
             }
-            catch (Exception ex) { _db = null; dropsTab.SetDb(null); Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
+            catch (Exception ex) { _db = null; dropsTab.SetDb(null); spawnTab.SetDb(null); Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
             finally { Cursor = Cursors.Default; }
         }
 
