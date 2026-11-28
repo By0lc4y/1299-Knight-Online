@@ -75,6 +75,9 @@
 
 #include <io.h>
 
+#include <algorithm>
+#include <vector>
+
 std::string g_szCmdMsg[CMD_COUNT]; // 게임상 명령어
 
 CGameProcMain::CGameProcMain()     // r기본 생성자.. 각 변수의 역활은 헤더 참조..
@@ -925,6 +928,9 @@ bool CGameProcMain::ProcessPacket(Packet& pkt)
 			return true;
 		case WIZ_TARGET_HP:
 			this->MsgRecv_TargetHP(pkt);
+			return true;
+		case WIZ_DROP_INFO:
+			this->MsgRecv_DropInfo(pkt);
 			return true;
 		case WIZ_ITEM_MOVE:
 			this->MsgRecv_ItemMove(pkt); // Item Move에 대한 응답..
@@ -4255,6 +4261,120 @@ void CGameProcMain::MsgSend_RequestTargetHP(int16_t siIDTarget, uint8_t byUpdate
 	s_pSocket->Send(byBuff, iOffset);
 }
 
+void CGameProcMain::MsgSend_RequestDropInfo(int16_t siIDTarget)
+{
+	uint8_t byBuff[4];
+	int iOffset = 0;
+	CAPISocket::MP_AddByte(byBuff, iOffset, WIZ_DROP_INFO);
+	CAPISocket::MP_AddShort(byBuff, iOffset, siIDTarget);
+	s_pSocket->Send(byBuff, iOffset);
+}
+
+// myko: what the targeted monster can drop, shown as a tooltip on the target bar.
+// See CAISocket::RecvNpcDropInfo() (Ebenezer) for the packet layout.
+void CGameProcMain::MsgRecv_DropInfo(Packet& pkt)
+{
+	constexpr int GroupSlotCount   = 30; // MAKE_ITEM_GROUP has 30 item columns
+	constexpr int MaxGroupLines    = 6;
+
+	int iID                        = pkt.read<int16_t>();
+	int iMoneyMin                  = pkt.read<int32_t>();
+	int iMoneyMax                  = pkt.read<int32_t>();
+	int iEntryCount                = pkt.read<uint8_t>();
+
+	auto itemName                  = [](int iItemID) -> std::string
+	{
+		__TABLE_ITEM_BASIC* pItem = s_pTbl_Items_Basic.Find(iItemID / 1000 * 1000);
+		if (pItem == nullptr)
+			return fmt::format("Esya {}", iItemID);
+
+		__TABLE_ITEM_EXT* pItemExt = nullptr;
+		if (pItem->byExtIndex >= 0 && pItem->byExtIndex < MAX_ITEM_EXTENSION)
+			pItemExt = s_pTbl_Items_Exts[pItem->byExtIndex].Find(iItemID % 1000);
+
+		if (pItemExt != nullptr && (e_ItemAttrib) pItemExt->byMagicOrRare == ITEM_ATTRIB_UNIQUE)
+			return pItemExt->szHeader;
+
+		if (iItemID % 10 != 0)
+			return fmt::format("{}(+{})", pItem->szName, iItemID % 10);
+
+		return pItem->szName;
+	};
+
+	auto percent = [](double fPercent) -> std::string
+	{
+		if (fPercent > 0.0 && fPercent < 0.01)
+			return fmt::format("%{:.3f}", fPercent);
+
+		return fmt::format("%{:.2f}", fPercent);
+	};
+
+	std::string szText = "Bu mobun droplari:";
+	if (iMoneyMax > 0)
+		szText += fmt::format("\nPara: {} - {}", iMoneyMin, iMoneyMax);
+
+	for (int i = 0; i < iEntryCount; i++)
+	{
+		int iKind       = pkt.read<uint8_t>();
+		int iChance     = pkt.read<uint16_t>();
+		int iItemID     = pkt.read<int32_t>();
+		int iCount      = pkt.read<int16_t>();
+		int iGroupCount = pkt.read<uint8_t>();
+
+		std::vector<std::pair<int, int>> groupItems; // (slots, item id)
+		for (int g = 0; g < iGroupCount; g++)
+		{
+			int iGroupItemID = pkt.read<int32_t>();
+			int iSlots       = pkt.read<uint8_t>();
+			groupItems.emplace_back(iSlots, iGroupItemID);
+		}
+
+		double fChance = iChance / 100.0; // chance is out of 10000
+
+		if (iKind == 0)
+		{
+			szText += fmt::format("\n{}  {}", percent(fChance), itemName(iItemID));
+			if (iCount > 1)
+				szText += fmt::format(" x{}", iCount);
+		}
+		else if (iKind == 1)
+		{
+			szText += fmt::format("\n{}  Esya grubu {} (icinden 1 tane):", percent(fChance), iItemID);
+			std::sort(groupItems.begin(), groupItems.end(),
+				[](const auto& a, const auto& b) { return a.first > b.first; });
+
+			int iShown = 0;
+			for (const auto& [iSlots, iGroupItemID] : groupItems)
+			{
+				if (iShown >= MaxGroupLines)
+					break;
+
+				szText += fmt::format("\n     {}  {}", percent(fChance * iSlots / GroupSlotCount),
+					itemName(iGroupItemID));
+				iShown++;
+			}
+
+			if (static_cast<int>(groupItems.size()) > iShown)
+				szText += fmt::format("\n     ... ve {} esya daha", groupItems.size() - iShown);
+			else if (groupItems.empty())
+				szText += "\n     (grup bos, bir sey dusmez)";
+		}
+		else
+		{
+			szText += fmt::format("\n{}  Rastgele uretilen esya (mob seviyesine gore)", percent(fChance));
+		}
+	}
+
+	if (iMoneyMax <= 0 && iEntryCount == 0)
+		szText += "\nHicbir sey dusurmez";
+
+	// The answer may arrive after the player picked another target.
+	if (iID != s_pPlayer->m_iIDTarget || m_pUITargetBar == nullptr)
+		return;
+
+	m_pUITargetBar->SetDropInfo(szText);
+}
+
 void CGameProcMain::MsgRecv_TargetHP(Packet& pkt)
 {
 	int iID                     = pkt.read<int16_t>();  // SID
@@ -5579,6 +5699,11 @@ void CGameProcMain::TargetSelect(CPlayerNPC* pTarget)
 				m_pUITargetBar->SetVisible(true);
 				m_pUITargetBar->SetIDString(pTarget->IDString(), crID);      // 이름을 넣고..
 				this->MsgSend_RequestTargetHP(s_pPlayer->m_iIDTarget, 0x01); // 서버에게 HP정보를 요청한다..
+
+				// myko: drop list tooltip for monsters (filled in by MsgRecv_DropInfo)
+				m_pUITargetBar->SetDropInfo("");
+				if (pTarget->PlayerType() == PLAYER_NPC)
+					this->MsgSend_RequestDropInfo(s_pPlayer->m_iIDTarget);
 			}
 			else
 			{

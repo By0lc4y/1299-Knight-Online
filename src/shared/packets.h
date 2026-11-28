@@ -131,6 +131,7 @@ enum e_GameOpcode : uint8_t
 	WIZ_SKILLDATA           = 0x79,
 	WIZ_PROGRAMCHECK        = 0x7A,
 	WIZ_BIFROST             = 0x7B,
+	WIZ_DROP_INFO           = 0x7C, // myko: mob drop list request/response (custom, not in the original protocol)
 	WIZ_SERVER_KILL         = 0x7F,
 
 	// NOTE(srmeier): testing this debug string functionality
@@ -782,6 +783,7 @@ enum e_AIOpcode : uint8_t
 	AG_NPC_INOUT           = 11,
 	AG_NPC_EVENT_ITEM      = 12,
 	AG_NPC_HP_REQ          = 13,
+	AG_NPC_DROP_INFO       = 14, // myko: drop list request (Ebenezer->AI) and response (AI->Ebenezer)
 
 	// ---------------------------------------------------------------------
 	// AI Server와 게임서버간의 User, Npc 공통 관련된 패킷은 50번~100번

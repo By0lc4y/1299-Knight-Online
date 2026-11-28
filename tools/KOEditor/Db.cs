@@ -53,6 +53,7 @@ namespace KOEditor
         public const int ItemCountMax = 9999; // ITEMCOUNT_MAX
 
         private readonly string _cs;
+        public string ConnectionString { get { return _cs; } }
 
         public Db(string server, string user, string password)
         {
