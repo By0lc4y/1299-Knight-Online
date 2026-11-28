@@ -971,6 +971,25 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 	return false;
 }
 
+namespace
+{
+// myko: ok skillerinde karakterden moba giden okun ucus hizi %15 yavas
+constexpr float MYKO_ARROW_FLY_MUL = 0.85f;
+
+struct MykoFxVelocity
+{
+	explicit MykoFxVelocity(const __TABLE_UPC_SKILL* pSkill)
+	{
+		if (pSkill != nullptr && (pSkill->dw1stTableType == 2 || pSkill->dw2ndTableType == 2))
+			CGameProcedure::s_pFX->m_fMykoVelocityMul = MYKO_ARROW_FLY_MUL;
+	}
+	~MykoFxVelocity()
+	{
+		CGameProcedure::s_pFX->m_fMykoVelocityMul = 1.0f;
+	}
+};
+} // namespace
+
 // myko: ok skilleri (tablo tipi 2) sunucunun OK_HIZI carpaniyla hizlanir (cast, bekleme, cooldown).
 float CMagicSkillMng::MykoSkillSpeed(const __TABLE_UPC_SKILL* pSkill)
 {
@@ -1609,6 +1628,7 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 
 			CPlayerBase* pTarget = m_pGameProcMain->CharacterGetByID(m_iTarget, false);
 			int spart1           = pSkill->iSelfPart1 % 1000;
+			MykoFxVelocity mykoFxVel(pSkill);
 			if (pTarget == nullptr)
 			{
 				CGameProcedure::s_pFX->TriggerBundle(
@@ -1893,6 +1913,7 @@ void CMagicSkillMng::MsgRecv_Flying(Packet& pkt)
 
 	int spart1           = pSkill->iSelfPart1 % 1000;
 
+	MykoFxVelocity mykoFxVel(pSkill);
 	if (pTarget == nullptr)
 	{
 		if (pPlayer != nullptr)
@@ -2254,6 +2275,7 @@ void CMagicSkillMng::FlyingType2(__TABLE_UPC_SKILL* pSkill, int iSourceID, int i
 	__Vector3 vTargetPos(0, 0, 0);
 
 	CPlayerBase* pTarget = m_pGameProcMain->CharacterGetByID(iTargetID, false);
+	MykoFxVelocity mykoFxVel(pSkill);
 	if (pTarget == nullptr)
 	{
 		vTargetPos = pPlayer->Position() + pPlayer->Direction();
