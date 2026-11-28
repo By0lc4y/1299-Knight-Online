@@ -597,6 +597,8 @@ bool AIServerApp::CreateNpcThread()
 		delete row;
 	rows.clear();
 
+	CreateMykoSummonPool();
+
 	int step               = 0;
 	int nThreadNumber      = 0;
 	CNpcThread* pNpcThread = nullptr;
@@ -631,6 +633,63 @@ bool AIServerApp::CreateNpcThread()
 
 	spdlog::info("AIServerApp::CreateNpcThread: Monsters/NPCs loaded: {}", _totalNpcCount);
 	return true;
+}
+
+// Myko: +mr (GM mob cagirma) icin bos mob yuvalari.
+// Oyun sunucusu NPC listesini sadece baslangicta aldigi icin, cagrilacak moblar icin
+// onceden bos (gorunmez) yuvalar acilir. Bir mob cagrilinca bos yuva doldurulup canlandirilir.
+void AIServerApp::CreateMykoSummonPool()
+{
+	_mykoSummonPool.clear();
+
+	if (_zones.empty() || _zones[0] == nullptr)
+		return;
+
+	int nid = _npcMap.GetSize();
+	for (int i = 0; i < MYKO_SUMMON_POOL_SIZE; i++, nid++)
+	{
+		if (nid + NPC_BAND >= NPC_BAND * 2)
+			break;
+
+		CNpc* pNpc            = new CNpc();
+		pNpc->m_sNid          = static_cast<int16_t>(nid);
+		pNpc->m_sSid          = 0;
+		pNpc->m_sCurZone      = static_cast<int16_t>(_zones[0]->m_nZoneNumber);
+		pNpc->m_ZoneIndex     = 0;
+		pNpc->m_fCurX         = 0.0f;
+		pNpc->m_fCurY         = 0.0f;
+		pNpc->m_fCurZ         = 0.0f;
+		pNpc->m_iHP           = 0;
+		pNpc->m_iMaxHP        = 1;
+		pNpc->m_sRegenTime    = 10000 * 1000;
+		pNpc->m_bySpecialType = 5; // oyun sunucusu bunu bolgeye eklemesin (henuz yok)
+		pNpc->m_byChangeType  = 0;
+		pNpc->m_bFirstLive    = false;
+		pNpc->m_NpcState      = NPC_DEAD;
+		pNpc->m_bMykoSummoned = true;
+		pNpc->m_bMykoSlotFree.store(true);
+
+		if (!_npcMap.PutData(pNpc->m_sNid, pNpc))
+		{
+			delete pNpc;
+			break;
+		}
+
+		_mykoSummonPool.push_back(pNpc);
+	}
+
+	spdlog::info("AIServerApp::CreateMykoSummonPool: {} GM mob yuvasi hazir", _mykoSummonPool.size());
+}
+
+CNpc* AIServerApp::GetFreeMykoSummonSlot()
+{
+	for (CNpc* pNpc : _mykoSummonPool)
+	{
+		if (pNpc != nullptr && pNpc->m_bMykoSlotFree.load(std::memory_order_acquire))
+			return pNpc;
+	}
+
+	return nullptr;
 }
 
 bool AIServerApp::LoadNpcPosTable(std::vector<model::NpcPos*>& rows)

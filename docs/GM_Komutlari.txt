@@ -2,19 +2,148 @@
 ==========================
 
 GM OLMAK İÇİN
-Editörde karakteri seç, Özellikler sekmesinde Yetki = "GM (yönetici)" yap ve KAYDET'e bas.
-Karakter o sırada oyundan çıkmış olmalı.
+- Karakter oyundan ÇIKMIŞKEN: editörde karakteri seç, Yetki = "GM (yönetici)" yap, KAYDET.
+  (ya da gm_yap.cmd)
+- Zaten bir GM'in varsa oyunun içinden: +gmver "nick"
 
 NASIL YAZILIR
-- "+" ve "/" ile başlayan komutların hepsi oyunda normal sohbet kutusuna yazılır.
-- Büyük/küçük harf fark etmez.
-- <...> yazan yerlere kendi değerini yaz, köşeli parantezli [...] kısımlar isteğe bağlı.
-- Yeni sunucu paketiyle her komuttan sonra sohbet penceresinde sarı bir mesaj çıkar:
-  "GM komutu calistirildi", "Bilinmeyen GM komutu", "Bu komut icin GM yetkisi gerekir" ya da "Oyuncu bulunamadi".
-  Bazı komutların (+open, +santa, +discount, +captain gibi) ekranda başka görünür bir etkisi olmayabilir.
+- Komutlar oyunda normal sohbet kutusuna yazılır. Büyük/küçük harf fark etmez.
+- Nick ve sayıları tırnaklı ya da tırnaksız yazabilirsin, ikisi de olur:
+      +ban "Ahmet" "7"      ya da      +ban Ahmet 7
+- Her komuttan sonra sohbette SARI bir cevap çıkar (ne olduğunu ya da neden olmadığını yazar).
+- Komut listesini oyunda görmek için: +yardim
 
 
---- OYUN İÇİ SOHBET (+) ---
+=== YENİ KOMUTLAR ===
+
+--- IŞINLANMA ---
+
++zone L
+    Luferson'da (Karus) rastgele bir yere ışınlanırsın.
++zone L 100 230
+    Luferson'da X=100 Z=230 noktasına ışınlanırsın.
+    Harfler: L = Luferson, E = El Morad, M = Moradon, D = Delos, KE = Karus Eslant,
+             EE = El Morad Eslant, CZ = Colony Zone, WAR = savaş bölgesi. Bölge numarası da yazılabilir.
+    Not: Başka bölgeden Moradon'a gelince sabit doğma noktasına inersin; Moradon içinde
+         koordinata gitmek için +goto kullan.
+
++goto 100 230
+    Bulunduğun haritada koordinata ışınlanırsın.
+
++tp "nick"
+    Oyuncunun yanına gidersin.
+
++summon "nick"
+    Oyuncuyu yanına çekersin.
+
++konum
+    Bulunduğun bölge ve X/Z koordinatını yazar.
+
+
+--- MOB / DROP ---
+
++mr 750
++mr 750 5
+    Bulunduğun yere mob çıkarır (750 = K_MONSTER tablosundaki mob kodu). İkinci sayı adet (en çok 20).
+    Çağrılan mob ölünce tekrar doğmaz. Aynı anda en çok 100 çağrılmış mob olabilir.
+
++death 5
+    En yakınındaki mobun (60 metre içinde) drop listesinden 5 kez zar atılır,
+    çıkan eşyalar ve altın doğrudan çantana eklenir (mob ölmez). En çok 100.
+
+
+--- SAVAŞ ---
+
++openwar
+    Ulusal savaşı açar (Lunar War, bölge 101). Oyuncular kendi ülke kapısından savaş bölgesine geçer.
++snowwar
+    Kar savaşını açar (bölge 111).
++closewar
+    Açık savaşı kapatır: kazanan ilan edilir, birkaç dakika içinde herkes ülkesine döner.
+    DİKKAT: OpenKO'da savaşın tamamı hazır değil. Bölgeyi açma/kapama, ülke kapıları, kazanan ilanı
+    ve ödül altını çalışır; bazı savaş görevleri/NPC'leri eksik olabilir.
+
+
+--- CEZA ---
+
++ban "nick" "7"
+    Karakteri 7 gün banlar (oyundaysa atılır). 0 ya da sayı yazmazsan süresiz.
++unban "nick"
+    Karakterin banını kaldırır (o hesabın permaban/hdban kilitleri de açılır).
++mute "nick" "1"
+    Oyuncu 1 gün yazı yazamaz.
++unmute "nick"
+    Yazma engelini kaldırır.
++kick "nick"
+    Oyuncuyu oyundan atar (ban değil, tekrar girebilir).
++permaban "nick"
+    Oyuncunun hesabı ve bu hesapla girdiği TÜM IP'ler süresiz kapatılır, oyundan atılır.
++hdban "nick"
+    permaban + o IP'lerden girmiş BÜTÜN hesaplar da süresiz kapatılır.
+    Not: Bu sunucu oyuncunun bilgisayar/donanım kimliğini göremez (oyun istemcisi göndermiyor),
+    bu yüzden hdban IP ve hesap üzerinden çalışır. Oyuncu IP'si değişirse yeni hesapla girebilir.
++ipban 1.2.3.4   /   +ipunban 1.2.3.4
+    Bir IP'yi elle kapatır / açar.
++banlist
+    Aktif banları ve susturmaları listeler.
+
+    Güvenlik: 127.0.0.1 (aynı bilgisayar), senin IP'n ve oyundaki GM'lerin IP'leri hiç kapatılmaz;
+    içinde GM karakter olan hesaplar da kapatılmaz. Yani kendi PC'nde 2. hesapla test ederken
+    IP ban uygulanmaz, sadece hesap ban uygulanır.
+    Kayıtlar veritabanında MYKO_CEZA ve MYKO_GIRIS tablolarında durur (sunucu açılırken kendisi kurar).
+    IP geçmişi bu sürümden itibaren tutulmaya başlar.
+
+
+--- GM ---
+
++vis
+    Görünmez olursun (diğer oyuncular seni görmez; moblar yine görür).
++ivis
+    Tekrar görünür olursun.
++gmver "nick"   /   +gmal "nick"
+    Oyuncuya GM yetkisi verir / alır. Oyundaysa çıkış yapınca kalıcı olur.
+
+
+--- ÇANTA / EŞYA ---
+
++eclear
+    Çantanı (envanter) temizler. Giydiğin eşyalar kalır.
++item 379021000 10
+    Çantana eşya verir (+give_item ile aynı).
++gold 1000000
++gold 1000000 "nick"
+    Altın verir.
++level 60
++level 60 "nick"
+    Seviyeyi değiştirir (1 - 80).
++hp
+    Canını ve manana doldurur.
+
+
+--- HAVA ---
+
++snow 50
+    Hava %50 karlı olur (0 - 100).
++rain 50
+    Hava %50 yağmurlu olur.
++clear
+    Hava açılır.
+    Bu üçünden sonra hava kendiliğinden değişmez. Otomatik havaya dönmek için: +hava_oto
+
+
+--- DİĞER ---
+
++duyuru Sunucuya hoş geldiniz!
+    Herkese sarı duyuru yazar.
++online
+    Oyundaki oyuncu sayısı ve isimleri.
++bilgi "nick"
+    Oyuncunun hesabı, IP'si, seviyesi, yeri.
++yardim
+    Komut listesini oyunda gösterir.
+
+
+--- ESKİ (+) KOMUTLAR (hâlâ çalışır) ---
 
 +give_item <eşya no> [adet]
     Kendi çantana eşya verir. Eşya numarasını editörün Envanter sekmesinde arayarak bulabilirsin.
