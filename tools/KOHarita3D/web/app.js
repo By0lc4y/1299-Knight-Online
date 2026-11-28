@@ -15,6 +15,9 @@ const camera = new THREE.PerspectiveCamera(55, 1, 1, 20000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.49;
+// Tekerlekle yaklasinca kamera hedef noktanin icine girip ters donmesin (aci aniden degisiyordu):
+// en az 15 m mesafe. Kamera arazinin altina da inmesin (asagida animasyon dongusunde).
+controls.minDistance = 15;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x445533, 0.9));
 const sun = new THREE.DirectionalLight(0xffffff, 1.1);
 sun.position.set(1, 2, 0.6);
@@ -85,6 +88,7 @@ async function loadTerrain(zone) {
   controls.target.set(size / 2, midH, -size / 2);
   camera.position.set(size / 2, midH + size * 0.55, -size / 2 + size * 0.6);
   camera.far = size * 6; camera.updateProjectionMatrix();
+  controls.maxDistance = size * 2.5;
   scene.fog.near = size * 0.9; scene.fog.far = size * 3;
   $('state').textContent = (n > 0 ? 'Arazi ' + Math.round(size) + ' m' : 'Arazi bulunamadi (duz zemin)') + (tex ? ', minimap var.' : ', minimap yok.');
 }
@@ -440,6 +444,9 @@ async function init() {
 const tmpV = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
   controls.update();
+  // Kamera araziye gomulmesin: zeminin en az 5 m ustunde kalsin
+  const gy = heightAt(camera.position.x, -camera.position.z) + 5;
+  if (camera.position.y < gy) camera.position.y = gy;
   const far = Math.max(160, camera.position.distanceTo(controls.target) * 1.1);
   for (const g of spawnGroup.children)
     for (const o of g.children)
