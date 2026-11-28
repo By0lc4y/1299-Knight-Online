@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'tools/KOEditor/**'
+      - 'tools/KOHarita3D/**'
       - 'docs/GM_Komutlari.txt'
       - '.github/workflows/myko_editor.yml'
   workflow_dispatch:
@@ -15,7 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Derle
-        run: dotnet build tools/KOEditor/KOEditor.csproj -c Release
+        run: |
+          dotnet build tools/KOEditor/KOEditor.csproj -c Release
+          dotnet build tools/KOHarita3D/KOHarita3D.csproj -c Release
       - name: Paketle
         shell: pwsh
         run: |
@@ -23,6 +26,7 @@ jobs:
           Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe paket/
           Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe.config paket/ -ErrorAction SilentlyContinue
           Copy-Item tools/KOEditor/BENIOKU.txt paket/
+          Copy-Item tools/KOHarita3D/bin/Release/net451/KOHarita3D.exe paket/
       - uses: actions/upload-artifact@v4
         with:
           name: myko-editor

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Myko 3D Harita</title>
+<style>
+  :root { --bg:#221f1c; --panel:#302c28; --grid:#181614; --gold:#d6b260; --text:#e6e0d6; --muted:#a59d90; --accent:#7a5a1e; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px "Segoe UI", Tahoma, sans-serif; overflow:hidden; }
+  #app { display:grid; grid-template-columns: 300px 1fr 300px; height:100%; }
+  aside { background:var(--panel); padding:10px; overflow:auto; display:flex; flex-direction:column; gap:8px; }
+  h2 { margin:4px 0; font-size:14px; color:var(--gold); letter-spacing:.5px; }
+  select, input, button { font:inherit; color:var(--text); background:var(--grid); border:1px solid #5a4d36; border-radius:3px; padding:5px 6px; }
+  button { background:var(--accent); cursor:pointer; border-color:var(--gold); }
+  button:hover { filter:brightness(1.15); }
+  button.red { background:#6e3228; }
+  button.on { background:#2f6e3a; }
+  #list { flex:1; overflow:auto; background:var(--grid); border:1px solid #444; min-height:120px; }
+  #list div { padding:3px 6px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-bottom:1px solid #2a2622; }
+  #list div.sel { background:#5a4828; }
+  #list div .n { color:var(--muted); }
+  #view { position:relative; }
+  #view canvas { display:block; }
+  #hud { position:absolute; left:10px; bottom:10px; background:rgba(20,18,16,.8); padding:6px 10px; border-radius:4px; color:var(--muted); font-size:12px; pointer-events:none; }
+  #msg { position:absolute; left:50%; top:10px; transform:translateX(-50%); background:rgba(20,18,16,.9); border:1px solid var(--gold); padding:6px 14px; border-radius:4px; display:none; }
+  label { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+  label input { width:110px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; }
+  .muted { color:var(--muted); font-size:12px; line-height:1.4; }
+  #search { width:100%; }
+  @media (max-width: 900px) { #app { grid-template-columns: 1fr; grid-template-rows: auto 60vh auto; } }
+</style>
+<script type="importmap">{ "imports": { "three": "/three.module.min.js", "three/addons/controls/OrbitControls.js": "/OrbitControls.js" } }</script>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <h2>HARITA</h2>
+    <select id="zone"></select>
+    <div class="row">
+      <button id="save">KAYDET</button>
+      <button id="restore" class="red">Orijinale dondur</button>
+    </div>
+    <div class="muted" id="state">Yukleniyor...</div>
+    <h2>DOGMA YERLERI</h2>
+    <input id="filter" placeholder="Ara: mob adi veya no">
+    <div id="list"></div>
+  </aside>
+  <div id="view"><div id="hud">Sol tus: dondur · Sag tus: kaydir · Tekerlek: yaklas · Tikla: sec · Secileni surukle: tasi</div><div id="msg"></div></div>
+  <aside>
+    <h2>SECILI</h2>
+    <div id="none" class="muted">Haritada bir kutuya ya da soldaki listeye tikla.</div>
+    <div id="edit" style="display:none; flex-direction:column; gap:8px;">
+      <div id="selName" style="color:var(--gold); font-weight:600;"></div>
+      <label>Tur <select id="fKind"><option value="mob">Mob</option><option value="npc">NPC</option></select></label>
+      <label>Mob / NPC no <input id="fNpc" type="number" list="names"></label>
+      <div class="muted" id="fNpcName"></div>
+      <label>Kac tane <input id="fNum" type="number" min="1" max="255"></label>
+      <label>Yeniden dogma (sn) <input id="fReg" type="number" min="15"></label>
+      <label>Alan eni (m) <input id="fW" type="number" min="0"></label>
+      <label>Alan boyu (m) <input id="fD" type="number" min="0"></label>
+      <label>Orta X <input id="fX" type="number"></label>
+      <label>Orta Z <input id="fZ" type="number"></label>
+      <div class="row"><button id="dup">Kopyala</button><button id="del" class="red">Sil</button></div>
+    </div>
+    <h2>YENI</h2>
+    <button id="add">+ Yeni dogma yeri (haritaya tikla)</button>
+    <div class="muted">Once yukarida mob / NPC numarasini sec ya da bos birak (son secilen kullanilir), sonra haritada bir yere tikla.</div>
+    <h2>BILGI</h2>
+    <div class="muted">Arazi oyunun .gtd dosyasindan, renk minimap'ten. Binalar ve agaclar cizilmez.<br>
+    KAYDET K_NPCPOS tablosuna yazar (ilk kayitta yedek). Gecerli olmasi icin AI sunucusunu yeniden baslat.<br>
+    3D motor: <a href="/LICENSE-three.txt" style="color:var(--gold)">three.js (MIT)</a></div>
+  </aside>
+</div>
+<datalist id="names"></datalist>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -26,7 +26,9 @@ jobs:
       run: msbuild /m /p:Configuration=Release /p:Platform=Win32 /p:NO_CLIENT_ASSETS="1" Client.slnx
 
     - name: Editoru derle
-      run: dotnet build tools/KOEditor/KOEditor.csproj -c Release
+      run: |
+        dotnet build tools/KOEditor/KOEditor.csproj -c Release
+        dotnet build tools/KOHarita3D/KOHarita3D.csproj -c Release
 
     - name: Paketle
       shell: pwsh
@@ -63,6 +65,7 @@ jobs:
         Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe editor/
         Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe.config editor/ -ErrorAction SilentlyContinue
         Copy-Item tools/KOEditor/BENIOKU.txt editor/
+        Copy-Item tools/KOHarita3D/bin/Release/net451/KOHarita3D.exe editor/
         Compress-Archive -Path editor/* -DestinationPath surum/myko-editor.zip
         Copy-Item docs/GM_Komutlari.txt surum/
         # Indirilen dosyalarin bu derlemeden geldigini kontrol etmek icin SHA256 ozetleri

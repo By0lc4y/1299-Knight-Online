@@ -371,13 +371,66 @@ namespace KOEditor
                     _zones = p == null ? new Dictionary<uint, object[]>() : KoFiles.LoadTable(p);
                 }
                 object[] row;
-                if (!_zones.TryGetValue((uint)zone, out row) || row.Length < 8) return false;
+                row = ZoneRow(zone);
+                if (row == null) return false;
                 map = GetTexture(row[7] as string);
                 var gtd = KoFiles.Resolve(Root, row[1] as string);
                 if (gtd != null) sizeMeters = ReadTerrainSize(gtd);
                 return map != null || sizeMeters > 0;
             }
             catch (Exception ex) { LastError = "Zones.tbl: " + ex.Message; return false; }
+        }
+
+        // Zones.tbl satiri. Bazi surumlerde numaralar 10 kati (21 -> 210), ikisine de bakilir.
+        public object[] ZoneRow(int zone)
+        {
+            if (_zones == null)
+            {
+                var p = KoFiles.Resolve(Root, @"Data\Zones.tbl");
+                _zones = p == null ? new Dictionary<uint, object[]>() : KoFiles.LoadTable(p);
+            }
+            object[] row;
+            if (_zones.TryGetValue((uint)zone, out row) && row.Length >= 8) return row;
+            if (_zones.TryGetValue((uint)(zone * 10), out row) && row.Length >= 8) return row;
+            return null;
+        }
+
+        // Arazi yukseklikleri (.gtd): her `step` tile'da bir ornek. n x n float, metre. tileMeters = 4 * step.
+        public float[] LoadHeights(int zone, int maxSamples, out int n, out float sizeMeters)
+        {
+            n = 0; sizeMeters = 0;
+            var row = ZoneRow(zone);
+            if (row == null) return null;
+            var gtd = KoFiles.Resolve(Root, row[1] as string);
+            if (gtd == null) return null;
+            using (var r = new BinaryReader(File.OpenRead(gtd)))
+            {
+                int a = r.ReadInt32(), size;
+                if (IsMapSize(a)) size = a;
+                else
+                {
+                    int nl = r.ReadInt32();
+                    r.ReadBytes(nl);
+                    size = r.ReadInt32();
+                    if (!IsMapSize(size)) return null;
+                }
+                sizeMeters = (size - 1) * 4f;
+                int step = 1;
+                while ((size - 1) / step + 1 > maxSamples) step *= 2;
+                n = (size - 1) / step + 1;
+                var h = new float[n * n];
+                // MAPDATA: 8 bayt (float yukseklik + bit alanlari), x ana dizin: [x * size + z]
+                var buf = r.ReadBytes(size * 8);
+                for (int x = 0; x < size; x++)
+                {
+                    if (x > 0) buf = r.ReadBytes(size * 8);
+                    if (buf.Length < size * 8) break;
+                    if (x % step != 0) continue;
+                    for (int z = 0; z < size; z += step)
+                        h[(x / step) * n + z / step] = BitConverter.ToSingle(buf, z * 8);
+                }
+                return h;
+            }
         }
 
         // N3Terrain::Load: (1264+ formatinda once surum + isim) sonra int tile sayisi.
