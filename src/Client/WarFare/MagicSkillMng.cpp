@@ -1934,6 +1934,36 @@ void CMagicSkillMng::MsgRecv_Effecting(Packet& pkt)
 	if (pSkill->iFlyingFX != 0 && (pSkill->iTarget < SKILLMAGIC_TARGET_AREA_ENEMY || pSkill->iTarget > SKILLMAGIC_TARGET_AREA))
 		return; //플라잉이 있는 마법의 경우는 효과를 fail에서 처리한다..
 
+	// myko: alan skilleri (Inferno, Supernova, Meteor Fall, Blizzard...) sunucudan alandaki her mob icin
+	// ayri bir EFFECTING paketi olarak gelir. Eskiden her mobun ustunde ayri alan efekti oynuyordu.
+	// Artik ayni atis icin efekt yalnizca bir kez, alanin ortasinda oynar.
+	if (pSkill->iTarget >= SKILLMAGIC_TARGET_AREA_ENEMY && pSkill->iTarget <= SKILLMAGIC_TARGET_AREA)
+	{
+		const uint64_t key = (static_cast<uint64_t>(static_cast<uint16_t>(iSourceID)) << 32) | dwMagicID;
+		const float fNow   = CN3Base::TimeGet();
+		auto it            = m_MykoAreaFxTime.find(key);
+		if (it != m_MykoAreaFxTime.end() && fNow - it->second < 1.0f)
+			return;
+
+		for (auto jt = m_MykoAreaFxTime.begin(); jt != m_MykoAreaFxTime.end();)
+		{
+			if (fNow - jt->second > 5.0f)
+				jt = m_MykoAreaFxTime.erase(jt);
+			else
+				++jt;
+		}
+		m_MykoAreaFxTime[key] = fNow;
+
+		// Paketin ilk 3 degeri atisin hedef noktasi (x, y, z). Mob paketinde y yerine sonuc gelir,
+		// o yuzden yuksekligi zeminden aliyoruz. Nokta yoksa (0,0) skili atanin ayaginin dibini kullan.
+		__Vector3 vCenter((float) Data[0], 0.0f, (float) Data[2]);
+		if ((Data[0] == 0 && Data[2] == 0) || pSkill->iTarget == SKILLMAGIC_TARGET_AREA)
+			vCenter = pPlayer->Position();
+		vCenter.y = ACT_WORLD->GetHeightWithTerrain(vCenter.x, vCenter.z);
+		CGameProcedure::s_pFX->TriggerBundle(iSourceID, 0, pSkill->iTargetFX, vCenter);
+		return;
+	}
+
 	if (iTargetID == -1)
 	{
 		__Vector3 vTargetPos(Data[0], Data[1], Data[2]);
