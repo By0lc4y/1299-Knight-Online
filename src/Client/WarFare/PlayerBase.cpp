@@ -523,6 +523,19 @@ void CPlayerBase::TickYaw()
 	m_Chr.RotSet(qtRot);
 }
 
+float CPlayerBase::MykoCurAniSeconds()
+{
+	__AnimData* pAni = m_Chr.AniDataCur();
+	if (pAni == nullptr || pAni->fFrmPerSec <= 0.0f || pAni->fFrmEnd <= pAni->fFrmStart)
+		return 0.0f;
+
+	float fSec   = (pAni->fFrmEnd - pAni->fFrmStart) / pAni->fFrmPerSec;
+	float fSpeed = m_Chr.AniSpeedDelta();
+	if (fSpeed > 0.0f)
+		fSec /= fSpeed;
+	return fSec;
+}
+
 void CPlayerBase::TickAnimation()
 {
 	// 걷고 뛰고, 에니메이션등... 속도 적용

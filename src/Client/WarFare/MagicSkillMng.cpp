@@ -1469,6 +1469,10 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 	s_pPlayer->m_dwMagicID    = 0xffffffff;
 	s_pPlayer->m_fCastingTime = 0.0f;
 
+	// myko: birakma animasyonu ProcessCasting'de oynadiysa bitti; tekrar baslatma, temel duruma don.
+	const bool bReleasePlayed = m_bMykoReleaseStarted;
+	m_bMykoReleaseStarted     = false;
+
 	uint8_t byBuff[32];
 	int iOffset = 0;
 	CAPISocket::MP_AddByte(byBuff, iOffset, (uint8_t) WIZ_MAGIC_PROCESS);
@@ -1573,7 +1577,10 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 				}
 			}
 			s_pPlayer->m_fCastFreezeTime = 0.0f;
-			s_pPlayer->Action(PSA_SPELLMAGIC, false);
+			if (bReleasePlayed)
+				s_pPlayer->Action(PSA_BASIC, false); // myko: birakma animasyonu zaten oynadi
+			else
+				s_pPlayer->Action(PSA_SPELLMAGIC, false);
 			//s_pPlayer->Action(PSA_BASIC, false);
 
 			CGameProcedure::s_pFX->Stop(SourceID, SourceID, pSkill->iSelfFX1, -1, true);
@@ -1607,7 +1614,10 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 			{
 				s_pPlayer->m_iMagicAni       = pSkill->iSelfAnimID2;
 				s_pPlayer->m_fCastFreezeTime = 0.0f;
-				s_pPlayer->Action(PSA_SPELLMAGIC, false);
+				if (bReleasePlayed)
+					s_pPlayer->Action(PSA_BASIC, false); // myko: birakma animasyonu zaten oynadi
+				else
+					s_pPlayer->Action(PSA_SPELLMAGIC, false);
 				//s_pPlayer->Action(PSA_BASIC, false);
 			}
 		}
@@ -1622,6 +1632,7 @@ void CMagicSkillMng::FailCast(__TABLE_UPC_SKILL* pSkill)
 {
 	s_pPlayer->m_dwMagicID    = 0xffffffff;
 	s_pPlayer->m_fCastingTime = 0.0f;
+	m_bMykoReleaseStarted     = false;
 
 	uint8_t byBuff[32];
 	int iOffset = 0;
@@ -1660,8 +1671,36 @@ void CMagicSkillMng::ProcessCasting()
 			s_pPlayer->m_fSpellAniSpeed = fSpeed;
 			float fCastingTime          = ((float) pSkill->iCastTime) / 10.0f * s_pPlayer->m_fAttackDelta / fSpeed;
 
-			bool bSuccess = false;
-			if (s_pPlayer->m_fCastingTime >= fCastingTime && s_pPlayer->State() == PSA_SPELLMAGIC && s_pPlayer->StateMove() == PSM_STOP)
+			bool bSuccess       = false;
+			const bool bCasting = s_pPlayer->State() == PSA_SPELLMAGIC && s_pPlayer->StateMove() == PSM_STOP;
+
+			// myko: buyulerde (mage / priest, tip 1 ve ok haric) once birakma animasyonu oynar,
+			// vurus (sunucuya giden paket, efekt, hasar) animasyon bitince olur. Eskiden vurus
+			// animasyonla ayni anda gidiyordu, karakter elini indirmeden buyu hedefe varyordu.
+			const bool bReleaseWait = pSkill->iSelfAnimID2 >= 0 && pSkill->dw1stTableType != 1 && pSkill->dw2ndTableType != 1
+									  && pSkill->dw1stTableType != 2 && pSkill->dw2ndTableType != 2;
+
+			if (s_pPlayer->m_fCastingTime < fCastingTime)
+			{
+				m_bMykoReleaseStarted = false;
+			}
+			else if (bCasting && bReleaseWait)
+			{
+				if (!m_bMykoReleaseStarted)
+				{
+					m_bMykoReleaseStarted        = true;
+					s_pPlayer->m_iMagicAni       = pSkill->iSelfAnimID2;
+					s_pPlayer->m_fCastFreezeTime = 10.0f; // vurus gidene kadar PSA_SPELLMAGIC'te kal
+					s_pPlayer->Action(PSA_SPELLMAGIC, false);
+					m_fMykoReleaseStart = s_pPlayer->m_fCastingTime;
+					m_fMykoReleaseWait  = std::clamp(s_pPlayer->MykoCurAniSeconds(), 0.0f, 1.2f);
+				}
+
+				bSuccess = true; // bekliyoruz, iptal degil
+				if (s_pPlayer->m_fCastingTime - m_fMykoReleaseStart >= m_fMykoReleaseWait)
+					SuccessCast(pSkill, pTarget);
+			}
+			else if (bCasting)
 			{
 				SuccessCast(pSkill, pTarget);
 				bSuccess = true;
