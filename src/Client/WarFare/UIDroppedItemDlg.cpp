@@ -11,6 +11,7 @@
 #include "N3UIWndBase.h"
 #include "UIImageTooltipDlg.h"
 #include "UIInventory.h"
+#include "PlayerOtherMgr.h"
 #include "UITransactionDlg.h"
 #include "SubProcPerTrade.h"
 #include "PlayerOtherMgr.h"
@@ -477,6 +478,20 @@ void CUIDroppedItemDlg::GetItemByIDToInventory(
 	__InfoPlayerMySelf* pInfoExt = nullptr;
 	std::string stdMsg;
 
+	// Myko: alinamayan esya kutuda kalir; tekrar denenebilsin.
+	if (bResult == 0 || bResult == 6)
+	{
+		for (int k = 0; k < MAX_ITEM_BUNDLE_DROP_PIECE; k++)
+			m_bSendedIconArray[k] = false;
+	}
+
+	if (bResult == 6)
+	{
+		stdMsg = fmt::format_text_resource(IDS_ITEM_WEIGHT_OVERFLOW);
+		CGameProcedure::s_pProcMain->MsgOutput(stdMsg, 0xff9b9bff);
+		return;
+	}
+
 	// 실패..
 	if (bResult == 0)
 	{
@@ -852,7 +867,11 @@ void CUIDroppedItemDlg::GetItemByIDToInventory(
 	}
 
 	if (!bFound)
+	{
+		// Myko: kutu bosaldi, sunucu da sildi -> kutuyu kaldir
+		CGameBase::s_pOPMgr->ItemBoxRemove(m_iItemBundleID);
 		LeaveDroppedState();
+	}
 }
 
 void CUIDroppedItemDlg::SetVisibleWithNoSound(bool bVisible, bool bWork, bool bReFocus)

@@ -41,11 +41,28 @@ public:
 	class CN3Shape* m_pItemBox = nullptr;
 	bool m_bItemBoxLoadTried   = false;
 
+	// Myko: kutular cesetten bagimsiz tutulur (ceset kaybolsa da kutu durur, acinca kaybolmaz).
+	struct __MykoItemBox
+	{
+		int iBundleID;
+		__Vector3 vPos;
+		float fTimeLeft;
+	};
+	std::vector<__MykoItemBox> m_ItemBoxes;
+	static constexpr float ITEMBOX_LIFE_SEC  = 13.0f; // kutu 13 saniye sonra kaybolur
+	static constexpr float ITEMBOX_SCALE     = 2.25f; // kutu 2.25 kat buyuk
+	static constexpr float ITEMBOX_OPEN_DIST = 5.0f;  // acma mesafesi (metre)
+
+	void ItemBoxAdd(int iBundleID, const __Vector3& vPos);
+	void ItemBoxRemove(int iBundleID);
+	bool ItemBoxGet(int iBundleID, __Vector3* pvPos) const;
+	int ItemBoxPick(int ixScreen, int iyScreen, __Vector3* pvPos); // bundle id, yoksa -1
+
 public:
 	bool IsValidCharacter(CPlayerBase* pCharacter);
 	void Tick(const __Vector3& vPosPlayer);
 	void Render(float fSunAngle);
-	void RenderItemBoxes(const std::vector<CPlayerNPC*>& Corpses);
+	void RenderItemBoxes();
 
 	void NPCAdd(CPlayerNPC* pNPC);
 	bool NPCDelete(int iID); // 고유 ID 와 일치하는 NPC를 리스트에서 제거.. 및 리소스 해제

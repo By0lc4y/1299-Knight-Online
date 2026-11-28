@@ -520,6 +520,11 @@ void CGameProcMain::Tick()
 	s_pPlayer->Tick();                                     // 플레이어 틱(갱신)
 	s_pWorldMgr->Tick();
 	s_pOPMgr->Tick(s_pPlayer->Position());                 // 다른 유저 관리자 틱(갱신)
+
+	// Myko: kutu 13 saniyesini doldurup kaybolduysa acik kutu penceresini de kapat.
+	if (m_pUIDroppedItemDlg != nullptr && m_pUIDroppedItemDlg->IsVisible()
+		&& !s_pOPMgr->ItemBoxGet(m_pUIDroppedItemDlg->m_iItemBundleID, nullptr))
+		m_pUIDroppedItemDlg->LeaveDroppedState();
 	//	s_pFX->Tick(); //내부에서 카메라 값을 쓸 경우 위치가 오차가 생겨 Render()함수 안으로 옮김...
 
 	const __Vector3& ListenerPos = s_pPlayer->Position();
@@ -1616,17 +1621,30 @@ void CGameProcMain::MsgSend_Regen()
 
 bool CGameProcMain::MsgSend_RequestItemBundleOpen(CPlayerNPC* pCorpse)
 {
-	if (nullptr == pCorpse || pCorpse->m_iDroppedItemID <= 0)
-		return false;
+	// Myko: once fare altindaki kutuya bak, yoksa tiklanan cesedin kutusuna.
+	// Kutu acilinca kaybolmaz; 13 saniye sonra ya da icindekiler bitince kaybolur.
+	__Vector3 vBox;
+	POINT ptCur      = s_pLocalInput->MouseGetPos();
+	int iItemBundleID = s_pOPMgr->ItemBoxPick(ptCur.x, ptCur.y, &vBox);
+	if (iItemBundleID <= 0)
+	{
+		if (nullptr == pCorpse || pCorpse->m_iDroppedItemID <= 0)
+			return false;
 
-	float fDistTmp = (pCorpse->Position() - s_pPlayer->Position()).Magnitude();
-	if (fDistTmp >= (pCorpse->Radius() * 2.0f + 6.0f))
-		return false;
+		iItemBundleID = pCorpse->m_iDroppedItemID;
+		if (!s_pOPMgr->ItemBoxGet(iItemBundleID, &vBox))
+			return false; // kutu suresi dolmus
+	}
 
-	int iItemBundleID                    = pCorpse->m_iDroppedItemID;
-	m_pUIDroppedItemDlg->m_iItemBundleID = pCorpse->m_iDroppedItemID;
+	__Vector3 vDiff  = vBox - s_pPlayer->Position();
+	vDiff.y          = 0.0f;
+	if (vDiff.Magnitude() > CPlayerOtherMgr::ITEMBOX_OPEN_DIST)
+	{
+		MsgOutput("Kutuyu acmak icin yaklasin (5 metre).", 0xffff8080);
+		return false; // tiklama yere gitsin: karakter kutuya dogru yurur
+	}
 
-	s_pOPMgr->CorpseRemove(pCorpse, false); // 점점 투명하게 없앤다..
+	m_pUIDroppedItemDlg->m_iItemBundleID = iItemBundleID;
 
 	uint8_t byBuff[8];
 	int iOffset = 0;
@@ -3560,6 +3578,35 @@ bool CGameProcMain::MsgRecv_ItemBundleDrop(Packet& pkt) // Item 이 필드에 �
 	if (pCorpse)
 		pCorpse->m_iDroppedItemID = iItemID; // 떨어트린 아이템 아이디 뭉치
 
+	// Myko: sunucu kutunun yerini de gonderir (mobun 2 metre otesi). Eski sunucuda yoksa
+	// mobun yanina, oyuncudan uzak tarafa 2 metre koy. Mob gorulmuyorsa da kutu olusur.
+	__Vector3 vBox;
+	bool bHavePos = false;
+	if (pkt.size() >= pkt.rpos() + 4)
+	{
+		float fX = pkt.read<int16_t>() / 10.0f;
+		float fZ = pkt.read<int16_t>() / 10.0f;
+		vBox.Set(fX, 0.0f, fZ);
+		bHavePos = true;
+	}
+	else if (pCorpse != nullptr)
+	{
+		vBox            = pCorpse->Position();
+		__Vector3 vAway = vBox - s_pPlayer->Position();
+		vAway.y         = 0.0f;
+		if (vAway.Magnitude() < 0.1f)
+			vAway.Set(1.0f, 0.0f, 0.0f);
+		vAway.Normalize();
+		vBox     = vBox + vAway * 2.0f;
+		bHavePos = true;
+	}
+
+	if (bHavePos)
+	{
+		vBox.y = ACT_WORLD->GetHeightWithTerrain(vBox.x, vBox.z);
+		s_pOPMgr->ItemBoxAdd(iItemID, vBox);
+	}
+
 	return true;
 }
 
@@ -3567,6 +3614,7 @@ bool CGameProcMain::MsgRecv_ItemBundleOpen(Packet& pkt) // 아이템 상자를 �
 {
 	uint32_t dwItemID = 0;
 	int iItemCount    = 0;
+	bool bAny         = false;
 
 	POINT ptCur       = s_pLocalInput->MouseGetPos();
 	m_pUIDroppedItemDlg->EnterDroppedState(ptCur.x, ptCur.y);
@@ -3578,10 +3626,20 @@ bool CGameProcMain::MsgRecv_ItemBundleOpen(Packet& pkt) // 아이템 상자를 �
 
 		// 이부분에 몬스터 아이템창을 열고 준비한다..
 		if (dwItemID)
+		{
 			m_pUIDroppedItemDlg->AddToItemTable(dwItemID, iItemCount, i);
+			bAny = true;
+		}
 	}
 
 	m_pUIDroppedItemDlg->InitIconUpdate();
+
+	// Myko: kutu bos (baskasi almis) -> kutuyu kaldir
+	if (!bAny)
+	{
+		s_pOPMgr->ItemBoxRemove(m_pUIDroppedItemDlg->m_iItemBundleID);
+		m_pUIDroppedItemDlg->LeaveDroppedState();
+	}
 
 	return true;
 }
@@ -4657,6 +4715,11 @@ void CGameProcMain::InitZone(int iZone, const __Vector3& vPosPlayer)
 	InitPlayerPosition(vPosPlayer);       // 플레이어 위치 초기화.. 일으켜 세우고, 기본동작을 취하게 한다.
 	s_pPlayer->RegenerateCollisionMesh(); // 충돌 메시를 다시 만든다..
 	s_pOPMgr->Release();                  // 다른 플레이어 삭제...
+
+	// Myko: harita degisiminde karakterin nicki kayboluyordu. Isim / klan yazisini bastan olustur.
+	s_pPlayer->ReleaseSoundAndFont();
+	s_pPlayer->SetSoundAndInitFont();
+	s_pPlayer->m_InfoBase.bRenderID = true;
 }
 
 void CGameProcMain::MsgSend_GameStart()
