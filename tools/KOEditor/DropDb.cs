@@ -21,7 +21,14 @@ namespace KOEditor
         public short Level;
         public int Money;
         public short DropTable;
-        public override string ToString() { return Sid + "  " + Name; }
+        // Ayni isimli moblar tek satirda: oyundaki tum kodlari (sSid). Sid = ilki.
+        public short[] Sids;
+        public short LevelMax;
+        public int MoneyMin, MoneyMax;
+        public bool TableMixed;
+        public string Codes { get { return Sids == null ? Sid.ToString() : string.Join(", ", Sids.Select(x => x.ToString()).ToArray()); } }
+        public bool Has(short sid) { return Sids == null ? sid == Sid : Array.IndexOf(Sids, sid) >= 0; }
+        public override string ToString() { return Codes + "  " + Name; }
     }
 
     public class DropTable
@@ -66,12 +73,32 @@ namespace KOEditor
             return slot == 1 || (slot == 0 && itemId > ProducedItemMax);
         }
 
+        // Ayni isimdeki moblar (farkli kodlar) tek satira toplanir.
         public List<MobRow> SearchMobs(string text)
+        {
+            var rows = SearchMobRows(text);
+            var list = new List<MobRow>();
+            foreach (var g in rows.GroupBy(m => (m.Name ?? "").Trim().ToUpperInvariant()))
+            {
+                var all = g.OrderBy(m => m.Sid).ToList();
+                var f = all[0];
+                list.Add(new MobRow
+                {
+                    Sid = f.Sid, Name = f.Name, Level = all.Min(m => m.Level), LevelMax = all.Max(m => m.Level),
+                    Money = f.Money, MoneyMin = all.Min(m => m.Money), MoneyMax = all.Max(m => m.Money),
+                    DropTable = f.DropTable, TableMixed = all.Any(m => m.DropTable != f.DropTable),
+                    Sids = all.Select(m => m.Sid).ToArray()
+                });
+            }
+            return list.OrderBy(m => m.Level).ThenBy(m => m.Sid).Take(500).ToList();
+        }
+
+        List<MobRow> SearchMobRows(string text)
         {
             var list = new List<MobRow>();
             using (var c = Open())
             using (var cmd = new SqlCommand(
-                "SELECT TOP 500 sSid, strName, sLevel, iMoney, sItem FROM K_MONSTER " +
+                "SELECT TOP 5000 sSid, strName, sLevel, iMoney, sItem FROM K_MONSTER " +
                 "WHERE (strName LIKE @t OR CAST(sSid AS varchar(12)) = @n) ORDER BY sLevel, sSid", c))
             {
                 cmd.Parameters.Add("@t", SqlDbType.VarChar, 60).Value = "%" + (text ?? "") + "%";
@@ -219,19 +246,19 @@ namespace KOEditor
 
         // Mobun parasini ve drop listesini, listenin satirlarini (ve istenirse bir grubu) tek seferde kaydeder.
         // Hepsi olur ya da hicbiri olmaz (transaction). Ilk kayitta yedek alinir; yedek alindiysa true doner.
-        public bool Save(short mobSid, int money, DropTable table, int groupNum, int[] groupItems)
+        public bool Save(short[] mobSids, int money, DropTable table, int groupNum, int[] groupItems)
         {
             using (var c = Open())
             using (var tx = c.BeginTransaction())
             {
                 bool backedUp = EnsureBackup(c, tx);
 
-                using (var cmd = new SqlCommand("UPDATE K_MONSTER SET iMoney = @m, sItem = @i WHERE sSid = @s", c, tx))
+                string inList = string.Join(",", mobSids.Select(x => x.ToString()).ToArray());
+                using (var cmd = new SqlCommand("UPDATE K_MONSTER SET iMoney = @m, sItem = @i WHERE sSid IN (" + inList + ")", c, tx))
                 {
                     cmd.Parameters.Add("@m", SqlDbType.Int).Value = money;
                     cmd.Parameters.Add("@i", SqlDbType.SmallInt).Value = table.Index;
-                    cmd.Parameters.Add("@s", SqlDbType.SmallInt).Value = mobSid;
-                    if (cmd.ExecuteNonQuery() != 1) throw new InvalidOperationException("Mob bulunamadi: " + mobSid);
+                    if (cmd.ExecuteNonQuery() < 1) throw new InvalidOperationException("Mob bulunamadi: " + inList);
                 }
 
                 if (table.Index != 0)

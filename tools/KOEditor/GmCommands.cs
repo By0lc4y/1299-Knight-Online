@@ -1,8 +1,16 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+
 namespace KOEditor
 {
-    // Bu sunucu (OpenKO) ve istemcide GERCEKTEN calisan GM komutlari.
-    // Kaynak: src/Server/Ebenezer/OperationMessage.cpp, User.cpp (OperatorCommand) ve
-    //         src/Client/WarFare/GameProcMain.cpp (ParseChattingCommand).
+    // GM komut listesi. Kaynak: docs/GM_Komutlari.txt (exe'nin icine gomulur), boylece editordeki liste
+    // sunucuyla birlikte guncellenen dosyayla her zaman ayni olur.
+    //   "--- BASLIK ---"         -> grup
+    //   "+komut ..." / "/komut"  -> komut (satir basinda)
+    //   girintili satirlar        -> aciklama; "Ornek: ..." satiri ornek olur
     public static class GmCommands
     {
         public class Cmd
@@ -11,51 +19,96 @@ namespace KOEditor
             public Cmd(string g, string c, string w, string e) { Group = g; Command = c; What = w; Example = e; }
         }
 
-        public static readonly Cmd[] All = {
-            // --- Oyunda sohbete + ile yazilanlar (sunucu isler) ---
-            new Cmd("Oyun ici sohbet (+)", "+give_item <esya no> [adet]", "Kendi cantana esya verir (yeni sunucu paketindeki Ebenezer.exe gerekir). Esya numarasini editorun Envanter sekmesinde ararken gorebilirsin.", "\"+give_item 379021000 10\""),
-            new Cmd("Oyun ici sohbet (+)", "+zonechange <bolge> [x] [z]", "Baska bir bolgeye isinlanirsin. x ve z yazmazsan ayni koordinata gidersin. Bolge no: 21 Moradon, 1 Luferson, 2 El Morad, 11 Karus Eslant, 12 El Morad Eslant, 30 Delos.", "\"+zonechange 21 300 350\""),
-            new Cmd("Oyun ici sohbet (+)", "+konum", "Bulundugun bolgeyi ve X / Z koordinatini yazar. Editorun Spawnlar sekmesinde mobu buraya koymak icin bu sayilari kullan.", "\"+konum\""),
-            new Cmd("Oyun ici sohbet (+)", "+ayar_yenile", "Editorde kaydettigin saldiri hizini sunucuyu kapatmadan hemen uygular (gameserver.ini [MYKO] yeniden okunur, oyundaki herkese gider). Ebenezer penceresine de yazilabilir.", "\"+ayar_yenile\""),
-            new Cmd("Oyun ici sohbet (+)", "+open", "Savas bolgesini (ulus savasi) acar.", "\"+open\""),
-            new Cmd("Oyun ici sohbet (+)", "+snowopen", "Kar savasi bolgesini acar.", "\"+snowopen\""),
-            new Cmd("Oyun ici sohbet (+)", "+close", "Acik savasi kapatir.", "\"+close\""),
-            new Cmd("Oyun ici sohbet (+)", "+captain", "Klan siralamasini yeniden yukler (komutanlari yeniler).", "\"+captain\""),
-            new Cmd("Oyun ici sohbet (+)", "+discount", "Savasi kazanan ulus icin NPC fiyatlarinda indirim acar.", "\"+discount\""),
-            new Cmd("Oyun ici sohbet (+)", "+alldiscount", "Herkes icin NPC indirimi acar.", "\"+alldiscount\""),
-            new Cmd("Oyun ici sohbet (+)", "+undiscount", "Indirimi kapatir.", "\"+undiscount\""),
-            new Cmd("Oyun ici sohbet (+)", "+santa", "Noel Baba etkinligini baslatir.", "\"+santa\""),
-            new Cmd("Oyun ici sohbet (+)", "+angel", "Melek etkinligini baslatir.", "\"+angel\""),
-            new Cmd("Oyun ici sohbet (+)", "+offsanta", "Noel Baba / melek etkinligini kapatir.", "\"+offsanta\""),
-            new Cmd("Oyun ici sohbet (+)", "+down", "DIKKAT: Sunucuyu kapatir, herkesi oyundan atar.", "\"+down\""),
+        static Cmd[] _all;
+        static string _intro;
 
-            // --- Oyunda sohbete / ile yazilanlar (oyun istemcisi isler, GM yetkisi gerekir) ---
-            new Cmd("Oyun ici komut (/)", "/goto <x> <z>", "Ayni haritada verdigin koordinata isinlanirsin.", "\"/goto 300 350\""),
-            new Cmd("Oyun ici komut (/)", "/notice <yazi>", "Tum oyunculara duyuru yapar.", "\"/notice Sunucuya hos geldiniz!\""),
-            new Cmd("Oyun ici komut (/)", "/arrest <karakter>", "Oyuncunun yanina isinlanirsin.", "\"/arrest OyuncuAdi\""),
-            new Cmd("Oyun ici komut (/)", "/forbidconnect <karakter>", "Oyuncuyu yasaklar ve oyundan atar (yetkisi 255 olur). Editorde Yetki = Normal yaparak geri acabilirsin.", "\"/forbidconnect OyuncuAdi\""),
-            new Cmd("Oyun ici komut (/)", "/forbidchat <karakter>", "Oyuncunun konusmasini yasaklar.", "\"/forbidchat OyuncuAdi\""),
-            new Cmd("Oyun ici komut (/)", "/permitchat <karakter>", "Konusma yasagini kaldirir.", "\"/permitchat OyuncuAdi\""),
-            new Cmd("Oyun ici komut (/)", "/count", "Oyundaki oyuncu sayisini gosterir.", "\"/count\""),
-            new Cmd("Oyun ici komut (/)", "/time <saat> <dakika>", "Oyun saatini degistirir.", "\"/time 12 0\""),
-            new Cmd("Oyun ici komut (/)", "/clean <yuzde>", "Havayi acik yapar.", "\"/clean 100\""),
-            new Cmd("Oyun ici komut (/)", "/raining <yuzde>", "Yagmur yagdirir (yuzde = yogunluk).", "\"/raining 50\""),
-            new Cmd("Oyun ici komut (/)", "/snowing <yuzde>", "Kar yagdirir.", "\"/snowing 50\""),
-            new Cmd("Oyun ici komut (/)", "/invisible", "Gorunmez olursun.", "\"/invisible\""),
-            new Cmd("Oyun ici komut (/)", "/visible", "Tekrar gorunur olursun.", "\"/visible\""),
+        public static Cmd[] All { get { Load(); return _all; } }
 
-            // --- Ebenezer penceresine yazilanlar ---
-            new Cmd("Ebenezer penceresi", "/kill <karakter>", "Oyuncuyu oyundan atar (Ebenezer sunucu penceresine yazilir).", "\"/kill OyuncuAdi\""),
-            new Cmd("Ebenezer penceresi", "/permanent", "Kalici duyuru modunu acar.", "\"/permanent\""),
-            new Cmd("Ebenezer penceresi", "/offpermanent", "Kalici duyuruyu kapatir.", "\"/offpermanent\""),
-            new Cmd("Ebenezer penceresi", "+open, +close, +down ...", "Yukaridaki + komutlarinin cogu Ebenezer penceresine de yazilabilir (give_item ve zonechange haric).", "\"+open\""),
-        };
+        // Dosyanin ilk basligina kadar olan kisim (GM olmak, nasil yazilir)
+        public static string Notes { get { Load(); return _intro; } }
 
-        public const string Notes =
-            "GM olmak icin: Ozellikler sekmesinde Yetki = GM yap ve KAYDET (karakter oyundan cikmis olmali).\r\n" +
-            "+ ile baslayan komutlar normal sohbet kutusuna yazilir. / ile baslayanlar da sohbet kutusuna yazilir.\r\n" +
-            "Komut adlari buyuk/kucuk harf fark etmez. Bir satira cift tiklarsan ornek panoya kopyalanir.\r\n" +
-            "Yeni sunucuda her komuttan sonra sohbette sari bir sonuc mesaji cikar (calistirildi / bilinmeyen komut / GM yetkisi gerekir).\r\n" +
-            "Not: GM karakterler hiz hilesi kontrolunden muaftir; normal oyuncular hiz hilesinde otomatik yasaklanir.";
+        static void Load()
+        {
+            if (_all != null) return;
+            string text = null;
+            try
+            {
+                var asm = typeof(GmCommands).Assembly;
+                var name = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith("GM_Komutlari.txt", StringComparison.OrdinalIgnoreCase));
+                if (name != null)
+                    using (var s = asm.GetManifestResourceStream(name))
+                    using (var r = new StreamReader(s, Encoding.UTF8, true))
+                        text = r.ReadToEnd();
+            }
+            catch { }
+            if (text == null) { _all = new Cmd[0]; _intro = "GM komut listesi bulunamadi (GM_Komutlari.txt)."; return; }
+            Parse(text);
+        }
+
+        public static void Parse(string text)
+        {
+            var list = new List<Cmd>();
+            var intro = new StringBuilder();
+            string group = null;
+            Cmd cur = null;
+            var desc = new List<string>();
+            Action flush = () =>
+            {
+                if (cur == null) return;
+                cur.What = string.Join(" ", desc.ToArray()).Trim();
+                if (string.IsNullOrEmpty(cur.Example)) cur.Example = cur.Command.Split(new[] { "   /   ", "   |   " }, StringSplitOptions.None)[0].Trim();
+                list.Add(cur);
+                cur = null;
+                desc.Clear();
+            };
+
+            foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
+            {
+                var line = raw.TrimEnd();
+                var t = line.Trim();
+                if (t.StartsWith("---") && t.EndsWith("---") && t.Length > 6)
+                {
+                    flush();
+                    group = t.Trim('-', ' ');
+                    continue;
+                }
+                if (t.StartsWith("===") || (t.Length > 0 && t.All(ch => ch == '=')))
+                {
+                    flush();
+                    continue;
+                }
+                if (group == null)
+                {
+                    if (t.Length > 0 && !t.All(ch => ch == '=')) intro.AppendLine(t);
+                    continue;
+                }
+                bool isCmd = line.Length > 0 && (line[0] == '+' || line[0] == '/');
+                if (isCmd)
+                {
+                    // Ust uste yazilmis ornek komutlar (or. "+mr 750" ve "+mr 750 5") tek komut olur
+                    if (cur != null && desc.Count == 0) { cur.Command += "   |   " + t; continue; }
+                    flush();
+                    cur = new Cmd(group, t, "", null);
+                    continue;
+                }
+                if (t.StartsWith("NOT") && line == t) { flush(); group = "Not"; continue; }
+                if (cur == null)
+                {
+                    if (t.Length > 0) { cur = new Cmd(group, "(bilgi)", "", "-"); desc.Add(t); }
+                    continue;
+                }
+                if (t.Length == 0) continue;
+                if (t.StartsWith("Örnek:") || t.StartsWith("Ornek:"))
+                {
+                    var ex = t.Substring(t.IndexOf(':') + 1).Trim();
+                    if (ex.Length >= 2 && ex[0] == '"' && ex[ex.Length - 1] == '"') ex = ex.Substring(1, ex.Length - 2);
+                    cur.Example = ex;
+                }
+                else desc.Add(t);
+            }
+            flush();
+            _all = list.ToArray();
+            _intro = intro.ToString().Trim();
+        }
     }
 }
