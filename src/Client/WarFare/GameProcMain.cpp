@@ -4374,6 +4374,14 @@ void CGameProcMain::MsgRecv_MykoSettings(Packet& pkt)
 			s_pPlayer->m_fAttackSpeedServer = iPct / 100.0f;
 		CLogWriter::Write("myko: saldiri hizi %{}", iPct);
 	}
+	else if (iType == 2)
+	{
+		int iPct = pkt.read<int16_t>();
+		iPct     = std::clamp(iPct, 25, 400);
+		if (s_pPlayer != nullptr)
+			s_pPlayer->m_fArrowSpeedServer = iPct / 100.0f;
+		CLogWriter::Write("myko: ok hizi %{}", iPct);
+	}
 }
 
 // myko: what the targeted monster can drop, shown as a tooltip on the target bar.

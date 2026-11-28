@@ -658,6 +658,9 @@ int16_t CUser::GetMagicDamage(int damage, int16_t tid)
 			break;
 	}
 
+	if (total_r > MYKO_NPC_RESIST_CAP)
+		total_r = MYKO_NPC_RESIST_CAP; // Myko: bkz. Define.h
+
 	if (m_bMagicTypeRightHand > 0 && m_bMagicTypeRightHand < 5)
 	{
 		temp_damage  = m_sMagicAmountRightHand - m_sMagicAmountRightHand * total_r / 200;
@@ -707,6 +710,8 @@ int16_t CUser::GetMagicDamage(int damage, int16_t tid)
 		if (total_r > 200)
 			total_r = 200;
 
+		if (total_r > MYKO_NPC_RESIST_CAP)
+			total_r = MYKO_NPC_RESIST_CAP; // Myko: bkz. Define.h
 		temp_damage  = m_sMagicAmountLeftHand - m_sMagicAmountLeftHand * total_r / 200;
 		damage      += temp_damage;
 	}

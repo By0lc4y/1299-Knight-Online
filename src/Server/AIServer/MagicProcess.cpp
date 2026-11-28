@@ -639,6 +639,12 @@ int16_t CMagicProcess::GetMagicDamage(
 
 		total_hit = (total_hit * (dexpoint + 20)) / 170;
 
+		// Myko: yuksek direnc hasari eksiye cevirip mobu iyilestirmesin (bosslar).
+		if (total_r < 0)
+			total_r = 0;
+		else if (total_r > MYKO_NPC_RESIST_CAP)
+			total_r = MYKO_NPC_RESIST_CAP;
+
 		if (total_hit < 0)
 		{
 			total_hit = abs(total_hit);

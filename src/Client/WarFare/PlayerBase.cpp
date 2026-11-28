@@ -531,6 +531,8 @@ void CPlayerBase::TickAnimation()
 		fAniSpeedDelta = m_fMoveDelta;                 // 이동중이면 스피드 적용..
 	else if (PSA_ATTACK == m_eState)
 		fAniSpeedDelta = m_fAttackDelta * m_fAttackSpeedServer; // 공격중이면 공격 스피드 적용.. (myko: sunucu carpani)
+	else if (PSA_SPELLMAGIC == m_eState)
+		fAniSpeedDelta = m_fSpellAniSpeed; // myko: ok skilleri hizli cekilir
 	__ASSERT(fAniSpeedDelta >= 0.1f && fAniSpeedDelta < 10.0f, "Invalid Animation Speed Delta!!!");
 	m_Chr.AniSpeedDeltaSet(fAniSpeedDelta);            // 에니메이션 스피드 실제 적용..
 	m_Chr.Tick();                                      // 에니메이션 틱..
