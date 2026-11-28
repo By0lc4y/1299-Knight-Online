@@ -469,6 +469,17 @@ namespace KOEditor
         {
             return GetTexture(IconPath(itemNum));
         }
+
+        // Simge neden cikmadi? (editorde kullaniciya gostermek icin)
+        public string IconProblem(int itemNum)
+        {
+            if (!LoadTables()) return "Oyun klasorunde Data\\Item_Org_us.tbl okunamadi" + (LastError != null ? " (" + LastError + ")" : "") + ".";
+            var path = IconPath(itemNum);
+            if (path == null) return "Bu esya oyunun esya tablosunda (Item_Org) yok, oyunda da gorunmez.";
+            if (KoFiles.Resolve(Root, path) == null) return "Simge dosyasi bulunamadi: " + path;
+            if (GetTexture(path) == null) return "Simge okunamadi: " + (LastError ?? path);
+            return null;
+        }
     }
 
     // Arayuz agacini bir piksel tuvaline cizer (oyundaki cizim sirasi: dosyadaki sira).

@@ -15,6 +15,47 @@ namespace KOEditor
             {130, "Firlatma mizragi"}, {210, "Zirh (savasci)"}, {220, "Zirh (rogue)"}, {230, "Zirh (buyucu)"},
             {240, "Zirh (rahip)"}, {255, "Tuketim / parsomen"} };
 
+        // ITEM tablosundaki ozellik (bonus) sutunlari. Her bonuslu esya ayri bir esya numarasidir
+        // (ornegin ayni kilicin +STR ve +ates hasarli halleri farkli Num).
+        public class BonusDef
+        {
+            public string Column, Name, Short;
+            public BonusDef(string c, string n, string s) { Column = c; Name = n; Short = s; }
+        }
+
+        public static readonly BonusDef[] Bonuses = {
+            new BonusDef("StrB", "Guc (STR)", "STR"),
+            new BonusDef("StaB", "Dayaniklilik (HP stat)", "STA"),
+            new BonusDef("DexB", "Ceviklik (DEX)", "DEX"),
+            new BonusDef("IntelB", "Zeka (INT)", "INT"),
+            new BonusDef("ChaB", "Buyu gucu (MP stat)", "CHA"),
+            new BonusDef("MaxHpB", "Maks. HP", "HP"),
+            new BonusDef("MaxMpB", "Maks. MP", "MP"),
+            new BonusDef("FireDamage", "Ates hasari", "Ates"),
+            new BonusDef("IceDamage", "Buz hasari", "Buz"),
+            new BonusDef("LightningDamage", "Yildirim hasari", "Yildirim"),
+            new BonusDef("PoisonDamage", "Zehir hasari", "Zehir"),
+            new BonusDef("HPDrain", "HP emme", "HP emme"),
+            new BonusDef("MPDamage", "MP hasari", "MP hasar"),
+            new BonusDef("MPDrain", "MP emme", "MP emme"),
+            new BonusDef("MirrorDamage", "Hasar yansitma", "Yansitma"),
+            new BonusDef("FireR", "Ates direnci", "Ates dir."),
+            new BonusDef("ColdR", "Buz direnci", "Buz dir."),
+            new BonusDef("LightningR", "Yildirim direnci", "Yild. dir."),
+            new BonusDef("MagicR", "Buyu direnci", "Buyu dir."),
+            new BonusDef("PoisonR", "Zehir direnci", "Zehir dir."),
+            new BonusDef("CurseR", "Lanet direnci", "Lanet dir."),
+        };
+
+        public static string BonusSummary(ItemRow it)
+        {
+            if (it == null || it.Bonus == null) return "";
+            var parts = new List<string>();
+            for (int i = 0; i < Bonuses.Length && i < it.Bonus.Length; i++)
+                if (it.Bonus[i] != 0) parts.Add(Bonuses[i].Short + (it.Bonus[i] > 0 ? "+" : "") + it.Bonus[i]);
+            return string.Join("  ", parts.ToArray());
+        }
+
         public static string KindName(int kind)
         {
             string s; return Kinds.TryGetValue(kind, out s) ? s : "Tur " + kind;
@@ -132,7 +173,11 @@ namespace KOEditor
             else t += "\r\nGiyilmez (canta esyasi)";
             if (it.Damage > 0) t += "\r\nSaldiri: " + it.Damage;
             if (it.Ac > 0) t += "\r\nSavunma: " + it.Ac;
+            if (it.Delay > 0 && GroupOf(it.Kind) == Group.Weapon) t += "\r\nSaldiri araligi: " + (it.Delay / 100.0).ToString("0.00") + " sn";
             if (it.ReqLevel > 0) t += "\r\nGereken seviye: " + it.ReqLevel;
+            if (it.Bonus != null)
+                for (int i = 0; i < Bonuses.Length && i < it.Bonus.Length; i++)
+                    if (it.Bonus[i] != 0) t += "\r\n" + Bonuses[i].Name + ": " + (it.Bonus[i] > 0 ? "+" : "") + it.Bonus[i];
             if (s != null && !s.IsEmpty)
             {
                 if (it.Countable != 0) t += "\r\nAdet: " + s.Count;

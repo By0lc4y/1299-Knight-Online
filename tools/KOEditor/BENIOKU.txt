@@ -160,3 +160,11 @@ Bolge sec: o haritadaki tum moblar (kirmizi) ve NPC'ler (mavi) harita resmi uzer
 - Saldiri hizi %: genel ve sinif basina. KAYDET, sonra oyunda "+ayar_yenile" yaz: aninda gecerli.
   (Yeni Ebenezer.exe ve yeni KnightOnLine.exe gerekir, bir kere.)
 - SUNUCUYU YENIDEN BASLAT: tum sunucu pencerelerini kapatip baslat.cmd ile acar.
+
+=== ESYA ARAMA (Envanter sekmesi) ===
+- "Ozelligi olanlar" listesinden STR, HP, MP, DEX, INT, ates/buz/yildirim/zehir hasari, lanet
+  direnci gibi bir ozellik sec: sadece o ozelligi olan esyalar, en yuksekten baslayarak gelir.
+  Her ozellikli esya oyunda ayri bir esya numarasidir.
+- Listede esyaya tikla: altta buyuk simgesi ve tum ozellikleri cikar. Simge cikmazsa nedenini yazar
+  (cogu zaman ustteki "Oyun klasoru" yanlistir: C:\KnightOnline\KOVeri olmali).
+- "Iki ele serbest giydir": her silah ve kalkan sag ya da sol ele konabilir, cift el kontrolu yapilmaz.
