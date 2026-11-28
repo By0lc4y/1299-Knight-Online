@@ -79,11 +79,6 @@ private:
 
 	// myko: alan skillerinde efekt tek sefer oynasin. anahtar = (kaynak id << 32) | skill id, deger = son oynama zamani
 	std::map<uint64_t, float> m_MykoAreaFxTime;
-
-	// myko: cast bitince once birakma (vurus) animasyonu oynar, vurus paketi animasyon bitince gider.
-	bool m_bMykoReleaseStarted = false;
-	float m_fMykoReleaseStart  = 0.0f;
-	float m_fMykoReleaseWait   = 0.0f;
 #ifdef _DEBUG
 	float m_fMsgUpdateTimer = 0.0f;
 #endif
@@ -139,6 +134,7 @@ public:
 	bool MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSkill);
 	void SetSkillCooldown(__TABLE_UPC_SKILL* pSkill);
 	static float MykoSkillSpeed(const __TABLE_UPC_SKILL* pSkill);
+	static float MykoCastMul(const __TABLE_UPC_SKILL* pSkill);
 	void MsgRecv_Casting(Packet& pkt);
 	void MsgRecv_Flying(Packet& pkt);
 	void MsgRecv_Effecting(Packet& pkt);

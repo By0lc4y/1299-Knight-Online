@@ -15144,6 +15144,7 @@ bool CUser::SaveEvent(e_QuestId questId, e_QuestState questState)
 // myko: WIZ_MYKO_SETTINGS
 //   uint8 type = 1 (saldiri hizi), int16 yuzde (100 = normal, 150 = %50 daha hizli)
 //   uint8 type = 2 (ok skilleri hizi), int16 yuzde (200 = 2 kat hizli cast + bekleme)
+//   uint8 type = 3 (skill hazirlama suresi), int16 yuzde (200 = 2 kat uzun, ok skilleri haric)
 // Istemci bunu normal silah araligina (Item tablosu) carpar; animasyon da ayni oranda hizlanir.
 // Eski istemci bilinmeyen paketi yok sayar.
 void CUser::SendMykoSettings()
@@ -15171,6 +15172,12 @@ void CUser::SendMykoSettings()
 	SetByte(sendBuffer, WIZ_MYKO_SETTINGS, sendIndex);
 	SetByte(sendBuffer, 2, sendIndex);
 	SetShort(sendBuffer, std::clamp(m_pMain->m_nMykoArrowSpeed, 25, 400), sendIndex);
+	Send(sendBuffer, sendIndex);
+
+	sendIndex = 0;
+	SetByte(sendBuffer, WIZ_MYKO_SETTINGS, sendIndex);
+	SetByte(sendBuffer, 3, sendIndex);
+	SetShort(sendBuffer, std::clamp(m_pMain->m_nMykoCastTime, 25, 400), sendIndex);
 	Send(sendBuffer, sendIndex);
 }
 

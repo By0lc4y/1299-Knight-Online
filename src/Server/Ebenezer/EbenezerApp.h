@@ -308,6 +308,9 @@ public:
 	// myko: ok (okcu skili) atma hizi yuzdesi, [MYKO] OK_HIZI. 100 = normal, 200 = 2 kat hizli.
 	int m_nMykoArrowSpeed;
 
+	// myko: skill hazirlama (cast) suresi yuzdesi, [MYKO] CAST_SURESI. 100 = normal, 200 = 2 kat uzun. Ok skilleri haric.
+	int m_nMykoCastTime;
+
 	/// \brief myko: [MYKO] bolumunu okur (acilista ve +ayar_yenile ile).
 	void LoadMykoSettings(CIni& iniFile);
 
