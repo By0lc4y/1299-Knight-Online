@@ -65,6 +65,11 @@ jobs:
         Copy-Item tools/KOEditor/BENIOKU.txt editor/
         Compress-Archive -Path editor/* -DestinationPath surum/myko-editor.zip
         Copy-Item docs/GM_Komutlari.txt surum/
+        # Indirilen dosyalarin bu derlemeden geldigini kontrol etmek icin SHA256 ozetleri
+        Get-ChildItem paket/client/*.exe, paket/sunucu/*.exe, editor/*.exe, surum/*.zip |
+          ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
+          Set-Content -Encoding ascii surum/SHA256.txt
+        Get-Content surum/SHA256.txt
         Get-ChildItem surum | Select-Object Name, Length
 
     - name: Son surumu yayinla (sabit indirme linkleri)
