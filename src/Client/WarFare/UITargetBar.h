@@ -22,6 +22,7 @@ public:
 public:
 	void UpdateHP(int iHP, int iMaxHP, bool bUpdateImmediately);
 	BOOL SetIDString(const std::string& szID, D3DCOLOR crID);
+	void SetDropInfo(const std::string& szDropInfo); // myko: tooltip shown while hovering the target bar
 
 	bool Load(File& file) override;
 	void Release() override;

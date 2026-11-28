@@ -750,6 +750,10 @@ void CUser::Parsing(int len, char* pData)
 			ItemUpgradeProcess(pData + index);
 			break;
 
+		case WIZ_DROP_INFO:
+			DropInfoReq(pData + index);
+			break;
+
 		default:
 			spdlog::error(
 				"User::Parsing: Unhandled opcode {:02X} [ip={} accountName={} characterName={}]",
@@ -5353,6 +5357,42 @@ fail_return:
 	SetByte(sendBuffer, 0x00, sendIndex);
 	SetByte(sendBuffer, result, sendIndex);
 	Send(sendBuffer, sendIndex);
+}
+
+// myko: The client asks what a monster can drop (drop tooltip on the target bar).
+// The drop tables live in AIServer, so the request is passed on there; the answer comes back
+// in CAISocket::RecvNpcDropInfo(). This only reads data and never changes what drops.
+void CUser::DropInfoReq(char* pBuf)
+{
+	int index     = 0;
+	int16_t npcId = GetShort(pBuf, index);
+
+	if (m_pMain->m_nDropInfoMode == 0)
+		return;
+
+	if (m_pMain->m_nDropInfoMode == 2 && m_pUserData->m_bAuthority != AUTHORITY_MANAGER)
+		return;
+
+	// At most a few requests per second; the client only asks when the target changes.
+	double currentTime = TimeGet();
+	if (currentTime - m_fLastDropInfoTime < 0.25)
+		return;
+
+	m_fLastDropInfoTime = currentTime;
+
+	if (npcId < NPC_BAND || !m_pMain->m_bPointCheckFlag)
+		return;
+
+	CNpc* pNpc = m_pMain->m_NpcMap.GetData(npcId);
+	if (pNpc == nullptr || pNpc->m_sCurZone != m_pUserData->m_bZone)
+		return;
+
+	char sendBuffer[16] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, AG_NPC_DROP_INFO, sendIndex);
+	SetShort(sendBuffer, GetSocketID(), sendIndex);
+	SetShort(sendBuffer, npcId, sendIndex);
+	m_pMain->Send_AIServer(m_pUserData->m_bZone, sendBuffer, sendIndex);
 }
 
 void CUser::SendTargetHP(uint8_t echo, int tid, int damage)

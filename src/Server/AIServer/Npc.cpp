@@ -6087,6 +6087,115 @@ void CNpc::GiveNpcHaveItem()
 	SendAll(pBuf, index); // thread 에서 send
 }
 
+// myko: Writes a description of what GiveNpcHaveItem() can drop, without rolling anything.
+// It mirrors the rules of GiveNpcHaveItem() exactly, so keep the two in sync.
+// Format:
+//   int32 moneyMin, int32 moneyMax, uint8 entryCount, then per entry:
+//   uint8 kind (0 = item, 1 = MAKE_ITEM_GROUP, 2 = randomly produced item),
+//   uint16 chance (out of 10000), int32 itemId (or group id / grade id), int16 count,
+//   uint8 groupItemCount, then per group item: int32 itemId, uint8 slots (out of 30).
+void CNpc::BuildDropInfo(char* pBuf, int& index) const
+{
+	// Gold: m_iMoney * myrand(70, 100) / 100, capped like GiveNpcHaveItem().
+	auto capMoney = [](int money)
+	{
+		return (money > 32767) ? 32000 : money;
+	};
+
+	int moneyMin = m_iMoney > 0 ? capMoney(m_iMoney * 70 / 100) : 0;
+	int moneyMax = m_iMoney > 0 ? capMoney(m_iMoney) : 0;
+	if (moneyMin < 0)
+		moneyMin = 0;
+	if (moneyMax < 0)
+		moneyMax = 0;
+
+	SetInt(pBuf, moneyMin, index);
+	SetInt(pBuf, moneyMax, index);
+
+	int countIndex = index;
+	SetByte(pBuf, 0, index);
+
+	int entryCount = 0;
+	for (int i = 0; i < m_pMain->_npcItem.m_nRow; i++)
+	{
+		if (m_pMain->_npcItem.m_ppItem[i][0] != m_iItem)
+			continue;
+
+		for (int j = 1; j + 1 < m_pMain->_npcItem.m_nField; j += 2)
+		{
+			int iItemID = m_pMain->_npcItem.m_ppItem[i][j];
+			int iPer    = m_pMain->_npcItem.m_ppItem[i][j + 1];
+			if (iItemID == 0 || iPer <= 0)
+				continue;
+
+			if (iPer > 10000)
+				iPer = 10000;
+
+			uint8_t kind  = 0;
+			int16_t count = 1;
+			if (j == 1)
+				kind = (iItemID < 100) ? 2 : 1;
+			else if (j == 3)
+				kind = 1;
+			else if (iItemID >= ARROW_MIN && iItemID < ARROW_MAX)
+				count = 20;
+
+			SetByte(pBuf, kind, index);
+			SetShort(pBuf, iPer, index);
+			SetInt(pBuf, iItemID, index);
+			SetShort(pBuf, count, index);
+
+			int groupCountIndex = index;
+			SetByte(pBuf, 0, index);
+
+			if (kind == 1)
+			{
+				const model::MakeItemGroup* makeItemGroup = m_pMain->_makeItemGroupTableMap.GetData(
+					iItemID);
+
+				int distinctIds[MAX_MAKE_ITEM_GROUP_ITEM] {};
+				int slots[MAX_MAKE_ITEM_GROUP_ITEM] {};
+				int distinctCount = 0;
+				if (makeItemGroup != nullptr)
+				{
+					for (int k = 0; k < MAX_MAKE_ITEM_GROUP_ITEM; k++)
+					{
+						int groupItemId = makeItemGroup->Item[k];
+						if (groupItemId == 0)
+							continue;
+
+						int d = 0;
+						while (d < distinctCount && distinctIds[d] != groupItemId)
+							d++;
+
+						if (d == distinctCount)
+							distinctIds[distinctCount++] = groupItemId;
+
+						slots[d]++;
+					}
+				}
+
+				for (int d = 0; d < distinctCount; d++)
+				{
+					SetInt(pBuf, distinctIds[d], index);
+					SetByte(pBuf, slots[d], index);
+				}
+
+				pBuf[groupCountIndex] = static_cast<char>(distinctCount);
+			}
+
+			if (++entryCount >= NPC_HAVE_ITEM_LIST)
+				break;
+		}
+
+		// GiveNpcHaveItem() keeps scanning rows with the same index; the table has a primary key,
+		// so there is only ever one.
+		break;
+	}
+
+	pBuf[countIndex] = static_cast<char>(entryCount);
+}
+
 void CNpc::Yaw2D(float fDirX, float fDirZ, float& fYawResult)
 {
 	if (fDirX >= 0.0f)

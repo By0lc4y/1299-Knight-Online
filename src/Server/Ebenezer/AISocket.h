@@ -48,6 +48,7 @@ public:
 	void RecvBattleEvent(char* pBuf);
 	void RecvNpcEventItem(char* pBuf);
 	void RecvGateOpen(char* pBuf);
+	void RecvNpcDropInfo(char* pBuf);
 };
 
 } // namespace Ebenezer

@@ -57,6 +57,17 @@ BOOL CUITargetBar::SetIDString(const std::string& szID, D3DCOLOR crID)
 	return TRUE;
 }
 
+void CUITargetBar::SetDropInfo(const std::string& szDropInfo)
+{
+	// Set it on the bar and on its parts, so the tooltip shows wherever the cursor is on the bar.
+	SetTooltipText(szDropInfo);
+	for (CN3UIBase* pChild : m_Children)
+	{
+		if (pChild != nullptr)
+			pChild->SetTooltipText(szDropInfo);
+	}
+}
+
 bool CUITargetBar::Load(File& file)
 {
 	if (CN3UIBase::Load(file) == false)

@@ -196,6 +196,10 @@ void CAISocket::Parsing(int /*len*/, char* pData)
 			RecvGateOpen(pData + index);
 			break;
 
+		case AG_NPC_DROP_INFO:
+			RecvNpcDropInfo(pData + index);
+			break;
+
 		default:
 			spdlog::error("AISocket::Parsing: Unhandled opcode {:02X}", command);
 			break;
@@ -1627,6 +1631,89 @@ void CAISocket::RecvNpcEventItem(char* pBuf)
 		return;
 
 	pUser->EventMoneyItemGet(nItemNumber, nCount);
+}
+
+// myko: AIServer's answer to CUser::DropInfoReq(). Items that are missing from the ITEM table
+// are left out here, because RecvNpcGiveItem() silently drops those too.
+// Sent to the client as:
+//   WIZ_DROP_INFO, int16 npcId, int32 moneyMin, int32 moneyMax, uint8 entryCount, then per entry:
+//   uint8 kind (0 = item, 1 = item group, 2 = randomly produced item), uint16 chance (out of 10000),
+//   int32 id, int16 count, uint8 groupItemCount, then per group item: int32 itemId, uint8 slots (of 30).
+void CAISocket::RecvNpcDropInfo(char* pBuf)
+{
+	constexpr int MaxEntries    = 6;
+	constexpr int MaxGroupItems = 30;
+
+	int index                   = 0;
+	int16_t uid                 = GetShort(pBuf, index);
+	int16_t npcId               = GetShort(pBuf, index);
+	int moneyMin                = GetInt(pBuf, index);
+	int moneyMax                = GetInt(pBuf, index);
+	int entryCount              = GetByte(pBuf, index);
+
+	auto pUser                  = _main->GetUserPtr(uid);
+	if (pUser == nullptr || pUser->GetState() != CONNECTION_STATE_GAMESTART)
+		return;
+
+	if (entryCount > MaxEntries)
+		return;
+
+	char sendBuffer[2048] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, WIZ_DROP_INFO, sendIndex);
+	SetShort(sendBuffer, npcId, sendIndex);
+	SetInt(sendBuffer, moneyMin, sendIndex);
+	SetInt(sendBuffer, moneyMax, sendIndex);
+
+	int countIndex = sendIndex;
+	SetByte(sendBuffer, 0, sendIndex);
+
+	int sentEntries = 0;
+	for (int i = 0; i < entryCount; i++)
+	{
+		uint8_t kind    = GetByte(pBuf, index);
+		int chance      = GetShort(pBuf, index);
+		int id          = GetInt(pBuf, index);
+		int16_t count   = GetShort(pBuf, index);
+		int groupCount  = GetByte(pBuf, index);
+		if (groupCount > MaxGroupItems)
+			return;
+
+		int groupIds[MaxGroupItems] {};
+		uint8_t groupSlots[MaxGroupItems] {};
+		int validGroupCount = 0;
+		for (int g = 0; g < groupCount; g++)
+		{
+			int itemId    = GetInt(pBuf, index);
+			uint8_t slots = GetByte(pBuf, index);
+			if (_main->m_ItemTableMap.GetData(itemId) == nullptr)
+				continue;
+
+			groupIds[validGroupCount]   = itemId;
+			groupSlots[validGroupCount] = slots;
+			validGroupCount++;
+		}
+
+		// A plain item that doesn't exist can never drop.
+		if (kind == 0 && _main->m_ItemTableMap.GetData(id) == nullptr)
+			continue;
+
+		SetByte(sendBuffer, kind, sendIndex);
+		SetShort(sendBuffer, chance, sendIndex);
+		SetInt(sendBuffer, id, sendIndex);
+		SetShort(sendBuffer, count, sendIndex);
+		SetByte(sendBuffer, validGroupCount, sendIndex);
+		for (int g = 0; g < validGroupCount; g++)
+		{
+			SetInt(sendBuffer, groupIds[g], sendIndex);
+			SetByte(sendBuffer, groupSlots[g], sendIndex);
+		}
+
+		sentEntries++;
+	}
+
+	sendBuffer[countIndex] = static_cast<char>(sentEntries);
+	pUser->Send(sendBuffer, sendIndex);
 }
 
 void CAISocket::RecvGateOpen(char* pBuf)

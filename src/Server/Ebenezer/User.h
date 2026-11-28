@@ -119,6 +119,7 @@ public:
 
 	double m_fAreaLastTime                  = 0.0; // For Area Damage spells Type 3.
 	double m_fAreaStartTime                 = 0.0;
+	double m_fLastDropInfoTime              = 0.0; // myko: rate limit for WIZ_DROP_INFO
 	uint8_t m_bAreaInterval                 = 0;
 	int m_iAreaMagicID                      = 0;
 
@@ -297,6 +298,7 @@ public:
 	void RecvEditBox(char* pBuf);
 	void ResetEditBox();
 	void ItemUpgradeProcess(char* pBuf);
+	void DropInfoReq(char* pBuf);
 	void ItemUpgrade(char* pBuf);
 	void ItemUpgradeAccesories(char* pBuf);
 	void SendItemUpgradeFailed(e_ItemUpgradeResult resultCode);

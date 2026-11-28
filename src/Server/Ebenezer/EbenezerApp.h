@@ -298,6 +298,9 @@ public:
 	int m_nYear, m_nMonth, m_nDate, m_nHour, m_nMin, m_nWeather, m_nAmount;
 	int m_nCastleCapture;
 
+	// myko: in-game mob drop tooltip. 0 = off, 1 = everyone, 2 = GMs only. ([SETTINGS] DROP_INFO)
+	int m_nDropInfoMode;
+
 	// ~Yookozuna 2002.06.12
 	uint8_t m_byBattleOpen,
 		m_byOldBattleOpen; // 0:전쟁중이 아님, 1:전쟁중(국가간전쟁), 2:눈싸움전쟁

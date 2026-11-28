@@ -156,6 +156,7 @@ protected:
 	bool MsgRecv_UserLookChange(Packet& pkt);       // 겉모습이 바뀐다.. 아이템 착용등
 
 	void MsgRecv_TargetHP(Packet& pkt);
+	void MsgRecv_DropInfo(Packet& pkt);
 
 	void MsgRecv_ZoneChange(Packet& pkt); // 걍 단순한 존 체인지.
 
@@ -288,6 +289,7 @@ public:
 	void MsgSend_ChatSelectTarget(const std::string& szTargetID);                  // 일대일 채팅 상대 정하기.
 	void MsgSend_Regen();
 	bool MsgSend_RequestItemBundleOpen(CPlayerNPC* pCorpse);                       // 아이템 상자를 열거나 시체를 뒤진다..
+	void MsgSend_RequestDropInfo(int16_t siIDTarget);
 	void MsgSend_RequestTargetHP(int16_t siIDTarget, uint8_t byUpdateImmediately); // 0x00 - 점차 늘어나게끔.. 0x01 - 즉시 업데이트..
 	void MsgSend_GameStart();
 	bool MsgSend_NPCEvent(int16_t siIDTarget);

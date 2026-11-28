@@ -231,6 +231,10 @@ void CGameSocket::Parsing(int /*length*/, char* pData)
 			RecvGateOpen(pData + index);
 			break;
 
+		case AG_NPC_DROP_INFO:
+			RecvNpcDropInfo(pData + index);
+			break;
+
 		default:
 			spdlog::error("GameSocket::Parsing: Unhandled opcode {:02X}", bType);
 			break;
@@ -1203,6 +1207,31 @@ void CGameSocket::RecvBattleEvent(char* pBuf)
 				pNpc->ChangeAbility(BATTLEZONE_CLOSE);
 		}
 	}
+}
+
+// myko: Ebenezer asks what a monster can drop (for the in-game drop tooltip).
+// Request:  int16 userId, int16 npcId (with NPC_BAND)
+// Response: AG_NPC_DROP_INFO, int16 userId, int16 npcId, then CNpc::BuildDropInfo() data.
+void CGameSocket::RecvNpcDropInfo(char* pBuf)
+{
+	int index     = 0;
+	int16_t uid   = GetShort(pBuf, index);
+	int16_t npcId = GetShort(pBuf, index);
+
+	if (npcId < NPC_BAND)
+		return;
+
+	CNpc* pNpc = m_pMain->_npcMap.GetData(npcId - NPC_BAND);
+	if (pNpc == nullptr)
+		return;
+
+	char sendBuffer[2048] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, AG_NPC_DROP_INFO, sendIndex);
+	SetShort(sendBuffer, uid, sendIndex);
+	SetShort(sendBuffer, npcId, sendIndex);
+	pNpc->BuildDropInfo(sendBuffer, sendIndex);
+	Send(sendBuffer, sendIndex);
 }
 
 } // namespace AIServer

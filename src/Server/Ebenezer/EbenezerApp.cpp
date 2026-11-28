@@ -61,6 +61,7 @@ EbenezerApp::EbenezerApp(EbenezerLogger& logger) :
 	m_sPartyIndex     = 0;
 
 	m_nCastleCapture  = 0;
+	m_nDropInfoMode   = 1;
 
 	m_bKarusFlag      = 0;
 	m_bElmoradFlag    = 0;
@@ -1238,6 +1239,7 @@ bool EbenezerApp::LoadConfig(CIni& iniFile)
 	m_nServerIndex   = iniFile.GetInt("SG_INFO", "SERVER_INDEX", 1);
 
 	m_nCastleCapture = iniFile.GetInt("CASTLE", "NATION", 1);
+	m_nDropInfoMode  = iniFile.GetInt("SETTINGS", "DROP_INFO", 1);
 	m_nServerNo      = iniFile.GetInt("ZONE_INFO", "MY_INFO", 1);
 	m_nServerGroup   = static_cast<e_ServerGroupType>(iniFile.GetInt("ZONE_INFO", "SERVER_NUM", 0));
 	serverCount      = iniFile.GetInt("ZONE_INFO", "SERVER_COUNT", 1);
