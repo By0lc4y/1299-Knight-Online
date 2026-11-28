@@ -18,6 +18,28 @@ KURULUM VE KULLANIM
    OZELLIKLER: seviye, exp, para, NP, statlar, puan, yetki (GM), bolge.
 5. KAYDET'e bas, sonra oyuna gir.
 
+DROPLAR SEKMESI (moblarin dusurdugu esya ve para)
+- Ustten mob ara (isim veya numara), soldan mobu sec.
+- Para (iMoney): mob oldugunde bu degerin %70 ile %100'u arasi Noah duser (en fazla 32000).
+- Drop listesi: 5 satir, her satir ayri zar atar. Sans % olarak yazilir (100 = her olumde).
+    Satir 1: esya grubu no (1-99 arasi ise mob seviyesine gore rastgele silah/zirh uretilir)
+    Satir 2: esya grubu no
+    Satir 3-5: dogrudan esya no (ok ise 20 adet duser)
+  Esya grubu 30 yuvadan olusur, sans tutarsa biri rastgele secilir (0 = bos yuva, bir sey dusmez).
+  Grup satirini secince icindeki esyalar ve her birinin olum basina sansi asagida gorunur.
+- No veya Sans % hucresine cift tikla, degistir. Sagdaki listeden esya arayip cift tiklayarak da koyabilirsin.
+- Ayni drop listesini birden fazla mob kullanabilir; editor bunu soyler. Sadece bir mobu
+  degistirmek icin 'Bu moba ozel kopya yap'.
+- DROPLARI KAYDET: once kontrol eder (olmayan esya/grup, 0-100 disi sans kabul edilmez).
+  Ilk kayitta orijinal droplarin yedegi alinir; 'Tum droplari orijinale dondur' ile geri donersin.
+- Degisiklikler AIServer ve Ebenezer yeniden baslatilinca gecerli olur.
+
+OYUN ICI DROP BILGISI
+Oyunda bir moba tiklayinca ustte adi ve can bari cikar. Fareyi o barin uzerinde
+kipirdatmadan tut: mobun dusurebilecegi esyalar ve yuzdeleri gorunur.
+Kapatmak icin sunucudaki gameserver.ini dosyasina:  [SETTINGS]  DROP_INFO=0
+(1 = herkes gorur, 2 = sadece GM gorur). Client ve sunucu ayni paketten olmali.
+
 GM KOMUTLARI
 GM olmak icin: Ozellikler sekmesinde Yetki = GM yap ve KAYDET.
 Komutlar oyunda normal sohbet kutusuna yazilir. Buyuk/kucuk harf fark etmez.

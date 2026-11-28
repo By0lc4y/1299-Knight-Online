@@ -38,6 +38,7 @@ namespace KOEditor
         ImageList ilItems;
         InventoryView inv;
         Button btnSave;
+        DropsTab dropsTab;
 
         readonly string[] _args;
 
@@ -147,6 +148,8 @@ namespace KOEditor
             tabs.TabPages.Add(BuildInventoryTab());
             tabs.TabPages.Add(BuildStatsTab());
             tabs.TabPages.Add(BuildGmTab());
+            dropsTab = new DropsTab();
+            tabs.TabPages.Add(dropsTab);
             return tabs;
         }
 
@@ -399,10 +402,11 @@ namespace KOEditor
                 cbZone.Items.Clear();
                 foreach (var z in _db.GetZones()) cbZone.Items.Add(new ZoneOpt { Z = z });
                 RefreshChars();
+                dropsTab.SetDb(_db);
                 SaveSettings();
                 Status("Baglandi. Soldan bir karakter sec.");
             }
-            catch (Exception ex) { _db = null; Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
+            catch (Exception ex) { _db = null; dropsTab.SetDb(null); Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
             finally { Cursor = Cursors.Default; }
         }
 
