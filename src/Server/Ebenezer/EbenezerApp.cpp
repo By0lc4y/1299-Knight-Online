@@ -1460,6 +1460,9 @@ void EbenezerApp::UpdateWeather()
 void EbenezerApp::SetGameTime()
 {
 	CIni& iniFile = IniFile();
+	// Myko: kaydetmeden once dosyayi tekrar oku. Yoksa sunucu acikken elle yapilan degisiklikler
+	// (or. [MYKO] CAST_SURESI) her oyun saatinde bellekteki eski kopyayla ezilip geri donuyordu.
+	iniFile.Load();
 	iniFile.SetInt("TIMER", "YEAR", m_nYear);
 	iniFile.SetInt("TIMER", "MONTH", m_nMonth);
 	iniFile.SetInt("TIMER", "DATE", m_nDate);
