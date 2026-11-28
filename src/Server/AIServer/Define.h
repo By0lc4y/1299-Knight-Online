@@ -10,6 +10,12 @@ namespace AIServer
 {
 
 inline constexpr int USER_DAMAGE_OVERRIDE_GM         = 30'000;
+
+// Myko: buyu / element hasarinda mobun direnci en fazla bu kadar sayilir.
+// Hasar formulu (r / 200) direnc 200'u gecince eksiye donup mobu IYILESTIRIYORDU;
+// bosslarin direnci 255..3000 oldugu icin mage skilleri bosslara hic vurmuyordu.
+// 150 -> en direncli boss bile buyunun ~%25'ini yer.
+inline constexpr int MYKO_NPC_RESIST_CAP = 150;
 inline constexpr int USER_DAMAGE_OVERRIDE_LIMITED_GM = 0;
 inline constexpr int USER_DAMAGE_OVERRIDE_TEST_MODE  = 10'000;
 

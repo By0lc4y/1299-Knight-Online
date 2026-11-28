@@ -130,6 +130,7 @@ public:
 
 	bool MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSkill);
 	void SetSkillCooldown(__TABLE_UPC_SKILL* pSkill);
+	static float MykoSkillSpeed(const __TABLE_UPC_SKILL* pSkill);
 	void MsgRecv_Casting(Packet& pkt);
 	void MsgRecv_Flying(Packet& pkt);
 	void MsgRecv_Effecting(Packet& pkt);

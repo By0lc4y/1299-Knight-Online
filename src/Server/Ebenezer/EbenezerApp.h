@@ -305,6 +305,9 @@ public:
 	// [0] genel (herkes), [1] warrior, [2] rogue, [3] mage, [4] priest. Etkin = genel * sinif / 100.
 	int m_nMykoAttackSpeed[5];
 
+	// myko: ok (okcu skili) atma hizi yuzdesi, [MYKO] OK_HIZI. 100 = normal, 200 = 2 kat hizli.
+	int m_nMykoArrowSpeed;
+
 	/// \brief myko: [MYKO] bolumunu okur (acilista ve +ayar_yenile ile).
 	void LoadMykoSettings(CIni& iniFile);
 

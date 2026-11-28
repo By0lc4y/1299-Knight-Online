@@ -980,8 +980,8 @@ void OperationMessage::AyarYenile()
 
 	const int* v = _main->m_nMykoAttackSpeed;
 	_srcUser->SendGmFeedback(fmt::format("Ayarlar yenilendi. Saldiri hizi: genel %{}  warrior %{}  "
-										 "rogue %{}  mage %{}  priest %{}",
-		v[0], v[1], v[2], v[3], v[4]));
+										 "rogue %{}  mage %{}  priest %{}  ok %{}",
+		v[0], v[1], v[2], v[3], v[4], _main->m_nMykoArrowSpeed));
 }
 
 bool OperationMessage::ParseCommand(const std::string_view command, size_t& key)

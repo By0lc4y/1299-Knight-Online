@@ -18,6 +18,8 @@
 #include "UIPartyOrForce.h"
 #include "UIHotKeyDlg.h"
 
+#include <algorithm>
+
 #include "text_resources.h"
 
 #include <N3Base/N3SndObj.h>
@@ -966,10 +968,22 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 	return false;
 }
 
+// myko: ok skilleri (tablo tipi 2) sunucunun OK_HIZI carpaniyla hizlanir (cast, bekleme, cooldown).
+float CMagicSkillMng::MykoSkillSpeed(const __TABLE_UPC_SKILL* pSkill)
+{
+	if (pSkill == nullptr || s_pPlayer == nullptr)
+		return 1.0f;
+
+	if (pSkill->dw1stTableType != 2 && pSkill->dw2ndTableType != 2)
+		return 1.0f;
+
+	return std::clamp(s_pPlayer->m_fArrowSpeedServer, 0.25f, 4.0f);
+}
+
 void CMagicSkillMng::SetSkillCooldown(__TABLE_UPC_SKILL* pSkill)
 {
 	// Convert iReCastTime (stored in tenths of seconds) to seconds
-	const float fCooldown = static_cast<float>(pSkill->iReCastTime) / 10.0f;
+	const float fCooldown = static_cast<float>(pSkill->iReCastTime) / 10.0f / MykoSkillSpeed(pSkill);
 
 	if (pSkill->iSelfAnimID1 > 0)
 	{
@@ -1524,7 +1538,7 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 		std::string szMsg = fmt::format_text_resource(IDS_SKILL_USE, pSkill->szName);
 		m_pGameProcMain->MsgOutput(szMsg, 0xffffff00);
 		//m_fRecastTime = (float) pSkill->iReCastTime / 10.0f;
-		m_fDelay = 0.3f;
+		m_fDelay = 0.3f / MykoSkillSpeed(pSkill);
 
 		CAPISocket::MP_AddDword(byBuff, iOffset, (int) pSkill->dwID);
 		CAPISocket::MP_AddShort(byBuff, iOffset, (int16_t) s_pPlayer->IDNumber());
@@ -1639,11 +1653,13 @@ void CMagicSkillMng::ProcessCasting()
 		if (pTarget != nullptr)
 			s_pPlayer->RotateTo(pTarget); // 일단 타겟을 향해 방향을 돌린다..
 
-		//캐스팅 성공적으로 완료...
-		float fCastingTime = ((float) pSkill->iCastTime) / 10.0f * s_pPlayer->m_fAttackDelta;
-
 		if (pSkill != nullptr)
 		{
+			//캐스팅 성공적으로 완료...
+			const float fSpeed         = MykoSkillSpeed(pSkill);
+			s_pPlayer->m_fSpellAniSpeed = fSpeed;
+			float fCastingTime          = ((float) pSkill->iCastTime) / 10.0f * s_pPlayer->m_fAttackDelta / fSpeed;
+
 			bool bSuccess = false;
 			if (s_pPlayer->m_fCastingTime >= fCastingTime && s_pPlayer->State() == PSA_SPELLMAGIC && s_pPlayer->StateMove() == PSM_STOP)
 			{
