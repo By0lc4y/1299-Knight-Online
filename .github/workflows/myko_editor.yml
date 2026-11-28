@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'tools/KOEditor/**'
+      - 'docs/GM_Komutlari.txt'
       - '.github/workflows/myko_editor.yml'
   workflow_dispatch:
 

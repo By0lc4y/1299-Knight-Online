@@ -24,6 +24,10 @@ namespace KOEditor
         Rectangle _trash;
         readonly Dictionary<int, Bitmap> _icons = new Dictionary<int, Bitmap>();
         readonly ToolTip _tip = new ToolTip { InitialDelay = 250, ReshowDelay = 100, AutoPopDelay = 15000 };
+        ItemTipPopup _pop;
+        // oyundaki "Weight" ve para yazilarinin yeri (ka/el_inventory_us.uif: text_weight, text_gold)
+        Rectangle _weightRc = new Rectangle(14, 320, 170, 18), _goldRc = new Rectangle(238, 321, 110, 15);
+        Rectangle _charRc = new Rectangle(12, 48, 176, 260);
         int _hover = -1, _dropTarget = -1;
         bool _dropOk;
         Point _downAt; int _downSlot = -1;
@@ -69,6 +73,7 @@ namespace KOEditor
             for (int i = 0; i < Db.BagSlots; i++) _rects[Db.EquipSlots + i] = new Rectangle(DefInvX[i % 7] + 2, DefInvY[i / 7], 45, 45);
             _trash = new Rectangle(DefTrash[0] + 2, DefTrash[1], 45, 45);
             _size = new Size(366, 578); _origin = new Point(-2, 0);
+            _weightRc = new Rectangle(14, 320, 170, 18); _goldRc = new Rectangle(238, 321, 110, 15);
 
             if (ui != null && cd != null)
             {
@@ -77,6 +82,12 @@ namespace KOEditor
                 foreach (var n in UiRender.All(ui))
                 {
                     int idx;
+                    if (n.Type == UiNode.TString && (n.Id == "text_weight" || n.Id == "text_gold"))
+                    {
+                        var trc = new Rectangle(n.L - _origin.X, n.T - _origin.Y, n.R - n.L, n.B - n.T);
+                        if (n.Id == "text_weight") _weightRc = trc; else _goldRc = trc;
+                        continue;
+                    }
                     if (n.Type != UiNode.TArea || !int.TryParse(n.Id, out idx)) continue;
                     var rc = new Rectangle(n.L - _origin.X, n.T - _origin.Y, n.R - n.L, n.B - n.T);
                     if (n.AreaType == UiNode.AreaSlot)
@@ -158,10 +169,60 @@ namespace KOEditor
                 using (var p = new Pen(_dropOk ? Color.LimeGreen : Color.Red, 2)) g.DrawRectangle(p, rc.X, rc.Y, rc.Width - 1, rc.Height - 1);
             }
 
+            PaintStatus(g);
+
             if (Char == null)
                 TextRenderer.DrawText(g, "Soldan bir karakter sec", Font, new Rectangle(10, 150, 180, 40), Color.Gainsboro,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak);
         }
+
+        // Oyundaki gibi: Agirlik x / y ve para. Max agirlik sunucudaki gibi (STR + esya STR bonusu) * 50.
+        public void Totals(out double weight, out double maxWeight)
+        {
+            weight = 0; maxWeight = 0;
+            if (Char == null) return;
+            int strBonus = 0;
+            for (int i = 0; i < Db.SlotTotal; i++)
+            {
+                var sl = Char.Slots[i];
+                if (sl.IsEmpty) continue;
+                var it = Lookup(sl.ItemId);
+                if (it == null) continue;
+                weight += it.Weight * (it.Countable != 0 ? Math.Max(1, (int)sl.Count) : 1);
+                if (i < Db.EquipSlots && it.Bonus != null && it.Bonus.Length > 0) strBonus += it.Bonus[0];
+            }
+            weight /= 10.0;
+            maxWeight = (Char.Str + strBonus) * 50 / 10.0;
+        }
+
+        void PaintStatus(Graphics g)
+        {
+            if (Char == null) return;
+            double w, mw;
+            Totals(out w, out mw);
+            using (var f = new Font("Tahoma", 8.5f))
+            using (var fb = new Font("Tahoma", 8.5f, FontStyle.Bold))
+            {
+                if (_bg == null)
+                {
+                    using (var b = new SolidBrush(Color.FromArgb(20, 18, 16)))
+                    { g.FillRectangle(b, _weightRc); g.FillRectangle(b, _goldRc); }
+                    TextRenderer.DrawText(g, "Noah", f, new Point(_goldRc.X - 36, _goldRc.Y), Color.FromArgb(214, 178, 96));
+                }
+                var wc = w > mw ? Color.FromArgb(255, 90, 70) : Color.FromArgb(235, 235, 235);
+                TextRenderer.DrawText(g, "Agirlik : " + w.ToString("0.0") + " / " + mw.ToString("0.0"), f, _weightRc, wc,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, Char.Gold.ToString("N0"), fb, _goldRc, Color.FromArgb(255, 230, 150),
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.NoPrefix);
+                // karakter cercevesinde ad / sinif / seviye
+                var top = new Rectangle(_charRc.X, _charRc.Y + 4, _charRc.Width, 18);
+                TextRenderer.DrawText(g, Char.Name, fb, top, Color.FromArgb(255, 230, 150), TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
+                top.Y += 16;
+                TextRenderer.DrawText(g, "Lv " + Char.Level + "  " + ClassLabel(Char.Class), f, top, Color.Gainsboro, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
+            }
+        }
+
+        public Func<short, string> ClassLabel = c => c.ToString();
 
         void PaintFallbackFrame(Graphics g)
         {
@@ -220,11 +281,13 @@ namespace KOEditor
                 _hover = s;
                 Invalidate();
                 string tip = "";
+                HidePopup();
                 if (s == Trash) tip = "Cop kutusu: esyayi buraya surukleyip birakirsan silinir.";
                 else if (s >= 0 && Char != null)
                 {
                     var sl = Char.Slots[s];
-                    tip = ItemInfo.SlotName(s) + (sl.IsEmpty ? " (bos)" : "\r\n\r\n" + ItemInfo.Describe(Lookup(sl.ItemId), sl));
+                    if (sl.IsEmpty) tip = ItemInfo.SlotName(s) + " (bos)";
+                    else ShowPopup(sl, e.Location);
                 }
                 _tip.SetToolTip(this, tip);
             }
@@ -233,17 +296,38 @@ namespace KOEditor
             {
                 int from = _downSlot;
                 _downSlot = -1;
+                HidePopup();
                 var data = new DataObject();
                 data.SetData(DragFmt, from);
                 DoDragDrop(data, DragDropEffects.Move);
             }
         }
 
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = -1; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = -1; HidePopup(); Invalidate(); }
+
+        void ShowPopup(InvSlot sl, Point at)
+        {
+            try
+            {
+                if (_pop == null || _pop.IsDisposed) _pop = new ItemTipPopup();
+                _pop.View.SetItem(Lookup(sl.ItemId), sl, Char, Icon(sl.ItemId));
+                _pop.ShowAt(this, PointToScreen(at));
+            }
+            catch { }
+        }
+
+        public void HidePopup() { if (_pop != null && !_pop.IsDisposed && _pop.Visible) _pop.Hide(); }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _pop != null) _pop.Dispose();
+            base.Dispose(disposing);
+        }
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
+            HidePopup();
             int s = SlotAt(e.Location);
             if (e.Button == MouseButtons.Left) { _downAt = e.Location; _downSlot = s; }
             if (e.Button == MouseButtons.Right && s >= 0 && Char != null && !Char.Slots[s].IsEmpty)

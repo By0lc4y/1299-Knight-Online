@@ -17,4 +17,7 @@
     <Reference Include="System.Drawing" />
     <Reference Include="System.Data" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\docs\GM_Komutlari.txt" LogicalName="KOEditor.GM_Komutlari.txt" />
+  </ItemGroup>
 </Project>

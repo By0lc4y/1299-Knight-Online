@@ -74,17 +74,17 @@ namespace KOEditor
 
         Control BuildMobList()
         {
-            lvMobs = new ListView { Dock = DockStyle.Left, Width = 300, View = View.Details, FullRowSelect = true, HideSelection = false,
+            lvMobs = new ListView { Dock = DockStyle.Left, Width = 340, ShowItemToolTips = true, View = View.Details, FullRowSelect = true, HideSelection = false,
                 MultiSelect = false, BackColor = GridBg, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
-            lvMobs.Columns.Add("No", 50);
             lvMobs.Columns.Add("Mob", 120);
-            lvMobs.Columns.Add("Sv", 36);
+            lvMobs.Columns.Add("Kod", 70);
+            lvMobs.Columns.Add("Sv", 44);
             lvMobs.Columns.Add("Para", 46);
             lvMobs.Columns.Add("Liste", 42);
             lvMobs.SelectedIndexChanged += (s, e) => {
                 if (lvMobs.SelectedItems.Count == 0) return;
                 var m = (MobRow)lvMobs.SelectedItems[0].Tag;
-                if (_mob != null && m.Sid == _mob.Sid) return;
+                if (_mob != null && m.Sid == _mob.Sid && m.Codes == _mob.Codes) return;
                 if (!ConfirmDiscard()) return;
                 LoadMob(m);
             };
@@ -146,7 +146,7 @@ namespace KOEditor
             btnCopy.Click += (s, e) => MakePrivateCopy();
             row2.Controls.Add(btnCopy);
 
-            lblShared = new Label { Dock = DockStyle.Top, Height = 34, ForeColor = Color.FromArgb(230, 170, 90) };
+            lblShared = new Label { Dock = DockStyle.Top, Height = 48, ForeColor = Color.FromArgb(230, 170, 90) };
 
             gSlots = MakeGrid();
             gSlots.Dock = DockStyle.Top;
@@ -246,7 +246,7 @@ namespace KOEditor
                 lvMobs.BeginUpdate();
                 lvMobs.Items.Clear();
                 foreach (var m in _drops.SearchMobs(tbMob.Text.Trim()))
-                    lvMobs.Items.Add(new ListViewItem(new[] { m.Sid.ToString(), m.Name, m.Level.ToString(), m.Money.ToString(), m.DropTable.ToString() }) { Tag = m });
+                    lvMobs.Items.Add(new ListViewItem(new[] { m.Name, m.Codes, m.Level == m.LevelMax ? m.Level.ToString() : m.Level + "-" + m.LevelMax, m.Money.ToString(), m.DropTable.ToString() }) { Tag = m, ToolTipText = "Oyundaki kodlar: " + m.Codes });
                 lvMobs.EndUpdate();
                 Info(lvMobs.Items.Count + " mob bulundu (en fazla 500 gosterilir).");
             }
@@ -283,7 +283,7 @@ namespace KOEditor
             {
                 _loading = true;
                 _mob = m;
-                lblMob.Text = m.Name + "   (no " + m.Sid + ", seviye " + m.Level + ")";
+                lblMob.Text = m.Name + "   (oyun kodu: " + m.Codes + ", seviye " + (m.Level == m.LevelMax ? m.Level.ToString() : m.Level + "-" + m.LevelMax) + ")";
                 nMoney.Value = Math.Max(0, Math.Min(DropDb.MoneyMax, m.Money));
                 nTable.Value = Math.Max(0, (int)m.DropTable);
                 SetEnabled(true);
@@ -318,8 +318,21 @@ namespace KOEditor
 
         void UpdateShared()
         {
+            UpdateSharedCore();
+            if (_mob != null && _mob.Sids != null && _mob.Sids.Length > 1)
+            {
+                string v = "Bu isimde " + _mob.Sids.Length + " mob var (kodlar " + _mob.Codes + "). KAYDET hepsine ayni parayi ve listeyi yazar.";
+                if (_mob.TableMixed) v += " (Simdi farkli listeler kullaniyorlar, ekranda ilkininki var.)";
+                if (_mob.MoneyMin != _mob.MoneyMax) v += " (Paralari simdi " + _mob.MoneyMin + "-" + _mob.MoneyMax + ".)";
+                lblShared.Text = v + "\r\n" + lblShared.Text;
+            }
+        }
+
+        void UpdateSharedCore()
+        {
             if (_table.Index == 0) { lblShared.Text = "Liste no 0: bu mob esya dusurmez (sadece para)."; return; }
-            var users = _drops.MobsUsingTable(_table.Index).Where(x => x.Sid != _mob.Sid).ToList();
+            var users = _drops.MobsUsingTable(_table.Index).Where(x => !_mob.Has(x.Sid))
+                .GroupBy(x => x.Name).Select(g => g.First()).ToList();
             if (!_table.Exists) lblShared.Text = "Yeni liste (henuz kaydedilmedi).";
             else if (users.Count == 0) lblShared.Text = "Bu listeyi sadece bu mob kullaniyor.";
             else lblShared.Text = "DIKKAT: Bu listeyi " + users.Count + " mob daha kullaniyor (" +
@@ -596,7 +609,7 @@ namespace KOEditor
                 var warn = new List<string>();
                 if (_table.Index != 0 && _table.Exists)
                 {
-                    int others = _drops.MobsUsingTable(_table.Index).Count(x => x.Sid != _mob.Sid);
+                    int others = _drops.MobsUsingTable(_table.Index).Count(x => !_mob.Has(x.Sid));
                     if (others > 0) warn.Add("Drop listesi " + _table.Index + " baska " + others + " mob tarafindan da kullaniliyor, onlar da degisecek.");
                 }
                 if (_groupDirty)
@@ -609,7 +622,7 @@ namespace KOEditor
 
                 Cursor = Cursors.WaitCursor;
                 int money = (int)nMoney.Value;
-                bool backedUp = _drops.Save(_mob.Sid, money, _table, _groupDirty ? _groupNum : 0, _groupDirty ? _group : null);
+                bool backedUp = _drops.Save(_mob.Sids ?? new[] { _mob.Sid }, money, _table, _groupDirty ? _groupNum : 0, _groupDirty ? _group : null);
                 _mob.Money = money;
                 _mob.DropTable = _table.Index;
                 _table.Exists = true;
@@ -617,7 +630,7 @@ namespace KOEditor
                 UpdateSaveButton();
                 UpdateShared();
                 foreach (ListViewItem li in lvMobs.Items)
-                    if (((MobRow)li.Tag).Sid == _mob.Sid) { li.SubItems[3].Text = money.ToString(); li.SubItems[4].Text = _table.Index.ToString(); }
+                    if (li.Tag == _mob) { li.SubItems[3].Text = money.ToString(); li.SubItems[4].Text = _table.Index.ToString(); }
                 Info("Kaydedildi" + (backedUp ? " (ilk kayit oldugu icin orijinal droplarin yedegi alindi)" : "") +
                      ". Gecerli olmasi icin sunucuyu yeniden baslat.");
             }

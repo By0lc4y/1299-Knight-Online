@@ -26,6 +26,7 @@ namespace KOEditor
         public int Exp, Loyalty, Gold, PX, PZ, PY;
         public byte[] RawItems;   // orijinal strItem baytlari
         public byte[] RawSerials; // orijinal strSerial baytlari
+        public byte[] Skill = new byte[9];  // strSkill (sunucu 9 bayt okur): [0] bos skill puani, [5][6][7] agaclar, [8] master
         public InvSlot[] Slots = new InvSlot[Db.SlotTotal];
     }
 
@@ -34,7 +35,9 @@ namespace KOEditor
         public int Num;
         public string Name;
         public byte Kind, Slot, Countable, ReqLevel, Race, ClassReq;
-        public short Duration, Damage, Ac, Delay;
+        public short Duration, Damage, Ac, Delay, Range, Weight;
+        public byte ItemType, ReqStr, ReqSta, ReqDex, ReqIntel, ReqCha;
+        public int SellPrice;
         public int[] Bonus = new int[ItemInfo.Bonuses.Length]; // ItemInfo.Bonuses sirasiyla
         public override string ToString() { return Num + "  " + Name; }
     }
@@ -100,6 +103,7 @@ namespace KOEditor
             const string sql = @"SELECT u.Nation, u.Race, u.Class, u.[Level], u.Exp, u.Loyalty, u.Strong, u.Sta, u.Dex,
  u.Intel, u.Cha, u.Authority, u.Points, u.Gold, u.Zone, u.PX, u.PZ, u.PY,
  CAST(u.strItem AS varbinary(400)), CAST(u.strSerial AS varbinary(400)),
+ CAST(u.strSkill AS varbinary(10)),
  (SELECT TOP 1 a.strAccountID FROM ACCOUNT_CHAR a WHERE a.strCharID1=u.strUserId OR a.strCharID2=u.strUserId OR a.strCharID3=u.strUserId)
  FROM USERDATA u WHERE u.strUserId=@n";
             using (var c = Open())
@@ -119,7 +123,8 @@ namespace KOEditor
                     ci.PX = r.GetInt32(15); ci.PZ = r.GetInt32(16); ci.PY = r.GetInt32(17);
                     ci.RawItems = r.IsDBNull(18) ? new byte[0] : (byte[])r[18];
                     ci.RawSerials = r.IsDBNull(19) ? new byte[0] : (byte[])r[19];
-                    ci.Account = r.IsDBNull(20) ? "" : r.GetString(20).TrimEnd();
+                    if (!r.IsDBNull(20)) { var sk = (byte[])r[20]; Array.Copy(sk, ci.Skill, Math.Min(sk.Length, ci.Skill.Length)); }
+                    ci.Account = r.IsDBNull(21) ? "" : r.GetString(21).TrimEnd();
                     DecodeSlots(ci);
                     return ci;
                 }
@@ -183,7 +188,7 @@ namespace KOEditor
         {
             const string sql = @"UPDATE USERDATA SET [Level]=@lv, Exp=@exp, Loyalty=@np, Strong=@str, Sta=@sta, Dex=@dex,
  Intel=@int, Cha=@cha, Authority=@auth, Points=@pts, Gold=@gold, Zone=@zone, PX=@px, PZ=@pz, PY=@py,
- strItem=CAST(@items AS varchar(400)), strSerial=CAST(@ser AS varchar(400)), UpdateTime=GETDATE()
+ strItem=CAST(@items AS varchar(400)), strSerial=CAST(@ser AS varchar(400)), Class=@cls, strSkill=CAST(@skill AS varchar(10)), UpdateTime=GETDATE()
  WHERE strUserId=@n";
             using (var c = Open())
             using (var cmd = new SqlCommand(sql, c))
@@ -206,6 +211,8 @@ namespace KOEditor
                 p.Add("@py", SqlDbType.Int).Value = ci.PY;
                 p.Add("@items", SqlDbType.VarBinary, 400).Value = EncodeItems(ci);
                 p.Add("@ser", SqlDbType.VarBinary, 400).Value = EncodeSerials(ci);
+                p.Add("@cls", SqlDbType.SmallInt).Value = ci.Class;
+                p.Add("@skill", SqlDbType.VarBinary, 10).Value = ci.Skill;
                 p.Add("@n", SqlDbType.VarChar, 21).Value = ci.Name;
                 if (cmd.ExecuteNonQuery() != 1) throw new Exception("Karakter bulunamadi: " + ci.Name);
             }
@@ -249,7 +256,8 @@ namespace KOEditor
         }
 
         static readonly string ItemCols = "Num, strName, Kind, Slot, Countable, Duration, ReqLevel, Race, Class, Damage, Ac, Delay, " +
-            string.Join(", ", ItemInfo.Bonuses.Select(b => "[" + b.Column + "]").ToArray());
+            string.Join(", ", ItemInfo.Bonuses.Select(b => "[" + b.Column + "]").ToArray()) +
+            ", [Range], Weight, ItemType, ReqStr, ReqSta, ReqDex, ReqIntel, ReqCha, SellPrice";
 
         private static ItemRow ReadItem(SqlDataReader r)
         {
@@ -261,6 +269,12 @@ namespace KOEditor
                 Damage = r.GetInt16(9), Ac = r.GetInt16(10), Delay = r.GetInt16(11)
             };
             for (int i = 0; i < it.Bonus.Length; i++) it.Bonus[i] = Convert.ToInt32(r.GetValue(12 + i));
+            int o = 12 + it.Bonus.Length;
+            it.Range = Convert.ToInt16(r.GetValue(o)); it.Weight = Convert.ToInt16(r.GetValue(o + 1));
+            it.ItemType = Convert.ToByte(r.GetValue(o + 2)); it.ReqStr = Convert.ToByte(r.GetValue(o + 3));
+            it.ReqSta = Convert.ToByte(r.GetValue(o + 4)); it.ReqDex = Convert.ToByte(r.GetValue(o + 5));
+            it.ReqIntel = Convert.ToByte(r.GetValue(o + 6)); it.ReqCha = Convert.ToByte(r.GetValue(o + 7));
+            it.SellPrice = Convert.ToInt32(r.GetValue(o + 8));
             return it;
         }
 

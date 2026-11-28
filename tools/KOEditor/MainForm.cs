@@ -39,12 +39,19 @@ namespace KOEditor
         NumericUpDown nMinBonus;
         PictureBox pbItem;
         Label lblItemInfo;
+        ItemTipView tipItem;
         CheckBox chkFreeHands;
         ImageList ilItems;
         InventoryView inv;
         Button btnSave;
         DropsTab dropsTab;
         SpawnTab spawnTab;
+        BulkTab bulkTab;
+        UpgradeTab upgradeTab;
+        ComboBox cbTier;
+        CheckBox chkMaster;
+        NumericUpDown nSkFree, nSk1, nSk2, nSk3, nSkM;
+        Label lblSk1, lblSk2, lblSk3, lblSkInfo;
         ServerTab serverTab;
 
         readonly string[] _args;
@@ -157,6 +164,12 @@ namespace KOEditor
             tabs.TabPages.Add(BuildGmTab());
             dropsTab = new DropsTab();
             tabs.TabPages.Add(dropsTab);
+            bulkTab = new BulkTab();
+            bulkTab.IconOf = id => inv.Icon(id);
+            tabs.TabPages.Add(bulkTab);
+            upgradeTab = new UpgradeTab();
+            upgradeTab.NamesOf = ids => _db == null ? new Dictionary<int, string>() : _db.GetItems(ids).ToDictionary(kv => kv.Key, kv => kv.Value.Name);
+            tabs.TabPages.Add(upgradeTab);
             spawnTab = new SpawnTab();
             tabs.TabPages.Add(spawnTab);
             serverTab = new ServerTab(Path.GetDirectoryName(SettingsPath));
@@ -171,6 +184,7 @@ namespace KOEditor
             var invHost = new Panel { Dock = DockStyle.Left, Width = 390, AutoScroll = true, BackColor = DarkBg, Padding = new Padding(10) };
             inv = new InventoryView { Location = new Point(10, 10) };
             inv.Lookup = Lookup;
+            inv.ClassLabel = c => ClassName(c);
             inv.NewItemCount = () => (int)nNewCount.Value;
             inv.Changed += () => { MarkDirty(); };
             inv.Message += m => Status(m);
@@ -209,10 +223,14 @@ namespace KOEditor
             rowB.Controls.Add(nMinBonus);
 
             // Secili esyanin buyuk simgesi ve tum ozellikleri
-            var detail = new Panel { Dock = DockStyle.Bottom, Height = 210, Padding = new Padding(0, 6, 0, 0) };
-            pbItem = new PictureBox { Dock = DockStyle.Left, Width = 76, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.FromArgb(24, 22, 20) };
-            lblItemInfo = new Label { Dock = DockStyle.Fill, ForeColor = Color.Gainsboro, Padding = new Padding(8, 0, 0, 0),
-                Text = "Listeden bir esya sec: simgesi ve tum ozellikleri burada gorunur." };
+            // oyundaki bilgi kutusu gibi (renkli ad, agirlik, dayaniklilik, yesil bonuslar, gereksinimler)
+            var detail = new Panel { Dock = DockStyle.Bottom, Height = 250, Padding = new Padding(0, 6, 0, 0) };
+            pbItem = new PictureBox { Dock = DockStyle.Left, Width = 96, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.FromArgb(24, 22, 20) };
+            var tipHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = DarkBg, Padding = new Padding(8, 0, 0, 0) };
+            tipItem = new ItemTipView { Location = new Point(8, 0), EmptyText = "Listeden bir esya sec: simgesi ve oyundaki gibi bilgi kutusu burada gorunur.", Size = new Size(380, 60) };
+            lblItemInfo = new Label { Dock = DockStyle.Top, Height = 0, ForeColor = Color.Orange, AutoSize = false };
+            tipHost.Controls.Add(tipItem);
+            detail.Controls.Add(tipHost);
             detail.Controls.Add(lblItemInfo);
             detail.Controls.Add(pbItem);
 
@@ -317,14 +335,121 @@ namespace KOEditor
             g3.Controls.Add(new Label { Location = new Point(14, 96), Size = new Size(395, 60), ForeColor = Color.DarkGray,
                 Text = "Bolge degisirse karakter o bolgenin baslangic noktasina konur. Takilan karakteri kurtarmak icin Moradon'u sec. GM komutlari icin 'GM Komutlari' sekmesine bak." });
 
-            page.Controls.Add(g1); page.Controls.Add(g2); page.Controls.Add(g3);
+            var g4 = Group("Skill ve meslek (master)", 390, 192, 420, 330);
+            cbTier = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220 };
+            cbTier.SelectedIndexChanged += (s, e) => { if (_loading) return; TierChanged(); MarkDirty(); };
+            AddRow(g4, 0, "Meslek kademesi", cbTier);
+            chkMaster = new CheckBox { Text = "MASTER ACIK", AutoSize = true, ForeColor = Gold, Font = new Font(Font, FontStyle.Bold) };
+            chkMaster.CheckedChanged += (s, e) => {
+                if (_loading || _cur == null) return;
+                cbTier.SelectedIndex = chkMaster.Checked ? 2 : (cbTier.SelectedIndex == 2 ? 1 : cbTier.SelectedIndex);
+            };
+            AddRow(g4, 1, "Master (2. meslek)", chkMaster);
+            AddRow(g4, 2, "Bos skill puani", nSkFree = Num(0, 255));
+            lblSk1 = SkRow(g4, 3, "Agac 1", nSk1 = Num(0, 255));
+            lblSk2 = SkRow(g4, 4, "Agac 2", nSk2 = Num(0, 255));
+            lblSk3 = SkRow(g4, 5, "Agac 3", nSk3 = Num(0, 255));
+            SkRow(g4, 6, "Master agaci", nSkM = Num(0, 255));
+            foreach (var n in new[] { nSkFree, nSk1, nSk2, nSk3, nSkM }) { n.Width = 80; n.ValueChanged += (s, e) => UpdateSkillInfo(); }
+            nLevel.ValueChanged += (s, e) => UpdateSkillInfo();
+            var bFix = Btn("Bos puani seviyeye gore hesapla", 210);
+            bFix.Location = new Point(14, 252); bFix.Click += (s, e) => FixSkillPoints(false); g4.Controls.Add(bFix);
+            var bReset = Btn("Skilleri sifirla", 170);
+            bReset.Location = new Point(232, 252); bReset.Click += (s, e) => FixSkillPoints(true); g4.Controls.Add(bReset);
+            lblSkInfo = new Label { Location = new Point(14, 288), Size = new Size(395, 36), ForeColor = Color.DarkGray };
+            g4.Controls.Add(lblSkInfo);
+
+            page.Controls.Add(g1); page.Controls.Add(g2); page.Controls.Add(g3); page.Controls.Add(g4);
             return page;
+        }
+
+        Label SkRow(GroupBox g, int row, string label, NumericUpDown n)
+        {
+            var l = new Label { Text = label, Location = new Point(14, 28 + row * 32), Size = new Size(165, 20), ForeColor = Color.Gainsboro };
+            g.Controls.Add(l);
+            n.Location = new Point(180, 25 + row * 32);
+            g.Controls.Add(n);
+            return l;
+        }
+
+        // ---- meslek / skill ----
+        // Sinif: ulus*100 + (1-4 temel, 5/7/9/11 birinci meslek, 6/8/10/12 master)
+        static int JobGroup(short cls) { int c = cls % 100; return c <= 4 ? c : (c - 3) / 2; }
+        static int Tier(short cls) { int c = cls % 100; return c <= 4 ? 0 : (c % 2 == 1 ? 1 : 2); }
+        static short ClassFor(short cls, int tier)
+        {
+            int g = JobGroup(cls); int nat = cls / 100 * 100;
+            if (g < 1 || g > 4) return cls;
+            return (short)(nat + (tier == 0 ? g : 3 + g * 2 + (tier == 2 ? 1 : 0)));
+        }
+
+        static readonly string[][] TreeNames = {
+            new[] { "Saldiri", "Savunma", "Ofke" },
+            new[] { "Okculuk", "Suikast", "Kesif" },
+            new[] { "Ates", "Buz", "Yildirim" },
+            new[] { "Sifa", "Guclendirme", "Lanet" } };
+
+        void FillTiers(short cls)
+        {
+            cbTier.Items.Clear();
+            for (int t = 0; t < 3; t++)
+            {
+                short c = ClassFor(cls, t);
+                cbTier.Items.Add((t == 0 ? "Temel: " : t == 1 ? "1. meslek: " : "Master: ") + ClassName(c) + "  (" + c + ")");
+            }
+            cbTier.SelectedIndex = Tier(cls);
+            chkMaster.Checked = Tier(cls) == 2;
+            int g = JobGroup(cls);
+            var names = g >= 1 && g <= 4 ? TreeNames[g - 1] : new[] { "1", "2", "3" };
+            lblSk1.Text = "Agac 1 (" + names[0] + ")"; lblSk2.Text = "Agac 2 (" + names[1] + ")"; lblSk3.Text = "Agac 3 (" + names[2] + ")";
+        }
+
+        void TierChanged()
+        {
+            if (_cur == null) return;
+            int t = cbTier.SelectedIndex;
+            _loading = true;
+            chkMaster.Checked = t == 2;
+            if (t != 2 && nSkM.Value > 0)
+            {
+                // master kapaninca master agacindaki puanlar bos puana geri doner
+                nSkFree.Value = Math.Min(255, nSkFree.Value + nSkM.Value);
+                nSkM.Value = 0;
+            }
+            nSkM.Enabled = t == 2;
+            _loading = false;
+            UpdateSkillInfo();
+        }
+
+        void FixSkillPoints(bool reset)
+        {
+            if (_cur == null) return;
+            int lvl = (int)nLevel.Value;
+            int total = Math.Max(0, (lvl - 9) * 2);
+            if (reset) { nSk1.Value = 0; nSk2.Value = 0; nSk3.Value = 0; nSkM.Value = 0; }
+            int used = (int)(nSk1.Value + nSk2.Value + nSk3.Value + nSkM.Value);
+            nSkFree.Value = Math.Max(0, Math.Min(255, total - used));
+            UpdateSkillInfo();
+            MarkDirty();
+        }
+
+        void UpdateSkillInfo()
+        {
+            if (lblSkInfo == null || _cur == null) return;
+            int lvl = (int)nLevel.Value;
+            int total = Math.Max(0, (lvl - 9) * 2);
+            int sum = (int)(nSkFree.Value + nSk1.Value + nSk2.Value + nSk3.Value + nSkM.Value);
+            string warn = "";
+            foreach (var n in new[] { nSk1, nSk2, nSk3, nSkM }) if (n.Value > lvl) warn = "  DIKKAT: bir agac seviyeden (" + lvl + ") buyuk olamaz.";
+            lblSkInfo.Text = "Seviye " + lvl + " icin oyunun verdigi toplam: " + total + ".  Su an toplam: " + sum + "." + warn +
+                (cbTier.SelectedIndex == 2 ? "" : "  Master agaci sadece master acikken kullanilir.");
+            lblSkInfo.ForeColor = warn != "" || sum > total ? Color.Orange : Color.DarkGray;
         }
 
         TabPage BuildGmTab()
         {
             var page = new TabPage("  GM Komutlari (OKU)  ") { BackColor = DarkBg, Padding = new Padding(10) };
-            var notes = new Label { Dock = DockStyle.Top, Height = 96, Text = GmCommands.Notes, ForeColor = Color.Gainsboro };
+            var notes = new Label { Dock = DockStyle.Top, Height = 150, Text = GmCommands.Notes + "\r\nBir satira cift tiklarsan ornek panoya kopyalanir.", ForeColor = Color.Gainsboro };
             var lv = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BackColor = Color.FromArgb(24, 22, 20),
                 ForeColor = Color.White, ShowGroups = true, BorderStyle = BorderStyle.FixedSingle };
             lv.Columns.Add("Komut", 190);
@@ -342,7 +467,7 @@ namespace KOEditor
             lv.DoubleClick += (s, e) => {
                 if (lv.SelectedItems.Count == 0) return;
                 var c = (GmCommands.Cmd)lv.SelectedItems[0].Tag;
-                try { Clipboard.SetText(c.Example.Trim('"')); Status("Panoya kopyalandi: " + c.Example); } catch { }
+                try { Clipboard.SetText(c.Example); Status("Panoya kopyalandi: " + c.Example); } catch { }
             };
             page.Controls.Add(lv);
             page.Controls.Add(notes);
@@ -452,10 +577,12 @@ namespace KOEditor
                 RefreshChars();
                 dropsTab.SetDb(_db);
                 spawnTab.SetDb(_db);
+                bulkTab.SetDb(_db);
+                upgradeTab.SetDb(_db);
                 SaveSettings();
                 Status("Baglandi. Soldan bir karakter sec.");
             }
-            catch (Exception ex) { _db = null; dropsTab.SetDb(null); spawnTab.SetDb(null); Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
+            catch (Exception ex) { _db = null; dropsTab.SetDb(null); spawnTab.SetDb(null); bulkTab.SetDb(null); upgradeTab.SetDb(null); Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
             finally { Cursor = Cursors.Default; }
         }
 
@@ -510,12 +637,15 @@ namespace KOEditor
 
         static decimal Clamp(decimal v, decimal min, decimal max) { return v < min ? min : (v > max ? max : v); }
 
+        static readonly string[] KarusJobs = { "?", "Warrior", "Rogue", "Wizard", "Priest", "Berserker", "Guardian", "Hunter", "Penetrator", "Sorcerer", "Necromancer", "Shaman", "Dark Priest" };
+        static readonly string[] ElmoJobs = { "?", "Warrior", "Rogue", "Wizard", "Priest", "Blade", "Protector", "Ranger", "Assassin", "Mage", "Enchanter", "Cleric", "Druid" };
+
         static string ClassName(short cls)
         {
             int c = cls % 100;
-            string b = (c == 1 || c == 5 || c == 6) ? "Savasci" : (c == 2 || c == 7 || c == 8) ? "Rogue"
-                : (c == 3 || c == 9 || c == 10) ? "Buyucu" : (c == 4 || c == 11 || c == 12) ? "Rahip" : "?";
-            return b + (c >= 5 ? " (usta)" : "");
+            if (c < 1 || c > 12) return "Sinif " + cls;
+            string n = (cls / 100 == 2 ? ElmoJobs : KarusJobs)[c];
+            return n + (Tier(cls) == 2 ? " (master)" : "");
         }
 
         void ShowChar()
@@ -533,6 +663,9 @@ namespace KOEditor
             nNp.Value = Clamp(c.Loyalty, 0, int.MaxValue);
             nStr.Value = c.Str; nSta.Value = c.Sta; nDex.Value = c.Dex; nInt.Value = c.Intel; nCha.Value = c.Cha;
             nPts.Value = c.Points;
+            FillTiers(c.Class);
+            nSkFree.Value = c.Skill[0]; nSk1.Value = c.Skill[5]; nSk2.Value = c.Skill[6]; nSk3.Value = c.Skill[7]; nSkM.Value = c.Skill[8];
+            nSkM.Enabled = Tier(c.Class) == 2;
 
             cbAuth.SelectedIndex = -1;
             var known = cbAuth.Items.Cast<AuthOpt>().FirstOrDefault(a => a.V == c.Authority);
@@ -586,10 +719,13 @@ namespace KOEditor
             var it = (ItemRow)lvItems.SelectedItems[0].Tag;
             var bmp = inv.Icon(it.Num);
             pbItem.Image = bmp;
-            string info = ItemInfo.Describe(it, null);
+            tipItem.SetItem(it, null, _cur, null);
             if (bmp == null)
-                info = "SIMGE YOK: " + (_cd == null ? "ustte 'Oyun klasoru' kutusuna KOVeri klasorunu sec." : (_cd.IconProblem(it.Num) ?? "bilinmiyor.")) + "\r\n\r\n" + info;
-            lblItemInfo.Text = info;
+            {
+                lblItemInfo.Text = "SIMGE YOK: " + (_cd == null ? "ustte 'Oyun klasoru' kutusuna KOVeri klasorunu sec." : (_cd.IconProblem(it.Num) ?? "bilinmiyor."));
+                lblItemInfo.Height = 34;
+            }
+            else { lblItemInfo.Text = ""; lblItemInfo.Height = 0; }
         }
 
         static Bitmap Crop(Bitmap icon)
@@ -659,6 +795,9 @@ namespace KOEditor
                 c.Level = (byte)nLevel.Value; c.Exp = (int)nExp.Value; c.Gold = (int)nGold.Value; c.Loyalty = (int)nNp.Value;
                 c.Str = (byte)nStr.Value; c.Sta = (byte)nSta.Value; c.Dex = (byte)nDex.Value; c.Intel = (byte)nInt.Value;
                 c.Cha = (byte)nCha.Value; c.Points = (byte)nPts.Value;
+                if (cbTier.SelectedIndex >= 0) c.Class = ClassFor(c.Class, cbTier.SelectedIndex);
+                c.Skill[0] = (byte)nSkFree.Value; c.Skill[5] = (byte)nSk1.Value; c.Skill[6] = (byte)nSk2.Value;
+                c.Skill[7] = (byte)nSk3.Value; c.Skill[8] = (byte)nSkM.Value;
                 var a = cbAuth.SelectedItem as AuthOpt; if (a != null) c.Authority = a.V;
                 var z = cbZone.SelectedItem as ZoneOpt;
                 if (z != null && z.Z.ZoneId != c.Zone)
