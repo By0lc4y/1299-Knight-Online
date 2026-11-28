@@ -96,6 +96,7 @@ public:
 
 	int16_t m_sPartyIndex                = -1;
 	int16_t m_sExchangeUser              = -1; // 교환중인 유저
+	int m_iMykoTargetId                  = -1; // Myko: istemcide secili hedef (+dd icin)
 	uint8_t m_bExchangeOK                = 0;
 
 	ItemList m_ExchangeItemList;

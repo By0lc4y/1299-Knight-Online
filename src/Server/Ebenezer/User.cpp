@@ -595,6 +595,7 @@ void CUser::Parsing(int len, char* pData)
 		{
 			int uid      = GetShort(pData, index);
 			uint8_t echo = GetByte(pData, index);
+			m_iMykoTargetId = uid;
 			SendTargetHP(echo, uid);
 		}
 		break;
@@ -5449,6 +5450,7 @@ void CUser::DropInfoReq(char* pBuf)
 {
 	int index     = 0;
 	int16_t npcId = GetShort(pBuf, index);
+	m_iMykoTargetId = npcId;
 
 	if (m_pMain->m_nDropInfoMode == 0)
 		return;
@@ -13986,6 +13988,13 @@ void CUser::ItemUpgrade(char* pBuf)
 		matchedItemUpgradeModel = itemUpgradeModel;
 		break;
 	}
+
+	// Myko: tarif yoksa Charon'un Upgrade Scroll / Blessed Upgrade Scroll'u ile
+	// Low ve Middle sinif esyalar bir ust arti seviyesine basilabilir.
+	static thread_local model::ItemUpgrade s_mykoRecipe {};
+	if (matchedItemUpgradeModel == nullptr
+		&& MykoGm::ScrollUpgradeRecipe(m_pMain, originItemId, reqItemId, reqItemPos, s_mykoRecipe))
+		matchedItemUpgradeModel = &s_mykoRecipe;
 
 	if (matchedItemUpgradeModel == nullptr)
 	{

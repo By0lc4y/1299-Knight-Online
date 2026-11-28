@@ -851,28 +851,8 @@ bool CPlayerMySelf::CheckCollision()
 	//	__TABLE_ZONE* pZoneInfo = s_pTbl_Zones.Find(m_InfoExt.iZoneCur);
 	//	if(pZoneInfo && pZoneInfo->bNPCCollisionCheck) //this_zone
 
-	//적국 엔피씨는 충돌 체크를 한다.
-	for (const auto& [_, pNPC] : s_pOPMgr->m_NPCs)
-	{
-		if (pNPC->m_pShapeExtraRef != nullptr)
-			continue; // 성문등의 형태이면 충돌체크를 하지 않는다..
-
-		// 같은 국가...
-		if (!IsHostileTarget(pNPC))
-			continue;
-
-		fMag = (pNPC->Position() - vPos).Magnitude();
-		if (fMag < 32.0f)
-		{
-			fHeightSum = (pNPC->Height() + m_Chr.Height()) / 2.5f;
-			if (fMag < fHeightSum)                                       // 거리가 키의 합보다 작으면..
-			{
-				float fMag2 = (pNPC->Position() - vPosNext).Magnitude(); // 다음위치가 더 가까우면.
-				if (s_pPlayer->m_InfoBase.iAuthority != AUTHORITY_MANAGER && fMag2 < fMag)
-					return true;
-			}
-		}
-	} //for(
+	// Myko: moblar ve NPC'ler artik karakteri durdurmaz (moblara takilma sorunu).
+	// (Kapi gibi sekilli NPC'ler bu dongude zaten atlaniyordu; onlarda degisiklik yok.)
 
 	// 오브젝트와 충돌체크..
 	__Vector3 vPos2 = vPos, vCol, vNormal;

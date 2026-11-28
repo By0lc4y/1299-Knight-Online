@@ -12,6 +12,8 @@ NASIL YAZILIR
       +ban "Ahmet" "7"      ya da      +ban Ahmet 7
 - Her komuttan sonra sohbette SARI bir cevap çıkar (ne olduğunu ya da neden olmadığını yazar).
 - Komut listesini oyunda görmek için: +yardim
+- HIZLI YAZMA: oyunda J tuşuna bas (sadece GM). Sohbet kutusu "+" ile açılır; daha önce komut
+  yazdıysan son yazdığın komut hazır gelir, Enter'a basman yeter. Değiştirip de gönderebilirsin.
 
 
 === YENİ KOMUTLAR ===
@@ -53,6 +55,11 @@ NASIL YAZILIR
 +death 5
     En yakınındaki mobun (60 metre içinde) drop listesinden 5 kez zar atılır,
     çıkan eşyalar ve altın doğrudan çantana eklenir (mob ölmez). En çok 100.
+
++dd 1000
+    Önce bir mob SEÇ (tıkla ya da Z). Seçili mob hemen ölür ve drop listesinden 1000 kez
+    zar atılır; çıkanlar dropun gerçek oranlarıyla doğrudan çantana eklenir. En çok 1000.
+    Çanta dolarsa sığmayanlar verilmez, kaç tane sığmadığı yazılır (+cc ile boşaltabilirsin).
 
 
 --- SAVAŞ ---
@@ -110,7 +117,8 @@ NASIL YAZILIR
 --- ÇANTA / EŞYA ---
 
 +eclear
-    Çantanı (envanter) temizler. Giydiğin eşyalar kalır.
++cc
+    Çantanı (envanter) temizler. Giydiğin eşyalar kalır. İkisi aynı komut.
 +item 379021000 10
     Çantana eşya verir (+give_item ile aynı).
 +gold 1000000

@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "GameDefine.h" // model::ItemUpgrade, ANVIL_REQ_MAX
+
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -60,6 +62,19 @@ void LoadUpgradeGrades();
 
 // Bu esya icin editorde oran ayarlanmissa rate'e yazar ve true doner.
 bool UpgradeRateOverride(int originItemId, int& rate);
+
+// Esyanin sinifi: 1 low, 2 middle, 3 high, 0 bilinmiyor (editorde "oyundan al" yapilmamis).
+int ItemGrade(int originItemId);
+
+// Anvil'de hicbir tarif uymadiysa: tek gereken esya Upgrade Scroll (379016000) ya da
+// Blessed Upgrade Scroll (379021000) ve esya Low / Middle sinifsa (ya da sinifi bilinmiyorsa)
+// bir ust arti seviyesine basma tarifi uretir. Uretebildiyse true.
+bool ScrollUpgradeRecipe(EbenezerApp* main, int originItemId, const int32_t (&reqItemId)[ANVIL_REQ_MAX],
+	const uint8_t (&reqItemPos)[ANVIL_REQ_MAX], model::ItemUpgrade& recipe);
+
+// Charon'un kagitlari
+inline constexpr int MYKO_UPGRADE_SCROLL         = 379016000;
+inline constexpr int MYKO_BLESSED_UPGRADE_SCROLL = 379021000;
 
 } // namespace MykoGm
 

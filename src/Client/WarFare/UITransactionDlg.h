@@ -68,6 +68,7 @@ public:
 
 	uint32_t MouseProc(uint32_t dwFlags, const POINT& ptCur, const POINT& ptOld) override;
 	bool ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg) override;
+	bool MykoRightClickTrade(CN3UIIcon* pIcon); // Myko: sag tik ile al / sat
 	bool OnMouseWheelEvent(short delta) override;
 	void Render() override;
 	void LeaveTransactionState();

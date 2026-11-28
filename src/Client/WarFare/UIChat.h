@@ -120,6 +120,7 @@ public:
 	void SetRegion(const RECT& Rect) override;
 
 	void SetString(const std::string& szChat);
+	const std::string& GetEditString(); // Myko: yazi kutusundaki metin
 	void SetCaretPos(int iPos);
 
 	const std::string& GetString() const

@@ -697,6 +697,48 @@ void CmdDeath(Ctx& c)
 	Mesaj(c.Gm, fmt::format("{} icin {} kez drop zari atiliyor...", pNpc->m_strName, adet));
 }
 
+// +dd 1000 -> secili mob oldurulur, dropundan 1000 kez zar atilir, cikanlar cantana
+void CmdDd(Ctx& c)
+{
+	long long adet = 1;
+	if (c.Say() >= 1 && (!SayiMi(c.Arg(0), adet) || adet < 1))
+	{
+		Mesaj(c.Gm, "Kullanim: +dd SAYI   (once bir mob sec; ornek +dd 1000)");
+		return;
+	}
+
+	if (adet > 1000)
+		adet = 1000;
+
+	CNpc* pNpc = nullptr;
+	int tid    = c.Gm->m_iMykoTargetId;
+	if (tid >= NPC_BAND && c.Main->m_bPointCheckFlag)
+		pNpc = c.Main->m_NpcMap.GetData(tid);
+
+	if (pNpc == nullptr || pNpc->m_sCurZone != c.Gm->m_pUserData->m_bZone)
+	{
+		Mesaj(c.Gm, "Once bir mob sec (tikla ya da Z), sonra +dd SAYI yaz.");
+		return;
+	}
+
+	if (pNpc->m_NpcState != NPC_LIVE || pNpc->m_tNpcType != NPCTYPE_MONSTER)
+	{
+		Mesaj(c.Gm, "Secili hedef canli bir mob degil.");
+		return;
+	}
+
+	char sendBuffer[64] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, AG_MYKO_DROP_ROLL, sendIndex);
+	SetShort(sendBuffer, c.Gm->GetSocketID(), sendIndex);
+	SetShort(sendBuffer, pNpc->m_sNid, sendIndex);
+	// 0x4000 biti: mobu da oldur
+	SetShort(sendBuffer, static_cast<int16_t>(adet | MYKO_DROP_ROLL_KILL), sendIndex);
+	c.Main->Send_AIServer(c.Gm->m_pUserData->m_bZone, sendBuffer, sendIndex);
+
+	Mesaj(c.Gm, fmt::format("{} olduruluyor, dropundan {} kez zar atiliyor...", pNpc->m_strName, adet));
+}
+
 // ---- Savas --------------------------------------------------------------------
 
 void CmdOpenWar(Ctx& c, bool kar)
@@ -1491,12 +1533,12 @@ void CmdGmYetki(Ctx& c, bool ver)
 void CmdYardim(Ctx& c)
 {
 	Mesaj(c.Gm, "Isinlanma: +zone L [X Z]  +goto X Z  +tp nick  +summon nick  +konum");
-	Mesaj(c.Gm, "Mob/drop: +mr MOBKODU [adet]  +death SAYI");
+	Mesaj(c.Gm, "Mob/drop: +mr MOBKODU [adet]  +death SAYI  +dd SAYI (secili mob)");
 	Mesaj(c.Gm, "Savas: +openwar  +closewar  +snowwar");
 	Mesaj(c.Gm, "Ceza: +ban nick gun  +unban nick  +mute nick gun  +unmute nick  +kick nick");
 	Mesaj(c.Gm, "Kalici: +permaban nick  +hdban nick  +ipban IP  +ipunban IP  +banlist");
 	Mesaj(c.Gm, "GM: +vis (gorunmez)  +ivis (gorunur)  +gmver nick  +gmal nick");
-	Mesaj(c.Gm, "Esya: +eclear  +item NO [adet]  +gold MIKTAR  +level SEVIYE  +hp");
+	Mesaj(c.Gm, "Esya: +eclear / +cc (canta bosalt)  +item NO [adet]  +gold MIKTAR  +level SEVIYE  +hp");
 	Mesaj(c.Gm, "Hava: +snow ORAN  +rain ORAN  +clear  +hava_oto   Diger: +duyuru  +online  +bilgi nick");
 }
 
@@ -1514,6 +1556,7 @@ const Komut Komutlar[] = {
 	{ "+summon", CmdSummon },
 	{ "+mr", CmdMr },
 	{ "+death", CmdDeath },
+	{ "+dd", CmdDd },
 	{ "+openwar", [](Ctx& c) { CmdOpenWar(c, false); } },
 	{ "+snowwar", [](Ctx& c) { CmdOpenWar(c, true); } },
 	{ "+closewar", CmdCloseWar },
@@ -1530,6 +1573,7 @@ const Komut Komutlar[] = {
 	{ "+vis", [](Ctx& c) { CmdVis(c, true); } },
 	{ "+ivis", [](Ctx& c) { CmdVis(c, false); } },
 	{ "+eclear", CmdEClear },
+	{ "+cc", CmdEClear },
 	{ "+item", CmdItem },
 	{ "+gold", CmdGold },
 	{ "+level", CmdLevel },
@@ -1709,6 +1753,61 @@ bool UpgradeRateOverride(int originItemId, int& rate)
 		return false;
 
 	rate = std::clamp(o->second, 0, 10000);
+	return true;
+}
+
+int ItemGrade(int originItemId)
+{
+	std::lock_guard<std::mutex> lock(s_sinifLock);
+	auto e = s_esyaSinif.find(originItemId / 1000 * 1000);
+	return e == s_esyaSinif.end() ? 0 : e->second;
+}
+
+bool ScrollUpgradeRecipe(EbenezerApp* main, int originItemId, const int32_t (&reqItemId)[ANVIL_REQ_MAX],
+	const uint8_t (&reqItemPos)[ANVIL_REQ_MAX], model::ItemUpgrade& recipe)
+{
+	// Varsayilan oranlar (simdiki arti seviyesi -> bir ustu). Editorde sinif orani
+	// girildiyse ItemUpgrade icinde UpgradeRateOverride onu kullanir.
+	static constexpr int VarsayilanOran[9] = { 10000, 9000, 8000, 7000, 5000, 3500, 2000, 1000, 500 };
+
+	int seviye = originItemId % 10;
+	if (seviye >= 9)
+		return false;
+
+	// Gereken esyalar: tam olarak bir kagit
+	int kagit = 0, adet = 0;
+	for (int i = 0; i < ANVIL_REQ_MAX; i++)
+	{
+		if (reqItemPos[i] == 255 || reqItemId[i] == 0)
+			continue;
+
+		++adet;
+		kagit = reqItemId[i];
+	}
+
+	if (adet != 1 || (kagit != MYKO_UPGRADE_SCROLL && kagit != MYKO_BLESSED_UPGRADE_SCROLL))
+		return false;
+
+	int sinif = ItemGrade(originItemId);
+	if (sinif != 0 && sinif != 1 && sinif != 2)
+		return false; // High sinif: oyunun kendi tarifleri
+
+	// Bir ust seviye esya oyunda olmali (ornegin +3 -> +4)
+	if (main->m_ItemTableMap.GetData(originItemId + 1) == nullptr)
+		return false;
+
+	model::Item* pItem = main->m_ItemTableMap.GetData(originItemId);
+	if (pItem == nullptr)
+		return false;
+
+	recipe                 = {};
+	recipe.Index           = 0;
+	recipe.OriginType      = -1;
+	recipe.OriginItem      = static_cast<decltype(recipe.OriginItem)>(originItemId % 1000);
+	recipe.RequiredItem[0] = kagit;
+	recipe.RequiredCoins   = 0;
+	recipe.GenRate         = VarsayilanOran[seviye];
+	recipe.GiveItem        = 1;
 	return true;
 }
 

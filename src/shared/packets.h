@@ -829,4 +829,7 @@ enum e_AIOpcode : uint8_t
 	AG_NPC_HP_CHANGE       = 113, // updates an NPC's HP
 };
 
+// myko: AG_MYKO_DROP_ROLL istegindeki adet alaninda bu bit varsa mob da oldurulur (+dd).
+inline constexpr int MYKO_DROP_ROLL_KILL = 0x4000;
+
 #endif                            // SHARED_PACKETS_H

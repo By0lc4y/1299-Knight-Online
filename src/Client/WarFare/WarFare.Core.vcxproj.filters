@@ -200,6 +200,9 @@
     <ClCompile Include="WarMessage.cpp">
       <Filter>Popup notice text</Filter>
     </ClCompile>
+    <ClCompile Include="MykoDropPanel.cpp">
+      <Filter>Popup notice text</Filter>
+    </ClCompile>
     <ClCompile Include="OrderMessage.cpp">
       <Filter>Popup notice text</Filter>
     </ClCompile>
@@ -620,6 +623,9 @@
       <Filter>Scene\Ingame\UI</Filter>
     </ClInclude>
     <ClInclude Include="WarMessage.h">
+      <Filter>Popup notice text</Filter>
+    </ClInclude>
+    <ClInclude Include="MykoDropPanel.h">
       <Filter>Popup notice text</Filter>
     </ClInclude>
     <ClInclude Include="OrderMessage.h">

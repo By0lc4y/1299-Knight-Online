@@ -276,10 +276,10 @@ enum e_StipendClaimStatus : uint8_t
 	STIPEND_CLAIMED   = 1
 };
 
-// Myko: mob kutusu omru. Istemci kutuyu 13 sn gosterir; sunucu gecikmeye karsi 2 sn fazla tutar.
-inline constexpr double MYKO_BUNDLE_LIFE_SEC = 15.0;
-// Myko: kutu acma mesafesi 5 m (+1.5 m konum gecikmesi payi).
-inline constexpr float MYKO_BUNDLE_OPEN_DIST = 6.5f;
+// Myko: mob kutusu omru. Istemci kutuyu 15 sn gosterir; sunucu gecikmeye karsi 2 sn fazla tutar.
+inline constexpr double MYKO_BUNDLE_LIFE_SEC = 17.0;
+// Myko: kutu acma mesafesi 10 m (olu kutudan 2 m uzakta + konum gecikmesi payi).
+inline constexpr float MYKO_BUNDLE_OPEN_DIST = 12.5f;
 // Myko: kutu mobun 2 m otesinde olusur.
 inline constexpr float MYKO_BUNDLE_OFFSET = 2.0f;
 
