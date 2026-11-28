@@ -6,6 +6,7 @@ on:
     paths:
       - 'tools/KOEditor/**'
       - 'tools/KOHarita3D/**'
+      - 'tools/KOSkillEditor/**'
       - 'docs/GM_Komutlari.txt'
       - '.github/workflows/myko_editor.yml'
   workflow_dispatch:
@@ -19,6 +20,7 @@ jobs:
         run: |
           dotnet build tools/KOEditor/KOEditor.csproj -c Release
           dotnet build tools/KOHarita3D/KOHarita3D.csproj -c Release
+          dotnet build tools/KOSkillEditor/KOSkillEditor.csproj -c Release
       - name: Paketle
         shell: pwsh
         run: |
@@ -28,6 +30,7 @@ jobs:
           Copy-Item tools/KOEditor/BENIOKU.txt paket/
           Copy-Item tools/KOHarita3D/bin/Release/net451/KOHarita3D.exe paket/
           Copy-Item -Recurse tools/KOHarita3D/bin/Release/net451/web paket/web
+          Copy-Item tools/KOSkillEditor/bin/Release/net451/KOSkillEditor.exe paket/
       - uses: actions/upload-artifact@v4
         with:
           name: myko-editor

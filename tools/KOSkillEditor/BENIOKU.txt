@@ -1,0 +1,23 @@
+MYKO SKILL VE TBL EDITORU
+=========================
+
+Ne ise yarar?
+  Skillerin hasarini, hazirlama (cast) suresini, bekleme (cooldown) suresini, MP bedelini,
+  menzilini, alanini ve buff degerlerini Turkce, aciklamali bir tabloda degistirir.
+  Ayni anda hem sunucu veritabanina (gercek hasar) hem oyun dosyalarina
+  (Data\Skill_Magic_*.tbl: sureler ve skill bilgisi) yazar.
+
+Kurulum
+  1) myko-skill-editoru.zip'i C:\KnightOnline\Editor\SkillEditor gibi bir klasore cikarin.
+  2) KOSkillEditor.exe'yi acin.
+  3) SQL sunucu (karakter editorundeki ad) ve oyun klasoru (C:\KnightOnline\KOVeri) yazin.
+  4) BAGLAN / YUKLE.
+
+Onemli
+  - Kaydetmeden once oyunu kapatin (oyun acikken dosyasi yazilamayabilir).
+  - Kaydettikten sonra sunucuyu yeniden baslatin ve oyunu yeniden acin.
+  - Ilk kayitta orijinaller otomatik yedeklenir:
+      veritabaninda MAGIC_YEDEK_MYKO, MAGIC_TYPE1_YEDEK_MYKO ... tablolari
+      oyunda Data\_yedek_myko klasoru
+    "Orijinale dondur" tuslari bunlardan geri yukler.
+  - Ayrintili anlatim programin "Nasil kullanilir?" sekmesinde.

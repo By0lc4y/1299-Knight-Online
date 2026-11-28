@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net451</TargetFramework>
+    <AssemblyName>KOSkillEditor</AssemblyName>
+    <RootNamespace>KOSkillEditor</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AssemblyTitle>Myko Skill ve TBL Editoru</AssemblyTitle>
+    <Version>0.1.0</Version>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Data" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <!-- Karakter editorunun TBL okuyucusu, genel TBL sekmesi ve sunucu ayarlari sekmesi ortak kullanilir -->
+    <Compile Include="..\KOEditor\TblTab.cs" Link="Ortak\TblTab.cs" />
+    <Compile Include="..\KOEditor\TblSchema.cs" Link="Ortak\TblSchema.cs" />
+    <Compile Include="..\KOEditor\TblLabels.cs" Link="Ortak\TblLabels.cs" />
+    <Compile Include="..\KOEditor\ServerTab.cs" Link="Ortak\ServerTab.cs" />
+  </ItemGroup>
+</Project>
