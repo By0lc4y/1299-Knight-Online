@@ -151,6 +151,78 @@ function redraw() {
   fillList();
 }
 
+function listHeader(t) {
+  const d = document.createElement('div');
+  d.className = 'hdr'; d.textContent = t;
+  $('list').appendChild(d);
+}
+
+// Tum haritalarda arama: bu haritada olmayanlar ve hicbir haritada olmayanlar listenin altina eklenir
+let findTimer = 0, findSeq = 0;
+function scheduleFind() {
+  clearTimeout(findTimer);
+  const q = $('filter').value.trim();
+  if (q.length < 2) return;
+  findTimer = setTimeout(async () => {
+    const my = ++findSeq;
+    let res;
+    try { res = await (await fetch('/api/find?q=' + encodeURIComponent(q))).json(); } catch (e) { return; }
+    if (my !== findSeq || res.hata) return;
+    const others = res.hits.filter(h => h.zone !== loadZone.cur);
+    if (others.length) {
+      listHeader('Diger haritalarda (' + others.length + (res.more ? '+' : '') + ')');
+      for (const h of others) {
+        const d = document.createElement('div');
+        d.className = 'far';
+        d.textContent = h.zone + ' ' + h.zoneName + ' | ' + (h.isNpc ? '[NPC] ' : '') + h.name + ' x' + h.num;
+        const sp = document.createElement('span'); sp.className = 'n'; sp.textContent = '  #' + h.npc + '  (' + h.x + ', ' + h.z + ')';
+        d.appendChild(sp);
+        d.onclick = () => goTo(h);
+        $('list').appendChild(d);
+      }
+    }
+    if (res.unplaced.length) {
+      listHeader('Hicbir haritada yok (tikla = ekle)');
+      for (const u of res.unplaced) {
+        const d = document.createElement('div');
+        d.textContent = (u.isNpc ? '[NPC] ' : '') + u.name;
+        const sp = document.createElement('span'); sp.className = 'n'; sp.textContent = '  #' + u.id + (u.lvl ? '  sv ' + u.lvl : '');
+        d.appendChild(sp);
+        d.onclick = () => prepareAdd(u);
+        $('list').appendChild(d);
+      }
+    }
+    if (!others.length && !res.unplaced.length && !$('list').children.length) listHeader('Bulunamadi');
+  }, 300);
+}
+
+async function goTo(h) {
+  if (h.zone !== loadZone.cur) {
+    $('zone').value = h.zone;
+    await loadZone(h.zone);
+    if (loadZone.cur !== h.zone) return; // kullanici vazgecti
+  }
+  let best = null, bd = 1e9;
+  for (const r of rows) {
+    if (r.npc !== h.npc) continue;
+    const d = Math.abs((r.minX + r.maxX) / 2 - h.x) + Math.abs((r.minZ + r.maxZ) / 2 - h.z);
+    if (d < bd) { bd = d; best = r; }
+  }
+  if (best) { select(best); focus(best); msg((best.name || '?') + ' secildi.'); }
+}
+
+function prepareAdd(u) {
+  $('fKind').value = u.isNpc ? 'npc' : 'mob';
+  fillDatalist();
+  $('fNpc').value = u.id;
+  showNpcName();
+  sel = null;
+  $('none').style.display = 'none'; $('edit').style.display = 'flex';
+  $('selName').textContent = u.name + ' (yeni)';
+  addMode = true; $('add').classList.add('on');
+  msg(u.name + ': simdi haritada koymak istedigin yere tikla, sonra KAYDET.', 6000);
+}
+
 function fillList() {
   const f = $('filter').value.trim().toLowerCase();
   const list = $('list');
@@ -167,6 +239,7 @@ function fillList() {
       d.onclick = () => { select(r); focus(r); };
       list.appendChild(d);
     });
+  scheduleFind();
 }
 
 function focus(r) {

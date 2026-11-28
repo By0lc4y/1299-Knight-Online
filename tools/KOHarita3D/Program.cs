@@ -322,6 +322,34 @@ namespace KOHarita3D
                     }).ToList()
                 });
             }
+            else if (path == "/api/find")
+            {
+                // Tum haritalarda isim / numara ile arama + hicbir haritada olmayan mob / NPC'ler
+                string q;
+                qs.TryGetValue("q", out q);
+                q = (q ?? "").Trim();
+                int num;
+                bool isNum = int.TryParse(q, out num);
+                Func<int, bool, bool> match = (id, npc) => q.Length > 0 &&
+                    (isNum ? id == num : NameOf(id, npc).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0);
+                var zones = _db.GetZones().ToDictionary(z => z.ZoneNo, z => string.IsNullOrEmpty(z.Name) ? z.MapFile : z.Name);
+                var hits = _db.FindAll().Where(h => match(h.NpcId, h.IsNpc)).OrderBy(h => h.IsNpc).ThenBy(h => h.ZoneId).ThenBy(h => h.NpcId).ToList();
+                var placed = new HashSet<int>(hits.Select(h => h.NpcId));
+                string zn;
+                resp = J(new
+                {
+                    hits = hits.Take(80).Select(h => new
+                    {
+                        zone = (int)h.ZoneId, zoneName = zones.TryGetValue(h.ZoneId, out zn) ? zn : "", npc = h.NpcId, isNpc = h.IsNpc,
+                        name = NameOf(h.NpcId, h.IsNpc), x = h.X, z = h.Z, num = h.Count
+                    }).ToList(),
+                    more = Math.Max(0, hits.Count - 80),
+                    unplaced = _mobs.Values.Concat(_npcs.Values)
+                        .Where(n => !placed.Contains(n.Sid) && match(n.Sid, n.IsNpc))
+                        .OrderBy(n => n.IsNpc).ThenBy(n => n.Sid).Take(20)
+                        .Select(n => new { id = (int)n.Sid, name = n.Name, isNpc = n.IsNpc, lvl = (int)n.Level }).ToList()
+                });
+            }
             else if (path == "/api/save" && method == "POST")
             {
                 List<SpawnRow> orig;
@@ -376,11 +404,15 @@ namespace KOHarita3D
             }
         }
 
-        string NameOf(SpawnRow r)
+        string NameOf(SpawnRow r) { return NameOf(r.NpcId, r.IsNpc); }
+
+        string NameOf(int id, bool isNpc)
         {
             NpcName n;
-            var d = r.IsNpc ? _npcs : _mobs;
-            return d.TryGetValue((short)r.NpcId, out n) ? n.Name : "? " + r.NpcId;
+            if (id < short.MinValue || id > short.MaxValue) return "? " + id;
+            if ((isNpc ? _npcs : _mobs).TryGetValue((short)id, out n)) return n.Name;
+            if ((isNpc ? _mobs : _npcs).TryGetValue((short)id, out n)) return n.Name; // tur alani tutmasa da adi bul
+            return "? " + id;
         }
 
         int LevelOf(SpawnRow r)

@@ -67,6 +67,7 @@ EbenezerApp::EbenezerApp(EbenezerLogger& logger) :
 	for (int& v : m_nMykoAttackSpeed)
 		v = 100;
 	m_nMykoArrowSpeed = 200;
+	m_nMykoCastTime   = 200;
 
 	m_bKarusFlag      = 0;
 	m_bElmoradFlag    = 0;
@@ -1192,12 +1193,13 @@ void EbenezerApp::LoadMykoSettings(CIni& iniFile)
 		m_nMykoAttackSpeed[i] = std::clamp(iniFile.GetInt("MYKO", Keys[i], 100), 25, 400);
 
 	m_nMykoArrowSpeed = std::clamp(iniFile.GetInt("MYKO", "OK_HIZI", 200), 25, 400);
+	m_nMykoCastTime   = std::clamp(iniFile.GetInt("MYKO", "CAST_SURESI", 200), 25, 400);
 
 	spdlog::info("EbenezerApp::LoadMykoSettings: saldiri hizi genel={} warrior={} rogue={} "
 				 "mage={} priest={}",
 		m_nMykoAttackSpeed[0], m_nMykoAttackSpeed[1], m_nMykoAttackSpeed[2],
 		m_nMykoAttackSpeed[3], m_nMykoAttackSpeed[4]);
-	spdlog::info("EbenezerApp::LoadMykoSettings: ok hizi={}", m_nMykoArrowSpeed);
+	spdlog::info("EbenezerApp::LoadMykoSettings: ok hizi={} cast suresi={}", m_nMykoArrowSpeed, m_nMykoCastTime);
 }
 
 bool EbenezerApp::ReloadMykoSettings()

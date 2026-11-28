@@ -20,6 +20,8 @@
   #list div { padding:3px 6px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-bottom:1px solid #2a2622; }
   #list div.sel { background:#5a4828; }
   #list div .n { color:var(--muted); }
+  #list div.hdr { color:var(--gold); cursor:default; font-weight:600; background:#2a2622; }
+  #list div.far { color:#9fc4ff; }
   #view { position:relative; }
   #view canvas { display:block; }
   #hud { position:absolute; left:10px; bottom:10px; background:rgba(20,18,16,.8); padding:6px 10px; border-radius:4px; color:var(--muted); font-size:12px; pointer-events:none; }
@@ -44,7 +46,7 @@
     </div>
     <div class="muted" id="state">Yukleniyor...</div>
     <h2>DOGMA YERLERI</h2>
-    <input id="filter" placeholder="Ara: mob adi veya no">
+    <input id="filter" placeholder="Ara: mob / NPC adi veya no (tum haritalarda)">
     <div id="list"></div>
   </aside>
   <div id="view"><div id="hud">Sol tus: dondur · Sag tus: kaydir · Tekerlek: yaklas · Tikla: sec · Secileni surukle: tasi</div><div id="msg"></div></div>
