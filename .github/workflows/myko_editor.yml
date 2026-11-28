@@ -27,6 +27,7 @@ jobs:
           Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe.config paket/ -ErrorAction SilentlyContinue
           Copy-Item tools/KOEditor/BENIOKU.txt paket/
           Copy-Item tools/KOHarita3D/bin/Release/net451/KOHarita3D.exe paket/
+          Copy-Item -Recurse tools/KOHarita3D/bin/Release/net451/web paket/web
       - uses: actions/upload-artifact@v4
         with:
           name: myko-editor

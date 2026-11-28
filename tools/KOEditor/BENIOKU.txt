@@ -143,6 +143,7 @@ Bolge sec: o haritadaki tum moblar (kirmizi) ve NPC'ler (mavi) harita resmi uzer
   icin sunucu ayarlari (Sunucu sekmesi saldiri hizi, MAGIC tablolari) ayridir.
 
 === 3D HARITA EDITORU (KOHarita3D.exe, ayri program) ===
+- Ayri indirilir: myko-harita3d.zip. Icindeki KOHarita3D.exe ve web klasoru AYNI klasorde durmali.
 - KOHarita3D.exe'yi ac, SQL sunucu ve Oyun klasoru (editorle ayni) dogru olsun, "3D HARITAYI AC".
   Tarayicida (Chrome / Edge) harita 3D acilir; pencere acik kalmali.
 - Fare: sol tus dondur, sag tus kaydir, tekerlek yaklas. Kutuya / soldaki listeye tikla = sec,

@@ -25,10 +25,12 @@
     <Compile Include="..\KOEditor\KoData.cs" Link="Ortak\KoData.cs" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="web\index.html" LogicalName="web.index.html" />
-    <EmbeddedResource Include="web\app.js" LogicalName="web.app.js" />
-    <EmbeddedResource Include="web\three.module.min.js" LogicalName="web.three.module.min.js" />
-    <EmbeddedResource Include="web\OrbitControls.js" LogicalName="web.OrbitControls.js" />
-    <EmbeddedResource Include="web\LICENSE-three.txt" LogicalName="web.LICENSE-three.txt" />
+    <!-- Sayfa dosyalari exe'nin icine gomulmez, yanindaki web klasorunden okunur.
+         (Exe icine gomulu JavaScript, Windows Defender'in "Trojan:Script/Wacatac" yanlis alarmina yol aciyordu.) -->
+    <None Include="web\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="web\app.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="web\three.module.min.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="web\OrbitControls.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="web\LICENSE-three.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

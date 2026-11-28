@@ -240,13 +240,21 @@ namespace KOHarita3D
             return null;
         }
 
+        // Sayfa dosyalari exe'nin yanindaki "web" klasorunden okunur (yalnizca bu listedekiler).
+        static readonly HashSet<string> WebFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "index.html", "app.js", "three.module.min.js", "OrbitControls.js", "LICENSE-three.txt" };
+
         static byte[] Res(string name)
         {
-            using (var st = Assembly.GetExecutingAssembly().GetManifestResourceStream("web." + name))
-            {
-                if (st == null) return null;
-                var ms = new MemoryStream(); st.CopyTo(ms); return ms.ToArray();
-            }
+            if (!WebFiles.Contains(name)) return null;
+            string dir = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "web");
+            string p = Path.Combine(dir, name);
+            if (!File.Exists(p))
+                return name == "index.html"
+                    ? Encoding.UTF8.GetBytes("<meta charset=utf-8><p style='font:16px sans-serif'>web klasoru bulunamadi: " + dir +
+                                             "<br>KOHarita3D.exe ile birlikte gelen web klasorunu ayni yere koy.</p>")
+                    : null;
+            return File.ReadAllBytes(p);
         }
 
         byte[] J(object o) { return Encoding.UTF8.GetBytes(MiniJson.Serialize(o)); }

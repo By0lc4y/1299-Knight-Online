@@ -59,17 +59,20 @@ jobs:
     - name: Zip dosyalarini hazirla
       shell: pwsh
       run: |
-        New-Item -ItemType Directory -Force surum, editor | Out-Null
+        New-Item -ItemType Directory -Force surum, editor, harita3d | Out-Null
         Compress-Archive -Path paket/sunucu, paket/db -DestinationPath surum/myko-sunucu.zip
         Compress-Archive -Path paket/client/* -DestinationPath surum/myko-oyun-exe.zip
         Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe editor/
         Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe.config editor/ -ErrorAction SilentlyContinue
         Copy-Item tools/KOEditor/BENIOKU.txt editor/
-        Copy-Item tools/KOHarita3D/bin/Release/net451/KOHarita3D.exe editor/
         Compress-Archive -Path editor/* -DestinationPath surum/myko-editor.zip
+        # 3D harita editoru ayri zip: exe + yanindaki web klasoru (sayfa dosyalari exe'ye gomulu degil)
+        Copy-Item tools/KOHarita3D/bin/Release/net451/KOHarita3D.exe harita3d/
+        Copy-Item -Recurse tools/KOHarita3D/bin/Release/net451/web harita3d/web
+        Compress-Archive -Path harita3d/* -DestinationPath surum/myko-harita3d.zip
         Copy-Item docs/GM_Komutlari.txt surum/
         # Indirilen dosyalarin bu derlemeden geldigini kontrol etmek icin SHA256 ozetleri
-        Get-ChildItem paket/client/*.exe, paket/sunucu/*.exe, editor/*.exe, surum/*.zip |
+        Get-ChildItem paket/client/*.exe, paket/sunucu/*.exe, editor/*.exe, harita3d/*.exe, surum/*.zip |
           ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
           Set-Content -Encoding ascii surum/SHA256.txt
         Get-Content surum/SHA256.txt
@@ -85,4 +88,4 @@ jobs:
         git push origin :refs/tags/son-surum || true
         gh release create son-surum surum/* --target "$GITHUB_SHA" --latest \
           --title "Myko son surum (${GITHUB_SHA::7})" \
-          --notes "Her main guncellemesinde otomatik yenilenir. myko-sunucu.zip: sunucu exe'leri + MAP/QUESTS + db scriptleri. myko-oyun-exe.zip: temiz KnightOnLine.exe (oyun verisi icermez). myko-editor.zip: karakter/drop editoru. GM_Komutlari.txt: GM komut listesi."
+          --notes "Her main guncellemesinde otomatik yenilenir. myko-sunucu.zip: sunucu exe'leri + MAP/QUESTS + db scriptleri. myko-oyun-exe.zip: temiz KnightOnLine.exe (oyun verisi icermez). myko-editor.zip: karakter/drop editoru. myko-harita3d.zip: 3D harita editoru (exe + web klasoru). GM_Komutlari.txt: GM komut listesi."
