@@ -15039,7 +15039,6 @@ bool CUser::SaveEvent(e_QuestId questId, e_QuestState questState)
 	return true;
 }
 
-} // namespace Ebenezer
 
 // myko: WIZ_MYKO_SETTINGS
 //   uint8 type = 1 (saldiri hizi), int16 yuzde (100 = normal, 150 = %50 daha hizli)
@@ -15066,3 +15065,5 @@ void CUser::SendMykoSettings()
 	SetShort(sendBuffer, pct, sendIndex);
 	Send(sendBuffer, sendIndex);
 }
+
+} // namespace Ebenezer
