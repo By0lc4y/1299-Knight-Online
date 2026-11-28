@@ -5959,25 +5959,17 @@ void CNpc::IsNoPathFind(float fDistance)
 }
 
 //	NPC 가 가진 아이템을 떨군다.
-void CNpc::GiveNpcHaveItem()
+// Myko: drop zarlarini atar (GiveNpcHaveItem ile ayni kurallar). +death GM komutu da bunu kullanir.
+int CNpc::RollDropItems(_NpcGiveItem* GiveItemList, int maxCount)
 {
-	char pBuf[1024] {};
-	int index = 0, iPer = 0, iMakeItemCode = 0, iMoney = 0;
+	int iPer = 0, iMakeItemCode = 0, iMoney = 0;
 	int iRandom = 0, nCount = 1, i = 0;
 
-	/*	if( m_byMoneyType == 1 )	{
-		SetByte(pBuf, AG_NPC_EVENT_ITEM, index);
-		SetShort(pBuf, m_sMaxDamageUserid, index);
-		SetShort(pBuf, m_sNid+NPC_BAND, index);
-		SetDWORD(pBuf, TYPE_MONEY_SID, index);
-		SetDWORD(pBuf, m_iMoney, index);
-		return;
-	}	*/
+	if (maxCount <= 0)
+		return 0;
 
 	iRandom = myrand(70, 100);
 	iMoney  = m_iMoney * iRandom / 100;
-	//m_iMoney, m_iItem;
-	_NpcGiveItem GiveItemList[NPC_HAVE_ITEM_LIST]; // Npc의 ItemList
 	if (iMoney <= 0)
 	{
 		nCount = 0;
@@ -5995,6 +5987,9 @@ void CNpc::GiveNpcHaveItem()
 			GiveItemList[0].count = iMoney;
 		}
 	}
+
+	if (nCount >= maxCount)
+		return nCount;
 
 	for (i = 0; i < m_pMain->_npcItem.m_nRow; i++)
 	{
@@ -6051,11 +6046,22 @@ void CNpc::GiveNpcHaveItem()
 						GiveItemList[nCount].count = 1;
 				}
 
-				if (++nCount >= NPC_HAVE_ITEM_LIST)
-					break;
+				if (++nCount >= maxCount)
+					return nCount;
 			}
 		}
 	}
+
+	return nCount;
+}
+
+void CNpc::GiveNpcHaveItem()
+{
+	char pBuf[1024] {};
+	int index = 0, nCount = 0, i = 0;
+
+	_NpcGiveItem GiveItemList[NPC_HAVE_ITEM_LIST]; // Npc의 ItemList
+	nCount = RollDropItems(GiveItemList, NPC_HAVE_ITEM_LIST);
 
 	if (m_sMaxDamageUserid < 0 || m_sMaxDamageUserid > MAX_USER)
 	{

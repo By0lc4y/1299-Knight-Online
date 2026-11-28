@@ -235,6 +235,14 @@ void CGameSocket::Parsing(int /*length*/, char* pData)
 			RecvNpcDropInfo(pData + index);
 			break;
 
+		case AG_MYKO_SUMMON:
+			RecvMykoSummon(pData + index);
+			break;
+
+		case AG_MYKO_DROP_ROLL:
+			RecvMykoDropRoll(pData + index);
+			break;
+
 		default:
 			spdlog::error("GameSocket::Parsing: Unhandled opcode {:02X}", bType);
 			break;
@@ -1231,6 +1239,204 @@ void CGameSocket::RecvNpcDropInfo(char* pBuf)
 	SetShort(sendBuffer, uid, sendIndex);
 	SetShort(sendBuffer, npcId, sendIndex);
 	pNpc->BuildDropInfo(sendBuffer, sendIndex);
+	Send(sendBuffer, sendIndex);
+}
+
+// Myko: +mr -> GM'in istedigi mobu bos bir yuvada canlandirir.
+// Istek:  int16 uid, int16 monsterId, int16 zoneId, float x, float z, uint8 count
+// Cevap:  int16 uid, int16 monsterId, uint8 result (0 tamam, 1 mob yok, 2 bolge yok, 3 yuva yok), uint8 spawned
+void CGameSocket::RecvMykoSummon(char* pBuf)
+{
+	int index         = 0;
+	int16_t uid       = GetShort(pBuf, index);
+	int16_t monsterId = GetShort(pBuf, index);
+	int16_t zoneId    = GetShort(pBuf, index);
+	float x           = GetFloat(pBuf, index);
+	float z           = GetFloat(pBuf, index);
+	int count         = GetByte(pBuf, index);
+
+	if (count < 1)
+		count = 1;
+	if (count > 20)
+		count = 20;
+
+	uint8_t result      = 0;
+	int spawned         = 0;
+
+	model::Npc* pTable  = m_pMain->_monTableMap.GetData(monsterId);
+	int zoneIndex       = m_pMain->GetZoneIndex(zoneId);
+	MAP* pMap           = m_pMain->GetMapByIndex(zoneIndex);
+
+	if (pTable == nullptr)
+		result = 1;
+	else if (pMap == nullptr)
+		result = 2;
+
+	for (int i = 0; result == 0 && i < count; i++)
+	{
+		CNpc* pNpc = m_pMain->GetFreeMykoSummonSlot();
+		if (pNpc == nullptr)
+		{
+			result = 3;
+			break;
+		}
+
+		float fx = x, fz = z;
+		if (count > 1)
+		{
+			fx += static_cast<float>(myrand(-4, 4));
+			fz += static_cast<float>(myrand(-4, 4));
+		}
+
+		if (fx < 1.0f)
+			fx = 1.0f;
+		if (fz < 1.0f)
+			fz = 1.0f;
+
+		pNpc->m_sSid           = monsterId;
+		pNpc->m_byMoveType     = 1; // yakininda rastgele dolasir
+		pNpc->m_byInitMoveType = 1;
+		pNpc->m_byDirection    = 0;
+		pNpc->m_byBattlePos    = 0;
+		pNpc->m_byPathCount    = 0;
+		pNpc->InitPos();
+		pNpc->Load(pTable, true);
+
+		pNpc->m_sCurZone      = zoneId;
+		pNpc->m_ZoneIndex     = static_cast<int16_t>(zoneIndex);
+		pNpc->m_fCurX         = fx;
+		pNpc->m_fCurY         = 0.0f;
+		pNpc->m_fCurZ         = fz;
+		pNpc->m_nInitX        = fx;
+		pNpc->m_nInitY        = 0.0f;
+		pNpc->m_nInitZ        = fz;
+
+		int ix                = static_cast<int>(fx);
+		int iz                = static_cast<int>(fz);
+		pNpc->m_nInitMinX     = ix - 1;
+		pNpc->m_nInitMinY     = iz - 1;
+		pNpc->m_nInitMaxX     = ix + 1;
+		pNpc->m_nInitMaxY     = iz + 1;
+		pNpc->m_nLimitMinX    = ix - 20;
+		pNpc->m_nLimitMinZ    = iz - 20;
+		pNpc->m_nLimitMaxX    = ix + 20;
+		pNpc->m_nLimitMaxZ    = iz + 20;
+
+		pNpc->m_sRegenTime      = 10000 * 1000;
+		pNpc->m_sMaxPathCount   = 0;
+		pNpc->m_byDungeonFamily = 0;
+		pNpc->m_bySpecialType   = 0;
+		pNpc->m_byRegenType     = 0;
+		pNpc->m_byChangeType    = 0;
+		pNpc->m_byTrapNumber    = 0;
+		pNpc->m_byGateOpen      = 0;
+		pNpc->m_byObjectType    = NORMAL_OBJECT;
+		pNpc->m_byDeadType      = 0;
+		pNpc->m_bFirstLive      = false;
+		pNpc->m_bMykoSummoned   = true;
+		pNpc->NpcTypeParser();
+		pNpc->Init();
+
+		pNpc->m_NpcState   = NPC_LIVE;
+		pNpc->m_Delay      = 0;
+		pNpc->m_fDelayTime = TimeGet();
+
+		// En son: yuvayi dolu isaretle, NPC thread'i artik bu mobu isler (dogurur).
+		pNpc->m_bMykoSlotFree.store(false, std::memory_order_release);
+		++spawned;
+	}
+
+	if (spawned > 0 && result == 3)
+		result = 0; // bir kismi cagrildi, GM'e sayi gider
+
+	spdlog::info("CGameSocket::RecvMykoSummon: uid={} monsterId={} zoneId={} x={} z={} "
+				 "istenen={} cagrilan={} sonuc={}",
+		uid, monsterId, zoneId, x, z, count, spawned, result);
+
+	char sendBuffer[64] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, AG_MYKO_SUMMON, sendIndex);
+	SetShort(sendBuffer, uid, sendIndex);
+	SetShort(sendBuffer, monsterId, sendIndex);
+	SetByte(sendBuffer, result, sendIndex);
+	SetByte(sendBuffer, static_cast<uint8_t>(spawned), sendIndex);
+	Send(sendBuffer, sendIndex);
+}
+
+// Myko: +death -> en yakin mobun drop tablosundan N kez zar atar, sonuclari toplar.
+// Istek:  int16 uid, int16 npcId (NPC_BAND dahil), int16 times
+// Cevap:  int16 uid, int16 npcId, int32 money, uint8 itemCount, (int32 itemId, int16 count) x itemCount
+void CGameSocket::RecvMykoDropRoll(char* pBuf)
+{
+	int index     = 0;
+	int16_t uid   = GetShort(pBuf, index);
+	int16_t npcId = GetShort(pBuf, index);
+	int times     = GetShort(pBuf, index);
+
+	if (times < 1)
+		times = 1;
+	if (times > 100)
+		times = 100;
+
+	constexpr int MaxEntries = 200;
+	int ids[MaxEntries] {};
+	int counts[MaxEntries] {};
+	int entryCount = 0;
+	int money      = 0;
+
+	CNpc* pNpc     = nullptr;
+	if (npcId >= NPC_BAND)
+		pNpc = m_pMain->_npcMap.GetData(npcId - NPC_BAND);
+
+	if (pNpc != nullptr)
+	{
+		for (int t = 0; t < times; t++)
+		{
+			_NpcGiveItem list[NPC_HAVE_ITEM_LIST] {};
+			int n = pNpc->RollDropItems(list, NPC_HAVE_ITEM_LIST);
+			for (int i = 0; i < n; i++)
+			{
+				if (list[i].sSid == TYPE_MONEY_SID)
+				{
+					money += list[i].count;
+					continue;
+				}
+
+				int e = 0;
+				for (; e < entryCount; e++)
+				{
+					if (ids[e] == list[i].sSid)
+						break;
+				}
+
+				if (e == entryCount)
+				{
+					if (entryCount >= MaxEntries)
+						continue;
+
+					ids[e]    = list[i].sSid;
+					counts[e] = 0;
+					++entryCount;
+				}
+
+				counts[e] += list[i].count;
+			}
+		}
+	}
+
+	char sendBuffer[2048] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, AG_MYKO_DROP_ROLL, sendIndex);
+	SetShort(sendBuffer, uid, sendIndex);
+	SetShort(sendBuffer, npcId, sendIndex);
+	SetInt(sendBuffer, money, sendIndex);
+	SetByte(sendBuffer, static_cast<uint8_t>(entryCount), sendIndex);
+	for (int e = 0; e < entryCount; e++)
+	{
+		SetInt(sendBuffer, ids[e], sendIndex);
+		SetShort(sendBuffer, static_cast<int16_t>(counts[e] > 32000 ? 32000 : counts[e]), sendIndex);
+	}
+
 	Send(sendBuffer, sendIndex);
 }
 

@@ -1,0 +1,1852 @@
+﻿#include "pch.h"
+#include "MykoGm.h"
+#include "Define.h"
+#include "EbenezerApp.h"
+#include "Map.h"
+#include "Npc.h"
+#include "User.h"
+
+#include <db-library/ConnectionManager.h>
+#include <db-library/PoolConnection.h>
+#include <db-library/utils.h>
+#include <nanodbc/nanodbc.h>
+
+#include <shared/packets.h>
+#include <shared/StringUtils.h>
+#include <spdlog/spdlog.h>
+
+#include <algorithm>
+#include <cmath>
+#include <climits>
+#include <cstdint>
+#include <ctime>
+#include <mutex>
+#include <set>
+#include <vector>
+
+namespace Ebenezer
+{
+
+extern bool g_serverdown_flag;
+
+namespace MykoGm
+{
+
+namespace
+{
+
+// ---------------------------------------------------------------------------
+// Ortak yardimcilar
+// ---------------------------------------------------------------------------
+
+constexpr long DB_TIMEOUT      = 10;
+
+// Ceza turleri (MYKO_CEZA.strTur)
+constexpr const char* TUR_KARAKTER = "KARAKTER"; // +ban / +unban
+constexpr const char* TUR_HESAP    = "HESAP";    // +permaban / +hdban
+constexpr const char* TUR_IP       = "IP";       // +permaban / +hdban / +ipban
+constexpr const char* TUR_SUSTUR   = "SUSTUR";   // +mute / +unmute
+
+struct Ceza
+{
+	std::string Tur;
+	std::string Hedef; // kucuk harf
+	int64_t Bitis = 0; // unix zamani, 0 = sonsuz
+};
+
+std::mutex s_cezaLock;
+std::vector<Ceza> s_cezalar;
+bool s_dbHazir = false;
+
+std::mutex s_gorunmezLock;
+std::set<std::string> s_gorunmezGm; // kucuk harf karakter adlari
+
+bool s_havaKilit = false;
+
+int64_t Simdi()
+{
+	return static_cast<int64_t>(std::time(nullptr));
+}
+
+// Turkce yerel ayardan etkilenmesin diye sadece ASCII kucuk harfe cevirir (I -> i).
+std::string Kucuk(std::string_view s)
+{
+	std::string out(s);
+	for (char& c : out)
+	{
+		if (c >= 'A' && c <= 'Z')
+			c = static_cast<char>(c - 'A' + 'a');
+	}
+	return out;
+}
+
+std::string KalanYazi(int64_t saniye)
+{
+	if (saniye <= 0)
+		return "suresiz";
+
+	int64_t gun  = saniye / 86400;
+	int64_t saat = (saniye % 86400) / 3600;
+	int64_t dk   = (saniye % 3600) / 60;
+	if (gun > 0)
+		return fmt::format("{} gun {} saat", gun, saat);
+	if (saat > 0)
+		return fmt::format("{} saat {} dakika", saat, dk);
+	return fmt::format("{} dakika", dk > 0 ? dk : 1);
+}
+
+void Mesaj(CUser* user, const std::string_view text)
+{
+	if (user != nullptr)
+		user->SendGmFeedback(text);
+}
+
+// Sari sohbet satiri olarak herkese duyuru.
+void HerkeseYaz(EbenezerApp* main, const std::string_view text)
+{
+	char sendBuffer[1024] {};
+	int sendIndex = 0;
+	std::string msg(text.substr(0, 500));
+	SetByte(sendBuffer, WIZ_CHAT, sendIndex);
+	SetByte(sendBuffer, PUBLIC_CHAT, sendIndex);
+	SetByte(sendBuffer, 0, sendIndex);
+	SetShort(sendBuffer, -1, sendIndex);
+	SetString1(sendBuffer, "", sendIndex);
+	SetString2(sendBuffer, msg, sendIndex);
+	main->Send_All(sendBuffer, sendIndex);
+}
+
+bool IsLoopback(const std::string& ip)
+{
+	return ip.empty() || ip.rfind("127.", 0) == 0 || ip == "::1" || ip == "localhost"
+		   || ip.rfind("::ffff:127.", 0) == 0;
+}
+
+// Komut satirini parcalara ayirir. "tirnakli metin" tek parca sayilir, tirnaklar atilir.
+std::vector<std::string> Parcala(std::string_view text)
+{
+	std::vector<std::string> parts;
+	std::string cur;
+	bool inQuote = false, has = false;
+	for (char c : text)
+	{
+		if (c == '"')
+		{
+			inQuote = !inQuote;
+			has     = true;
+			continue;
+		}
+
+		if (!inQuote && (c == ' ' || c == '\t' || c == '\r' || c == '\n'))
+		{
+			if (has)
+			{
+				parts.push_back(cur);
+				cur.clear();
+				has = false;
+			}
+			continue;
+		}
+
+		cur.push_back(c);
+		has = true;
+	}
+
+	if (has)
+		parts.push_back(cur);
+
+	return parts;
+}
+
+bool SayiMi(const std::string& s, long long& out)
+{
+	if (s.empty())
+		return false;
+
+	size_t i = (s[0] == '-' || s[0] == '+') ? 1 : 0;
+	if (i >= s.size())
+		return false;
+
+	for (size_t j = i; j < s.size(); j++)
+	{
+		if (s[j] < '0' || s[j] > '9')
+			return false;
+	}
+
+	try
+	{
+		out = std::stoll(s);
+	}
+	catch (...)
+	{
+		return false;
+	}
+
+	return true;
+}
+
+bool OndalikMi(const std::string& s, float& out)
+{
+	if (s.empty())
+		return false;
+
+	try
+	{
+		size_t used = 0;
+		std::string t(s);
+		std::replace(t.begin(), t.end(), ',', '.');
+		out = std::stof(t, &used);
+		return used == t.size();
+	}
+	catch (...)
+	{
+		return false;
+	}
+}
+
+std::shared_ptr<CUser> OyundakiKarakter(EbenezerApp* main, const std::string& name)
+{
+	if (name.empty() || name.size() > MAX_ID_SIZE)
+		return nullptr;
+
+	auto pUser = main->GetUserPtr(name.c_str(), NameType::Character);
+	if (pUser == nullptr || pUser->GetState() != CONNECTION_STATE_GAMESTART)
+		return nullptr;
+
+	return pUser;
+}
+
+// ---------------------------------------------------------------------------
+// Veritabani
+// ---------------------------------------------------------------------------
+
+std::shared_ptr<db::PoolConnection> Baglanti()
+{
+	return db::ConnectionManager::CreatePoolConnection(modelUtil::DbType::GAME, DB_TIMEOUT);
+}
+
+// Parametreli SQL calistirir. Hata olursa loglar ve false doner.
+bool DbCalistir(const std::string& sql, const std::vector<std::string>& params,
+	long long* affected = nullptr)
+{
+	try
+	{
+		auto conn = Baglanti();
+		if (conn == nullptr)
+			return false;
+
+		nanodbc::statement stmt = conn->CreateStatement(sql);
+		for (size_t i = 0; i < params.size(); i++)
+			stmt.bind(static_cast<short>(i), params[i].c_str());
+
+		nanodbc::result res = stmt.execute();
+		if (affected != nullptr)
+			*affected = res.affected_rows();
+		return true;
+	}
+	catch (const nanodbc::database_error& err)
+	{
+		db::utils::LogDatabaseError(err, "MykoGm::DbCalistir");
+	}
+	catch (const std::exception& ex)
+	{
+		spdlog::error("MykoGm::DbCalistir: {}", ex.what());
+	}
+
+	return false;
+}
+
+// Tek sutunlu sorgu: ilk sutunun tum satirlarini dondurur.
+std::vector<std::string> DbListe(const std::string& sql, const std::vector<std::string>& params)
+{
+	std::vector<std::string> rows;
+	try
+	{
+		auto conn = Baglanti();
+		if (conn == nullptr)
+			return rows;
+
+		nanodbc::statement stmt = conn->CreateStatement(sql);
+		for (size_t i = 0; i < params.size(); i++)
+			stmt.bind(static_cast<short>(i), params[i].c_str());
+
+		nanodbc::result res = stmt.execute();
+		while (res.next())
+		{
+			std::string v = res.get<std::string>(0, std::string());
+			rtrim(v);
+			if (!v.empty())
+				rows.push_back(v);
+		}
+	}
+	catch (const nanodbc::database_error& err)
+	{
+		db::utils::LogDatabaseError(err, "MykoGm::DbListe");
+	}
+	catch (const std::exception& ex)
+	{
+		spdlog::error("MykoGm::DbListe: {}", ex.what());
+	}
+
+	return rows;
+}
+
+void CezaEkle(const std::string& tur, const std::string& hedef, int64_t bitis,
+	const std::string& gm, const std::string& not_)
+{
+	std::string h = Kucuk(hedef);
+	{
+		std::lock_guard<std::mutex> lock(s_cezaLock);
+		// ayni tur+hedef varsa yenisiyle degistir
+		std::erase_if(s_cezalar, [&](const Ceza& c) { return c.Tur == tur && c.Hedef == h; });
+		s_cezalar.push_back({ tur, h, bitis });
+	}
+
+	DbCalistir("DELETE FROM MYKO_CEZA WHERE strTur = ? AND strHedef = ?", { tur, h });
+	DbCalistir("INSERT INTO MYKO_CEZA (strTur, strHedef, nBitis, strGm, strNot) VALUES (?, ?, "
+			   "CAST(? AS bigint), ?, ?)",
+		{ tur, h, std::to_string(bitis), gm, not_.substr(0, 100) });
+}
+
+bool CezaSil(const std::string& tur, const std::string& hedef)
+{
+	std::string h = Kucuk(hedef);
+	bool vardi    = false;
+	{
+		std::lock_guard<std::mutex> lock(s_cezaLock);
+		vardi = std::erase_if(s_cezalar, [&](const Ceza& c) { return c.Tur == tur && c.Hedef == h; })
+				> 0;
+	}
+
+	DbCalistir("DELETE FROM MYKO_CEZA WHERE strTur = ? AND strHedef = ?", { tur, h });
+	return vardi;
+}
+
+// Aktif ceza varsa kalan saniye (sonsuz icin -1), yoksa 0.
+int64_t CezaKalan(const char* tur, std::string_view hedef)
+{
+	std::string h = Kucuk(hedef);
+	int64_t now   = Simdi();
+	std::lock_guard<std::mutex> lock(s_cezaLock);
+	for (const Ceza& c : s_cezalar)
+	{
+		if (c.Tur != tur || c.Hedef != h)
+			continue;
+
+		if (c.Bitis == 0)
+			return -1;
+
+		if (c.Bitis > now)
+			return c.Bitis - now;
+	}
+
+	return 0;
+}
+
+bool KarakterVarMi(const std::string& name)
+{
+	return !DbListe("SELECT strUserId FROM USERDATA WHERE strUserId = ?", { name }).empty();
+}
+
+std::string KarakterinHesabi(EbenezerApp* main, const std::string& name)
+{
+	if (auto pUser = OyundakiKarakter(main, name))
+		return pUser->m_strAccountID;
+
+	auto rows = DbListe("SELECT strAccountID FROM ACCOUNT_CHAR WHERE strCharID1 = ? OR strCharID2 "
+						"= ? OR strCharID3 = ?",
+		{ name, name, name });
+	return rows.empty() ? std::string() : rows.front();
+}
+
+// Hesapta GM (Authority = 0) karakter var mi? GM'ler yanlislikla kilitlenmesin.
+bool HesaptaGmVar(const std::string& account)
+{
+	auto rows = DbListe(
+		"SELECT u.strUserId FROM USERDATA u JOIN ACCOUNT_CHAR a ON u.strUserId IN (a.strCharID1, "
+		"a.strCharID2, a.strCharID3) WHERE a.strAccountID = ? AND u.Authority = 0",
+		{ account });
+	return !rows.empty();
+}
+
+// ---------------------------------------------------------------------------
+// Komutlar
+// ---------------------------------------------------------------------------
+
+struct Ctx
+{
+	EbenezerApp* Main = nullptr;
+	CUser* Gm         = nullptr;
+	std::string Komut;
+	std::vector<std::string> Args;
+
+	size_t Say() const
+	{
+		return Args.size();
+	}
+
+	const std::string& Arg(size_t i) const
+	{
+		static const std::string bos;
+		return i < Args.size() ? Args[i] : bos;
+	}
+
+	std::string GmAdi() const
+	{
+		return Gm != nullptr ? std::string(Gm->m_pUserData->m_id) : std::string("SUNUCU");
+	}
+};
+
+// ---- Isinlanma ----------------------------------------------------------------
+
+int BolgeKodu(const std::string& yazi)
+{
+	struct Ad
+	{
+		const char* ad;
+		int zone;
+	};
+	static constexpr Ad Adlar[] = {
+		{ "l", ZONE_KARUS },
+		{ "luferson", ZONE_KARUS },
+		{ "karus", ZONE_KARUS },
+		{ "e", ZONE_ELMORAD },
+		{ "elmorad", ZONE_ELMORAD },
+		{ "el", ZONE_ELMORAD },
+		{ "m", ZONE_MORADON },
+		{ "moradon", ZONE_MORADON },
+		{ "ke", ZONE_ESLANT_KARUS },
+		{ "keslant", ZONE_ESLANT_KARUS },
+		{ "ee", ZONE_ESLANT_ELMORAD },
+		{ "eeslant", ZONE_ESLANT_ELMORAD },
+		{ "d", ZONE_DELOS },
+		{ "delos", ZONE_DELOS },
+		{ "arena", ZONE_ARENA },
+		{ "war", ZONE_BATTLE },
+		{ "savas", ZONE_BATTLE },
+		{ "snow", ZONE_SNOW_BATTLE },
+		{ "cz", ZONE_FRONTIER },
+		{ "colony", ZONE_FRONTIER },
+	};
+
+	std::string k = Kucuk(yazi);
+	for (const Ad& a : Adlar)
+	{
+		if (k == a.ad)
+			return a.zone;
+	}
+
+	long long n = 0;
+	if (SayiMi(k, n) && n > 0 && n < 256)
+		return static_cast<int>(n);
+
+	return -1;
+}
+
+// Bolgede yurunebilir rastgele bir nokta: bolgedeki rastgele bir mob/NPC'nin yani.
+// (Sunucudaki harita karo bilgisi guvenilir degil; moblarin durdugu yer ise kesin yurunebilir.)
+bool RastgeleNokta(EbenezerApp* main, CUser* gm, int zone, float& x, float& z)
+{
+	std::vector<std::pair<float, float>> noktalar;
+	if (main->m_bPointCheckFlag)
+	{
+		for (const auto& [_, pNpc] : main->m_NpcMap)
+		{
+			if (pNpc == nullptr || pNpc->m_sCurZone != zone || pNpc->m_NpcState != NPC_LIVE)
+				continue;
+
+			if (pNpc->m_fCurX <= 1.0f || pNpc->m_fCurZ <= 1.0f)
+				continue;
+
+			noktalar.emplace_back(pNpc->m_fCurX, pNpc->m_fCurZ);
+		}
+	}
+
+	if (!noktalar.empty())
+	{
+		const auto& p = noktalar[myrand(0, static_cast<int>(noktalar.size()) - 1)];
+		x             = p.first + static_cast<float>(myrand(-5, 5));
+		z             = p.second + static_cast<float>(myrand(-5, 5));
+		if (x < 1.0f)
+			x = 1.0f;
+		if (z < 1.0f)
+			z = 1.0f;
+		return true;
+	}
+
+	int16_t sx = 0, sz = 0;
+	if (gm != nullptr && gm->GetStartPosition(&sx, &sz, zone))
+	{
+		x = static_cast<float>(sx);
+		z = static_cast<float>(sz);
+		return true;
+	}
+
+	C3DMap* pMap = main->GetMapByID(zone);
+	if (pMap != nullptr && pMap->m_fInitX > 0.0f)
+	{
+		x = pMap->m_fInitX;
+		z = pMap->m_fInitZ;
+		return true;
+	}
+
+	return false;
+}
+
+// GM'i (ya da baska bir oyuncuyu) bolge + koordinata gonderir.
+void Gonder(Ctx& c, CUser* kim, int zone, float x, float z)
+{
+	if (zone == kim->m_pUserData->m_bZone)
+	{
+		kim->Warp(x, z);
+		return;
+	}
+
+	kim->ZoneChange(zone, x, z);
+
+	if (kim->m_pUserData->m_bZone != zone)
+		Mesaj(c.Gm, fmt::format("Bolge {} gecisi oyun kurallarina takildi (savas / ulus / seviye "
+								"siniri). Savas aciksa karsi ulusa gecis kapali olabilir.",
+						zone));
+}
+
+// +zone L            -> Luferson'da rastgele bir yer
+// +zone L 100 230    -> Luferson X=100 Z=230
+void CmdZone(Ctx& c)
+{
+	if (c.Say() < 1)
+	{
+		Mesaj(c.Gm, "Kullanim: +zone L  ya da  +zone L 100 230  (L=Luferson, E=El Morad, "
+					"M=Moradon, D=Delos, KE/EE=Eslant, ya da bolge numarasi)");
+		return;
+	}
+
+	int zone = BolgeKodu(c.Arg(0));
+	if (zone < 0 || c.Main->GetZoneIndex(zone) < 0)
+	{
+		Mesaj(c.Gm, fmt::format("Bu bolge sunucuda yok: {}", c.Arg(0)));
+		return;
+	}
+
+	float x = 0.0f, z = 0.0f;
+	if (c.Say() >= 3)
+	{
+		if (!OndalikMi(c.Arg(1), x) || !OndalikMi(c.Arg(2), z) || x < 0.0f || z < 0.0f)
+		{
+			Mesaj(c.Gm, "Koordinat sayi olmali. Ornek: +zone L 100 230");
+			return;
+		}
+
+		C3DMap* pMap = c.Main->GetMapByID(zone);
+		if (pMap != nullptr && !pMap->IsValidPosition(x, z))
+		{
+			Mesaj(c.Gm, "Bu koordinat haritanin disinda.");
+			return;
+		}
+	}
+	else if (!RastgeleNokta(c.Main, c.Gm, zone, x, z))
+	{
+		Mesaj(c.Gm, "Bu bolgede rastgele yer bulunamadi, koordinat yazarak dene.");
+		return;
+	}
+
+	Mesaj(c.Gm, fmt::format("Isinlaniyorsun: bolge {}  X {}  Z {}", zone, (int) x, (int) z));
+	Gonder(c, c.Gm, zone, x, z);
+}
+
+// +goto 100 230 -> ayni bolgede koordinata
+void CmdGoto(Ctx& c)
+{
+	float x = 0.0f, z = 0.0f;
+	if (c.Say() < 2 || !OndalikMi(c.Arg(0), x) || !OndalikMi(c.Arg(1), z))
+	{
+		Mesaj(c.Gm, "Kullanim: +goto X Z   (ornek: +goto 100 230)");
+		return;
+	}
+
+	C3DMap* pMap = c.Main->GetMapByID(c.Gm->m_pUserData->m_bZone);
+	if (x < 0.0f || z < 0.0f || (pMap != nullptr && !pMap->IsValidPosition(x, z)))
+	{
+		Mesaj(c.Gm, "Bu koordinat haritanin disinda.");
+		return;
+	}
+
+	c.Gm->Warp(x, z);
+	Mesaj(c.Gm, fmt::format("Isinlandin: X {}  Z {}", (int) x, (int) z));
+}
+
+// +tp "nick" -> oyuncunun yanina git
+void CmdTp(Ctx& c)
+{
+	auto pUser = OyundakiKarakter(c.Main, c.Arg(0));
+	if (pUser == nullptr)
+	{
+		Mesaj(c.Gm, fmt::format("Oyuncu oyunda degil: {}", c.Arg(0)));
+		return;
+	}
+
+	Gonder(c, c.Gm, pUser->m_pUserData->m_bZone, pUser->m_pUserData->m_curx,
+		pUser->m_pUserData->m_curz);
+	Mesaj(c.Gm, fmt::format("{} oyuncusunun yanina gidiyorsun.", pUser->m_pUserData->m_id));
+}
+
+// +summon "nick" -> oyuncuyu yanina cek
+void CmdSummon(Ctx& c)
+{
+	auto pUser = OyundakiKarakter(c.Main, c.Arg(0));
+	if (pUser == nullptr)
+	{
+		Mesaj(c.Gm, fmt::format("Oyuncu oyunda degil: {}", c.Arg(0)));
+		return;
+	}
+
+	Gonder(c, pUser.get(), c.Gm->m_pUserData->m_bZone, c.Gm->m_pUserData->m_curx,
+		c.Gm->m_pUserData->m_curz);
+	Mesaj(c.Gm, fmt::format("{} yanina cekildi.", pUser->m_pUserData->m_id));
+	Mesaj(pUser.get(), "Bir GM seni yanina cagirdi.");
+}
+
+// ---- Mob ----------------------------------------------------------------------
+
+// +mr 750 [adet] -> durdugun yere mob
+void CmdMr(Ctx& c)
+{
+	long long id = 0, adet = 1;
+	if (c.Say() < 1 || !SayiMi(c.Arg(0), id) || id <= 0 || id > 32767)
+	{
+		Mesaj(c.Gm, "Kullanim: +mr MOBKODU [adet]   (ornek: +mr 750  ya da  +mr 750 5)");
+		return;
+	}
+
+	if (c.Say() >= 2 && (!SayiMi(c.Arg(1), adet) || adet < 1))
+		adet = 1;
+	if (adet > 20)
+		adet = 20;
+
+	char sendBuffer[64] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, AG_MYKO_SUMMON, sendIndex);
+	SetShort(sendBuffer, c.Gm->GetSocketID(), sendIndex);
+	SetShort(sendBuffer, static_cast<int16_t>(id), sendIndex);
+	SetShort(sendBuffer, c.Gm->m_pUserData->m_bZone, sendIndex);
+	SetFloat(sendBuffer, c.Gm->m_pUserData->m_curx, sendIndex);
+	SetFloat(sendBuffer, c.Gm->m_pUserData->m_curz, sendIndex);
+	SetByte(sendBuffer, static_cast<uint8_t>(adet), sendIndex);
+	c.Main->Send_AIServer(c.Gm->m_pUserData->m_bZone, sendBuffer, sendIndex);
+
+	Mesaj(c.Gm, fmt::format("Mob istendi: {} x{} (AI sunucusundan cevap bekleniyor)", id, adet));
+}
+
+CNpc* EnYakinMob(EbenezerApp* main, CUser* gm, float maxMesafe)
+{
+	if (!main->m_bPointCheckFlag)
+		return nullptr;
+
+	CNpc* best    = nullptr;
+	float bestMes = maxMesafe * maxMesafe;
+	for (const auto& [_, pNpc] : main->m_NpcMap)
+	{
+		if (pNpc == nullptr || pNpc->m_sCurZone != gm->m_pUserData->m_bZone)
+			continue;
+
+		if (pNpc->m_NpcState != NPC_LIVE || pNpc->m_tNpcType != NPCTYPE_MONSTER)
+			continue;
+
+		float dx = pNpc->m_fCurX - gm->m_pUserData->m_curx;
+		float dz = pNpc->m_fCurZ - gm->m_pUserData->m_curz;
+		float d  = dx * dx + dz * dz;
+		if (d < bestMes)
+		{
+			bestMes = d;
+			best    = pNpc;
+		}
+	}
+
+	return best;
+}
+
+// +death 5 -> en yakin mobun drop listesinden 5 kez zar atilir, cikanlar cantana
+void CmdDeath(Ctx& c)
+{
+	long long adet = 1;
+	if (c.Say() >= 1 && (!SayiMi(c.Arg(0), adet) || adet < 1))
+	{
+		Mesaj(c.Gm, "Kullanim: +death SAYI   (en yakindaki mobun dropundan SAYI kez)");
+		return;
+	}
+
+	if (adet > 100)
+		adet = 100;
+
+	CNpc* pNpc = EnYakinMob(c.Main, c.Gm, 60.0f);
+	if (pNpc == nullptr)
+	{
+		Mesaj(c.Gm, "Yakininda (60 metre) canli mob yok.");
+		return;
+	}
+
+	char sendBuffer[64] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, AG_MYKO_DROP_ROLL, sendIndex);
+	SetShort(sendBuffer, c.Gm->GetSocketID(), sendIndex);
+	SetShort(sendBuffer, pNpc->m_sNid, sendIndex);
+	SetShort(sendBuffer, static_cast<int16_t>(adet), sendIndex);
+	c.Main->Send_AIServer(c.Gm->m_pUserData->m_bZone, sendBuffer, sendIndex);
+
+	Mesaj(c.Gm, fmt::format("{} icin {} kez drop zari atiliyor...", pNpc->m_strName, adet));
+}
+
+// ---- Savas --------------------------------------------------------------------
+
+void CmdOpenWar(Ctx& c, bool kar)
+{
+	if (c.Main->m_byBattleOpen != NO_BATTLE)
+	{
+		Mesaj(c.Gm, "Savas zaten acik. Kapatmak icin +closewar");
+		return;
+	}
+
+	if (c.Main->m_byBanishFlag != 0)
+	{
+		Mesaj(c.Gm, "Onceki savas hala kapaniyor, biraz bekle.");
+		return;
+	}
+
+	int zone = kar ? ZONE_SNOW_BATTLE : ZONE_BATTLE;
+	if (c.Main->GetZoneIndex(zone) < 0)
+	{
+		Mesaj(c.Gm, fmt::format("Savas haritasi (bolge {}) sunucuda yuklu degil.", zone));
+		return;
+	}
+
+	c.Main->BattleZoneOpen(kar ? SNOW_BATTLEZONE_OPEN : BATTLEZONE_OPEN);
+	Mesaj(c.Gm, fmt::format("{} acildi. Oyuncular kendi ulke kapisindan savas bolgesine ({}) "
+							"gecebilir. GM olarak: +zone {}",
+					kar ? "Kar savasi" : "Ulusal savas", zone, zone));
+}
+
+void CmdCloseWar(Ctx& c)
+{
+	if (c.Main->m_byBattleOpen == NO_BATTLE)
+	{
+		Mesaj(c.Gm, "Acik bir savas yok.");
+		return;
+	}
+
+	if (c.Main->m_byBanishFlag != 0)
+	{
+		Mesaj(c.Gm, "Savas zaten kapaniyor.");
+		return;
+	}
+
+	// Sunucunun kendi kapatma sirasi: kazanan ilani -> duyuru -> herkes ulkesine -> sifirlama.
+	c.Main->m_byBanishFlag = 1;
+	Mesaj(c.Gm, "Savas kapatiliyor. Kazanan ilan edilecek, birkac dakika icinde herkes ulkesine "
+				"donecek.");
+}
+
+// ---- Ceza: ban / mute / kick ------------------------------------------------------
+
+bool HedefGmMi(Ctx& c, const std::string& nick)
+{
+	if (Kucuk(nick) == Kucuk(c.GmAdi()))
+	{
+		Mesaj(c.Gm, "Kendine bunu yapamazsin.");
+		return true;
+	}
+
+	if (auto pUser = OyundakiKarakter(c.Main, nick))
+	{
+		if (pUser->m_pUserData->m_bAuthority == AUTHORITY_MANAGER)
+		{
+			Mesaj(c.Gm, "Hedef bir GM. Once GM yetkisini al (+gmal).");
+			return true;
+		}
+	}
+	else if (!DbListe("SELECT strUserId FROM USERDATA WHERE strUserId = ? AND Authority = 0",
+				 { nick })
+				  .empty())
+	{
+		Mesaj(c.Gm, "Hedef bir GM karakteri. Once GM yetkisini al (+gmal).");
+		return true;
+	}
+
+	return false;
+}
+
+int64_t GunleriBitiseCevir(long long gun)
+{
+	if (gun <= 0)
+		return 0; // sonsuz
+
+	if (gun > 36500)
+		gun = 36500;
+
+	return Simdi() + static_cast<int64_t>(gun) * 86400;
+}
+
+// +ban "nick" "gun" -> karakter banlanir (0 ya da bos = suresiz)
+void CmdBan(Ctx& c)
+{
+	if (c.Say() < 1)
+	{
+		Mesaj(c.Gm, "Kullanim: +ban \"nick\" \"gun\"   (gun 0 ya da bos = suresiz)");
+		return;
+	}
+
+	const std::string nick = c.Arg(0);
+	long long gun          = 0;
+	if (c.Say() >= 2 && !SayiMi(c.Arg(1), gun))
+	{
+		Mesaj(c.Gm, "Gun sayi olmali. Ornek: +ban \"nick\" \"7\"");
+		return;
+	}
+
+	if (HedefGmMi(c, nick))
+		return;
+
+	auto pUser = OyundakiKarakter(c.Main, nick);
+	if (pUser == nullptr && !KarakterVarMi(nick))
+	{
+		Mesaj(c.Gm, fmt::format("Boyle bir karakter yok: {}", nick));
+		return;
+	}
+
+	int64_t bitis = GunleriBitiseCevir(gun);
+	CezaEkle(TUR_KARAKTER, nick, bitis, c.GmAdi(), "+ban");
+
+	if (pUser != nullptr)
+		pUser->Close();
+
+	Mesaj(c.Gm, fmt::format("{} banlandi ({}). Kaldirmak: +unban \"{}\"", nick,
+					bitis == 0 ? std::string("suresiz") : KalanYazi(bitis - Simdi()), nick));
+}
+
+// +unban "nick" -> karakter + hesap + o hesabin IP banlari kalkar
+void CmdUnban(Ctx& c)
+{
+	if (c.Say() < 1)
+	{
+		Mesaj(c.Gm, "Kullanim: +unban \"nick\"");
+		return;
+	}
+
+	const std::string nick = c.Arg(0);
+	int kalkan             = CezaSil(TUR_KARAKTER, nick) ? 1 : 0;
+
+	std::string hesap      = KarakterinHesabi(c.Main, nick);
+	if (!hesap.empty())
+	{
+		if (CezaSil(TUR_HESAP, hesap))
+			kalkan++;
+
+		for (const std::string& ip :
+			DbListe("SELECT DISTINCT strIP FROM MYKO_GIRIS WHERE strAccountID = ?", { hesap }))
+		{
+			if (CezaSil(TUR_IP, ip))
+				kalkan++;
+		}
+	}
+
+	if (kalkan == 0)
+		Mesaj(c.Gm, fmt::format("{} icin aktif ban bulunamadi.", nick));
+	else
+		Mesaj(c.Gm, fmt::format("{} bani kaldirildi ({} kayit). Artik girebilir.", nick, kalkan));
+}
+
+// +mute "nick" "gun"
+void CmdMute(Ctx& c)
+{
+	if (c.Say() < 1)
+	{
+		Mesaj(c.Gm, "Kullanim: +mute \"nick\" \"gun\"");
+		return;
+	}
+
+	const std::string nick = c.Arg(0);
+	long long gun          = 1;
+	if (c.Say() >= 2 && (!SayiMi(c.Arg(1), gun) || gun < 1))
+	{
+		Mesaj(c.Gm, "Gun 1 ya da daha buyuk bir sayi olmali. Ornek: +mute \"nick\" \"1\"");
+		return;
+	}
+
+	if (HedefGmMi(c, nick))
+		return;
+
+	auto pUser = OyundakiKarakter(c.Main, nick);
+	if (pUser == nullptr && !KarakterVarMi(nick))
+	{
+		Mesaj(c.Gm, fmt::format("Boyle bir karakter yok: {}", nick));
+		return;
+	}
+
+	int64_t bitis = GunleriBitiseCevir(gun);
+	CezaEkle(TUR_SUSTUR, nick, bitis, c.GmAdi(), "+mute");
+
+	if (pUser != nullptr)
+		Mesaj(pUser.get(), fmt::format("Bir GM tarafindan {} gun susturuldun.", gun));
+
+	Mesaj(c.Gm, fmt::format("{} {} gun susturuldu. Kaldirmak: +unmute \"{}\"", nick, gun, nick));
+}
+
+void CmdUnmute(Ctx& c)
+{
+	if (c.Say() < 1)
+	{
+		Mesaj(c.Gm, "Kullanim: +unmute \"nick\"");
+		return;
+	}
+
+	const std::string nick = c.Arg(0);
+	if (!CezaSil(TUR_SUSTUR, nick))
+	{
+		Mesaj(c.Gm, fmt::format("{} susturulmus degil.", nick));
+		return;
+	}
+
+	if (auto pUser = OyundakiKarakter(c.Main, nick))
+		Mesaj(pUser.get(), "Susturman kaldirildi, tekrar yazabilirsin.");
+
+	Mesaj(c.Gm, fmt::format("{} artik yazabilir.", nick));
+}
+
+void CmdKick(Ctx& c)
+{
+	if (c.Say() < 1)
+	{
+		Mesaj(c.Gm, "Kullanim: +kick \"nick\"");
+		return;
+	}
+
+	auto pUser = OyundakiKarakter(c.Main, c.Arg(0));
+	if (pUser == nullptr)
+	{
+		Mesaj(c.Gm, fmt::format("Oyuncu oyunda degil: {}", c.Arg(0)));
+		return;
+	}
+
+	if (pUser.get() == c.Gm)
+	{
+		Mesaj(c.Gm, "Kendini atamazsin.");
+		return;
+	}
+
+	std::string ad = pUser->m_pUserData->m_id;
+	pUser->Close();
+	Mesaj(c.Gm, fmt::format("{} oyundan atildi.", ad));
+}
+
+// Kilitlenen hesap/IP'lerdeki oyundakileri atar (GM'ler haric).
+int OyundakileriAt(EbenezerApp* main, const std::set<std::string>& hesaplar,
+	const std::set<std::string>& ipler)
+{
+	int atilan      = 0;
+	int socketCount = main->GetUserSocketCount();
+	for (int i = 0; i < socketCount; i++)
+	{
+		auto pUser = main->GetUserPtrUnchecked(i);
+		if (pUser == nullptr || pUser->GetState() == CONNECTION_STATE_DISCONNECTED)
+			continue;
+
+		if (pUser->m_pUserData->m_bAuthority == AUTHORITY_MANAGER)
+			continue;
+
+		bool hit = hesaplar.contains(Kucuk(pUser->m_strAccountID))
+				   || ipler.contains(Kucuk(pUser->GetRemoteIP()));
+		if (!hit)
+			continue;
+
+		pUser->Close();
+		++atilan;
+	}
+
+	return atilan;
+}
+
+// permaban: hesap + o hesabin girdigi tum IP'ler suresiz.
+// hdban: ustune, o IP'lerden giren TUM hesaplar da suresiz.
+void CmdKaliciBan(Ctx& c, bool hd)
+{
+	const char* ad = hd ? "+hdban" : "+permaban";
+	if (c.Say() < 1)
+	{
+		Mesaj(c.Gm, fmt::format("Kullanim: {} \"nick\"", ad));
+		return;
+	}
+
+	const std::string nick = c.Arg(0);
+	if (HedefGmMi(c, nick))
+		return;
+
+	auto pUser        = OyundakiKarakter(c.Main, nick);
+	std::string hesap = KarakterinHesabi(c.Main, nick);
+	if (hesap.empty())
+	{
+		Mesaj(c.Gm, fmt::format("Karakterin hesabi bulunamadi: {}", nick));
+		return;
+	}
+
+	// Korunacaklar: GM'in kendi IP'si, oyundaki tum GM'lerin IP'leri, 127.x (ayni PC).
+	std::set<std::string> korunanIp;
+	korunanIp.insert(Kucuk(c.Gm->GetRemoteIP()));
+	int socketCount = c.Main->GetUserSocketCount();
+	for (int i = 0; i < socketCount; i++)
+	{
+		auto p = c.Main->GetUserPtrUnchecked(i);
+		if (p != nullptr && p->m_pUserData->m_bAuthority == AUTHORITY_MANAGER)
+			korunanIp.insert(Kucuk(p->GetRemoteIP()));
+	}
+
+	std::set<std::string> ipler;
+	for (const std::string& ip :
+		DbListe("SELECT DISTINCT strIP FROM MYKO_GIRIS WHERE strAccountID = ?", { hesap }))
+		ipler.insert(Kucuk(ip));
+	if (pUser != nullptr)
+		ipler.insert(Kucuk(pUser->GetRemoteIP()));
+
+	int atlanan = 0;
+	for (auto it = ipler.begin(); it != ipler.end();)
+	{
+		if (IsLoopback(*it) || korunanIp.contains(*it))
+		{
+			++atlanan;
+			it = ipler.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+
+	std::set<std::string> hesaplar;
+	hesaplar.insert(Kucuk(hesap));
+	if (hd)
+	{
+		for (const std::string& ip : ipler)
+		{
+			for (const std::string& h :
+				DbListe("SELECT DISTINCT strAccountID FROM MYKO_GIRIS WHERE strIP = ?", { ip }))
+				hesaplar.insert(Kucuk(h));
+		}
+	}
+
+	int korunanHesap = 0;
+	for (auto it = hesaplar.begin(); it != hesaplar.end();)
+	{
+		if (*it == Kucuk(c.Gm->m_strAccountID) || HesaptaGmVar(*it))
+		{
+			++korunanHesap;
+			it = hesaplar.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+
+	for (const std::string& h : hesaplar)
+		CezaEkle(TUR_HESAP, h, 0, c.GmAdi(), fmt::format("{} {}", ad, nick));
+	for (const std::string& ip : ipler)
+		CezaEkle(TUR_IP, ip, 0, c.GmAdi(), fmt::format("{} {}", ad, nick));
+	CezaEkle(TUR_KARAKTER, nick, 0, c.GmAdi(), ad);
+
+	int atilan = OyundakileriAt(c.Main, hesaplar, ipler);
+	if (pUser != nullptr && pUser->GetState() != CONNECTION_STATE_DISCONNECTED)
+		pUser->Close();
+
+	Mesaj(c.Gm, fmt::format("{}: {} hesap ve {} IP suresiz kapatildi, {} kisi oyundan atildi.", ad,
+					hesaplar.size(), ipler.size(), atilan));
+	if (atlanan > 0)
+		Mesaj(c.Gm, fmt::format("{} IP atlandi (127.0.0.1 / senin ya da bir GM'in IP'si). Ayni "
+								"bilgisayarda test ediyorsan IP ban uygulanmaz, hesap ban yeter.",
+						atlanan));
+	if (korunanHesap > 0)
+		Mesaj(c.Gm, fmt::format("{} hesap atlandi (icinde GM karakter var).", korunanHesap));
+	if (hd)
+		Mesaj(c.Gm, "Not: Bu sunucu bilgisayarin donanim kimligini goremez; hdban IP ve hesap "
+					"uzerinden calisir. Kaldirmak: +unban \"nick\" / +ipunban IP");
+}
+
+void CmdIpBan(Ctx& c, bool kaldir)
+{
+	if (c.Say() < 1)
+	{
+		Mesaj(c.Gm, kaldir ? "Kullanim: +ipunban 1.2.3.4" : "Kullanim: +ipban 1.2.3.4");
+		return;
+	}
+
+	const std::string ip = Kucuk(c.Arg(0));
+	if (kaldir)
+	{
+		Mesaj(c.Gm, CezaSil(TUR_IP, ip) ? fmt::format("IP acildi: {}", ip)
+										: fmt::format("Bu IP kapali degil: {}", ip));
+		return;
+	}
+
+	if (IsLoopback(ip) || ip == Kucuk(c.Gm->GetRemoteIP()))
+	{
+		Mesaj(c.Gm, "Bu IP kapatilamaz (127.0.0.1 ya da senin IP'n).");
+		return;
+	}
+
+	CezaEkle(TUR_IP, ip, 0, c.GmAdi(), "+ipban");
+	int atilan = OyundakileriAt(c.Main, {}, { ip });
+	Mesaj(c.Gm, fmt::format("IP suresiz kapatildi: {}  ({} kisi atildi)", ip, atilan));
+}
+
+void CmdBanList(Ctx& c)
+{
+	std::vector<Ceza> liste;
+	{
+		std::lock_guard<std::mutex> lock(s_cezaLock);
+		liste = s_cezalar;
+	}
+
+	int64_t now = Simdi();
+	int n       = 0;
+	for (const Ceza& z : liste)
+	{
+		if (z.Bitis != 0 && z.Bitis <= now)
+			continue;
+
+		if (++n > 20)
+			break;
+
+		Mesaj(c.Gm, fmt::format("{} {}  ({})", z.Tur, z.Hedef,
+						z.Bitis == 0 ? std::string("suresiz") : KalanYazi(z.Bitis - now)));
+	}
+
+	if (n == 0)
+		Mesaj(c.Gm, "Aktif ceza yok.");
+	else if (n > 20)
+		Mesaj(c.Gm, "(ilk 20 gosterildi)");
+}
+
+// ---- Gorunmezlik --------------------------------------------------------------
+
+void GorunurlukPaketi(CUser* gm, bool gorunmez, char* buf, int& idx)
+{
+	SetByte(buf, WIZ_STATE_CHANGE, idx);
+	SetShort(buf, gm->GetSocketID(), idx);
+	SetByte(buf, 5, idx); // N3_SP_STATE_CHANGE_VISIBLE
+	SetDWORD(buf, gorunmez ? 255 : 0, idx);
+}
+
+bool GorunmezMi(CUser* user)
+{
+	if (user == nullptr || user->m_pUserData->m_bAuthority != AUTHORITY_MANAGER)
+		return false;
+
+	std::lock_guard<std::mutex> lock(s_gorunmezLock);
+	return s_gorunmezGm.contains(Kucuk(user->m_pUserData->m_id));
+}
+
+void GorunurlukBolgeye(EbenezerApp* main, CUser* gm, bool gorunmez)
+{
+	char buf[32] {};
+	int idx = 0;
+	GorunurlukPaketi(gm, gorunmez, buf, idx);
+	main->Send_Region(buf, idx, gm->m_pUserData->m_bZone, gm->m_RegionX, gm->m_RegionZ);
+}
+
+// +vis -> gorunmez ol (kullanicinin istedigi sekilde)
+// +ivis -> gorunur ol
+void CmdVis(Ctx& c, bool gorunmez)
+{
+	{
+		std::lock_guard<std::mutex> lock(s_gorunmezLock);
+		if (gorunmez)
+			s_gorunmezGm.insert(Kucuk(c.Gm->m_pUserData->m_id));
+		else
+			s_gorunmezGm.erase(Kucuk(c.Gm->m_pUserData->m_id));
+	}
+
+	GorunurlukBolgeye(c.Main, c.Gm, gorunmez);
+	Mesaj(c.Gm, gorunmez ? "Artik gorunmezsin (oyuncular seni gormez; moblar yine gorur). "
+						   "Gorunur olmak: +ivis"
+						 : "Artik gorunursun.");
+}
+
+// ---- Envanter / esya / para -------------------------------------------------------
+
+void CmdEClear(Ctx& c)
+{
+	char sendBuffer[1024] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, WIZ_ITEM_COUNT_CHANGE, sendIndex);
+	int countIndex = sendIndex;
+	SetShort(sendBuffer, 0, sendIndex);
+
+	int silinen = 0;
+	for (int i = SLOT_MAX; i < SLOT_MAX + HAVE_MAX; i++)
+	{
+		auto& item = c.Gm->m_pUserData->m_sItemArray[i];
+		if (item.nNum == 0)
+			continue;
+
+		int itemId     = item.nNum;
+		item.nNum      = 0;
+		item.sCount    = 0;
+		item.sDuration = 0;
+		item.nSerialNum = 0;
+
+		SetByte(sendBuffer, 1, sendIndex); // envanter
+		SetByte(sendBuffer, static_cast<uint8_t>(i - SLOT_MAX), sendIndex);
+		SetDWORD(sendBuffer, itemId, sendIndex);
+		SetDWORD(sendBuffer, 0, sendIndex);
+		SetByte(sendBuffer, ITEM_COUNT_CHANGE_EXISTING, sendIndex);
+		SetShort(sendBuffer, 0, sendIndex);
+		++silinen;
+	}
+
+	if (silinen == 0)
+	{
+		Mesaj(c.Gm, "Cantan zaten bos.");
+		return;
+	}
+
+	int tmp = countIndex;
+	SetShort(sendBuffer, silinen, tmp);
+	c.Gm->SendItemWeight();
+	c.Gm->Send(sendBuffer, sendIndex);
+	Mesaj(c.Gm, fmt::format("Cantan temizlendi ({} esya silindi). Giydiklerin duruyor.", silinen));
+}
+
+void CmdItem(Ctx& c)
+{
+	long long id = 0, adet = 1;
+	if (c.Say() < 1 || !SayiMi(c.Arg(0), id) || id <= 0)
+	{
+		Mesaj(c.Gm, "Kullanim: +item ESYANO [adet]");
+		return;
+	}
+
+	if (c.Say() >= 2 && (!SayiMi(c.Arg(1), adet) || adet < 1))
+		adet = 1;
+	if (adet > 9999)
+		adet = 9999;
+
+	model::Item* pTable = c.Main->m_ItemTableMap.GetData(static_cast<int>(id));
+	if (pTable == nullptr)
+	{
+		Mesaj(c.Gm, fmt::format("Boyle bir esya yok: {}", id));
+		return;
+	}
+
+	int verilen = 0;
+	if (pTable->Countable != 0)
+	{
+		if (c.Gm->GiveItem(static_cast<int>(id), static_cast<int16_t>(adet)))
+			verilen = static_cast<int>(adet);
+	}
+	else
+	{
+		for (long long i = 0; i < adet && i < HAVE_MAX; i++)
+		{
+			if (!c.Gm->GiveItem(static_cast<int>(id), 1))
+				break;
+			++verilen;
+		}
+	}
+
+	if (verilen == 0)
+		Mesaj(c.Gm, "Esya verilemedi (canta dolu olabilir).");
+	else
+		Mesaj(c.Gm, fmt::format("Verildi: {} x{}", id, verilen));
+}
+
+void CmdGold(Ctx& c)
+{
+	long long miktar = 0;
+	if (c.Say() < 1 || !SayiMi(c.Arg(0), miktar) || miktar <= 0)
+	{
+		Mesaj(c.Gm, "Kullanim: +gold MIKTAR [\"nick\"]");
+		return;
+	}
+
+	CUser* hedef = c.Gm;
+	std::shared_ptr<CUser> tut;
+	if (c.Say() >= 2)
+	{
+		tut = OyundakiKarakter(c.Main, c.Arg(1));
+		if (tut == nullptr)
+		{
+			Mesaj(c.Gm, fmt::format("Oyuncu oyunda degil: {}", c.Arg(1)));
+			return;
+		}
+		hedef = tut.get();
+	}
+
+	if (miktar > 2000000000LL)
+		miktar = 2000000000LL;
+
+	hedef->GoldGain(static_cast<int>(miktar));
+	Mesaj(c.Gm, fmt::format("{} altin verildi: {}", miktar, hedef->m_pUserData->m_id));
+}
+
+void CmdLevel(Ctx& c)
+{
+	long long lv = 0;
+	if (c.Say() < 1 || !SayiMi(c.Arg(0), lv) || lv < 1 || lv > MAX_LEVEL)
+	{
+		Mesaj(c.Gm, fmt::format("Kullanim: +level SEVIYE [\"nick\"]   (1 - {})", MAX_LEVEL));
+		return;
+	}
+
+	CUser* hedef = c.Gm;
+	std::shared_ptr<CUser> tut;
+	if (c.Say() >= 2)
+	{
+		tut = OyundakiKarakter(c.Main, c.Arg(1));
+		if (tut == nullptr)
+		{
+			Mesaj(c.Gm, fmt::format("Oyuncu oyunda degil: {}", c.Arg(1)));
+			return;
+		}
+		hedef = tut.get();
+	}
+
+	int cur = hedef->m_pUserData->m_bLevel;
+	int to  = static_cast<int>(lv);
+	if (to > cur)
+	{
+		for (int l = cur + 1; l <= to; l++)
+		{
+			hedef->m_pUserData->m_bLevel = static_cast<uint8_t>(l);
+			hedef->m_pUserData->m_iExp   = 0;
+			hedef->LevelChange(static_cast<int16_t>(l), true);
+		}
+	}
+	else if (to < cur)
+	{
+		hedef->m_pUserData->m_bLevel = static_cast<uint8_t>(to);
+		hedef->m_pUserData->m_iExp   = 0;
+		hedef->LevelChange(static_cast<int16_t>(to), false);
+	}
+
+	Mesaj(c.Gm, fmt::format("{} seviyesi: {}", hedef->m_pUserData->m_id, to));
+}
+
+void CmdHp(Ctx& c)
+{
+	c.Gm->HpChange(c.Gm->m_iMaxHp);
+	c.Gm->MSpChange(c.Gm->m_iMaxMp);
+	Mesaj(c.Gm, "Can ve mana dolduruldu.");
+}
+
+// ---- Hava -----------------------------------------------------------------------
+
+void HavaGonder(EbenezerApp* main)
+{
+	char sendBuffer[16] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, WIZ_WEATHER, sendIndex);
+	SetByte(sendBuffer, static_cast<uint8_t>(main->m_nWeather), sendIndex);
+	SetShort(sendBuffer, static_cast<int16_t>(main->m_nAmount), sendIndex);
+	main->Send_All(sendBuffer, sendIndex);
+}
+
+void CmdHava(Ctx& c, int tur)
+{
+	long long oran = 100;
+	if (tur != WEATHER_FINE)
+	{
+		if (c.Say() >= 1 && !SayiMi(c.Arg(0), oran))
+		{
+			Mesaj(c.Gm, "Oran sayi olmali (0 - 100). Ornek: +snow 50");
+			return;
+		}
+
+		oran = std::clamp(oran, 0LL, 100LL);
+	}
+	else
+	{
+		oran = 0;
+	}
+
+	c.Main->m_nWeather = tur;
+	c.Main->m_nAmount  = static_cast<int>(oran);
+	s_havaKilit        = true;
+	HavaGonder(c.Main);
+
+	const char* ad     = tur == WEATHER_SNOW ? "Karli" : (tur == WEATHER_RAIN ? "Yagmurlu" : "Acik");
+	Mesaj(c.Gm, fmt::format("Hava: {} %{}  (otomatik hava durdu, geri acmak: +hava_oto)", ad, oran));
+}
+
+void CmdHavaOto(Ctx& c)
+{
+	s_havaKilit = false;
+	Mesaj(c.Gm, "Hava yine kendi kendine degisecek.");
+}
+
+// ---- Bilgi / diger -------------------------------------------------------------------
+
+void CmdDuyuru(Ctx& c)
+{
+	if (c.Say() < 1)
+	{
+		Mesaj(c.Gm, "Kullanim: +duyuru mesaj");
+		return;
+	}
+
+	std::string metin;
+	for (const auto& a : c.Args)
+	{
+		if (!metin.empty())
+			metin += ' ';
+		metin += a;
+	}
+
+	HerkeseYaz(c.Main, fmt::format("[DUYURU] {}", metin));
+}
+
+void CmdOnline(Ctx& c)
+{
+	std::string adlar;
+	int n           = 0;
+	int socketCount = c.Main->GetUserSocketCount();
+	for (int i = 0; i < socketCount; i++)
+	{
+		auto pUser = c.Main->GetUserPtrUnchecked(i);
+		if (pUser == nullptr || pUser->GetState() != CONNECTION_STATE_GAMESTART)
+			continue;
+
+		if (++n <= 30)
+		{
+			if (!adlar.empty())
+				adlar += ", ";
+			adlar += pUser->m_pUserData->m_id;
+		}
+	}
+
+	Mesaj(c.Gm, fmt::format("Oyunda {} kisi: {}{}", n, adlar, n > 30 ? " ..." : ""));
+}
+
+void CmdBilgi(Ctx& c)
+{
+	auto pUser = OyundakiKarakter(c.Main, c.Arg(0));
+	if (pUser == nullptr)
+	{
+		Mesaj(c.Gm, fmt::format("Oyuncu oyunda degil: {}", c.Arg(0)));
+		return;
+	}
+
+	const auto* d = pUser->m_pUserData;
+	Mesaj(c.Gm, fmt::format("{}  hesap {}  IP {}  seviye {}  bolge {}  X {} Z {}  altin {}  yetki {}",
+					d->m_id, pUser->m_strAccountID, pUser->GetRemoteIP(), (int) d->m_bLevel,
+					(int) d->m_bZone, (int) d->m_curx, (int) d->m_curz, d->m_iGold,
+					(int) d->m_bAuthority));
+
+	int64_t sus = CezaKalan(TUR_SUSTUR, d->m_id);
+	if (sus != 0)
+		Mesaj(c.Gm, fmt::format("Susturulmus: {}", sus < 0 ? std::string("suresiz") : KalanYazi(sus)));
+}
+
+void CmdKonum(Ctx& c)
+{
+	const auto* d = c.Gm->m_pUserData;
+	Mesaj(c.Gm, fmt::format("Konum: bolge {}  X {}  Z {}", (int) d->m_bZone, (int) d->m_curx,
+					(int) d->m_curz));
+}
+
+// +gmver "nick" / +gmal "nick"
+void CmdGmYetki(Ctx& c, bool ver)
+{
+	if (c.Say() < 1)
+	{
+		Mesaj(c.Gm, ver ? "Kullanim: +gmver \"nick\"" : "Kullanim: +gmal \"nick\"");
+		return;
+	}
+
+	const std::string nick = c.Arg(0);
+	if (!ver && Kucuk(nick) == Kucuk(c.GmAdi()))
+	{
+		Mesaj(c.Gm, "Kendi GM yetkini alamazsin.");
+		return;
+	}
+
+	uint8_t yetki = ver ? AUTHORITY_MANAGER : AUTHORITY_USER;
+	if (auto pUser = OyundakiKarakter(c.Main, nick))
+	{
+		// Oyundayken bellekteki deger degisir; cikista veritabanina bu yazilir.
+		pUser->m_pUserData->m_bAuthority = yetki;
+		Mesaj(pUser.get(), ver ? "Sana GM yetkisi verildi. Tam etki icin oyundan cikip tekrar gir."
+							   : "GM yetkin alindi.");
+		Mesaj(c.Gm, fmt::format("{} {}.", nick, ver ? "artik GM (cikip girmesi iyi olur)" : "artik normal oyuncu"));
+		return;
+	}
+
+	long long etk = 0;
+	DbCalistir("UPDATE USERDATA SET Authority = CAST(? AS tinyint) WHERE strUserId = ?",
+		{ std::to_string(yetki), nick }, &etk);
+	if (etk <= 0)
+		Mesaj(c.Gm, fmt::format("Boyle bir karakter yok: {}", nick));
+	else
+		Mesaj(c.Gm, fmt::format("{} {} (oyunda degildi, kayda yazildi).", nick,
+						ver ? "artik GM" : "artik normal oyuncu"));
+}
+
+void CmdYardim(Ctx& c)
+{
+	Mesaj(c.Gm, "Isinlanma: +zone L [X Z]  +goto X Z  +tp nick  +summon nick  +konum");
+	Mesaj(c.Gm, "Mob/drop: +mr MOBKODU [adet]  +death SAYI");
+	Mesaj(c.Gm, "Savas: +openwar  +closewar  +snowwar");
+	Mesaj(c.Gm, "Ceza: +ban nick gun  +unban nick  +mute nick gun  +unmute nick  +kick nick");
+	Mesaj(c.Gm, "Kalici: +permaban nick  +hdban nick  +ipban IP  +ipunban IP  +banlist");
+	Mesaj(c.Gm, "GM: +vis (gorunmez)  +ivis (gorunur)  +gmver nick  +gmal nick");
+	Mesaj(c.Gm, "Esya: +eclear  +item NO [adet]  +gold MIKTAR  +level SEVIYE  +hp");
+	Mesaj(c.Gm, "Hava: +snow ORAN  +rain ORAN  +clear  +hava_oto   Diger: +duyuru  +online  +bilgi nick");
+}
+
+using Handler = void (*)(Ctx&);
+struct Komut
+{
+	const char* Ad;
+	Handler Fn;
+};
+
+const Komut Komutlar[] = {
+	{ "+zone", CmdZone },
+	{ "+goto", CmdGoto },
+	{ "+tp", CmdTp },
+	{ "+summon", CmdSummon },
+	{ "+mr", CmdMr },
+	{ "+death", CmdDeath },
+	{ "+openwar", [](Ctx& c) { CmdOpenWar(c, false); } },
+	{ "+snowwar", [](Ctx& c) { CmdOpenWar(c, true); } },
+	{ "+closewar", CmdCloseWar },
+	{ "+ban", CmdBan },
+	{ "+unban", CmdUnban },
+	{ "+mute", CmdMute },
+	{ "+unmute", CmdUnmute },
+	{ "+kick", CmdKick },
+	{ "+permaban", [](Ctx& c) { CmdKaliciBan(c, false); } },
+	{ "+hdban", [](Ctx& c) { CmdKaliciBan(c, true); } },
+	{ "+ipban", [](Ctx& c) { CmdIpBan(c, false); } },
+	{ "+ipunban", [](Ctx& c) { CmdIpBan(c, true); } },
+	{ "+banlist", CmdBanList },
+	{ "+vis", [](Ctx& c) { CmdVis(c, true); } },
+	{ "+ivis", [](Ctx& c) { CmdVis(c, false); } },
+	{ "+eclear", CmdEClear },
+	{ "+item", CmdItem },
+	{ "+gold", CmdGold },
+	{ "+level", CmdLevel },
+	{ "+hp", CmdHp },
+	{ "+snow", [](Ctx& c) { CmdHava(c, WEATHER_SNOW); } },
+	{ "+rain", [](Ctx& c) { CmdHava(c, WEATHER_RAIN); } },
+	{ "+clear", [](Ctx& c) { CmdHava(c, WEATHER_FINE); } },
+	{ "+hava_oto", CmdHavaOto },
+	{ "+duyuru", CmdDuyuru },
+	{ "+online", CmdOnline },
+	{ "+bilgi", CmdBilgi },
+	{ "+konum", CmdKonum },
+	{ "+gmver", [](Ctx& c) { CmdGmYetki(c, true); } },
+	{ "+gmal", [](Ctx& c) { CmdGmYetki(c, false); } },
+	{ "+yardim", CmdYardim },
+	{ "+help", CmdYardim },
+};
+
+const Komut* Bul(std::string_view text)
+{
+	auto parts = Parcala(text);
+	if (parts.empty())
+		return nullptr;
+
+	std::string ad = Kucuk(parts.front());
+	for (const Komut& k : Komutlar)
+	{
+		if (ad == k.Ad)
+			return &k;
+	}
+
+	return nullptr;
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Disariya acik fonksiyonlar
+// ---------------------------------------------------------------------------
+
+void Init(EbenezerApp* /*main*/)
+{
+	const std::string tablolar = R"SQL(
+IF OBJECT_ID('dbo.MYKO_CEZA', 'U') IS NULL
+CREATE TABLE dbo.MYKO_CEZA (
+	nId int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+	strTur varchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+	strHedef varchar(50) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+	nBitis bigint NOT NULL DEFAULT 0,
+	strGm varchar(21) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+	strNot varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+	dtTarih datetime NOT NULL DEFAULT GETDATE()
+);
+IF OBJECT_ID('dbo.MYKO_GIRIS', 'U') IS NULL
+CREATE TABLE dbo.MYKO_GIRIS (
+	strAccountID varchar(21) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+	strIP varchar(46) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+	strCharID varchar(21) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+	dtSon datetime NOT NULL DEFAULT GETDATE(),
+	CONSTRAINT PK_MYKO_GIRIS PRIMARY KEY (strAccountID, strIP)
+);
+)SQL";
+
+	s_dbHazir = DbCalistir(tablolar, {});
+	if (!s_dbHazir)
+	{
+		spdlog::error("MykoGm::Init: MYKO_CEZA / MYKO_GIRIS tablolari olusturulamadi. Ban ve "
+					  "susturma kayitlari calismayacak.");
+		return;
+	}
+
+	std::vector<Ceza> yuklenen;
+	try
+	{
+		auto conn = Baglanti();
+		if (conn != nullptr)
+		{
+			nanodbc::statement stmt = conn->CreateStatement(
+				"SELECT strTur, strHedef, nBitis FROM MYKO_CEZA WHERE nBitis = 0 OR nBitis > "
+				"CAST(? AS bigint)");
+			std::string now = std::to_string(Simdi());
+			stmt.bind(0, now.c_str());
+			nanodbc::result res = stmt.execute();
+			while (res.next())
+			{
+				Ceza z;
+				z.Tur   = res.get<std::string>(0, std::string());
+				z.Hedef = res.get<std::string>(1, std::string());
+				rtrim(z.Tur);
+				rtrim(z.Hedef);
+				z.Hedef = Kucuk(z.Hedef);
+				z.Bitis = static_cast<int64_t>(res.get<long long>(2, 0));
+				yuklenen.push_back(std::move(z));
+			}
+		}
+	}
+	catch (const nanodbc::database_error& err)
+	{
+		db::utils::LogDatabaseError(err, "MykoGm::Init");
+	}
+
+	{
+		std::lock_guard<std::mutex> lock(s_cezaLock);
+		s_cezalar = std::move(yuklenen);
+	}
+
+	spdlog::info("MykoGm::Init: {} aktif ceza yuklendi", s_cezalar.size());
+}
+
+bool IsKnownCommand(std::string_view text)
+{
+	return Bul(text) != nullptr;
+}
+
+bool Process(EbenezerApp* main, CUser* gm, std::string_view text)
+{
+	const Komut* k = Bul(text);
+	if (k == nullptr || gm == nullptr)
+		return false;
+
+	Ctx c;
+	c.Main  = main;
+	c.Gm    = gm;
+	c.Args  = Parcala(text);
+	c.Komut = Kucuk(c.Args.front());
+	c.Args.erase(c.Args.begin());
+
+	spdlog::info("MykoGm: GM {} komut: {}", gm->m_pUserData->m_id, text);
+
+	try
+	{
+		k->Fn(c);
+	}
+	catch (const std::exception& ex)
+	{
+		spdlog::error("MykoGm::Process: {} -> {}", text, ex.what());
+		Mesaj(gm, "Komut calisirken hata oldu (sunucu loguna bak).");
+	}
+
+	return true;
+}
+
+bool IsLoginBlocked(const char* accountId, const std::string& ip)
+{
+	if (accountId != nullptr && CezaKalan(TUR_HESAP, accountId) != 0)
+		return true;
+
+	if (!IsLoopback(ip) && CezaKalan(TUR_IP, ip) != 0)
+		return true;
+
+	return false;
+}
+
+bool IsCharBanned(const char* charId)
+{
+	return charId != nullptr && CezaKalan(TUR_KARAKTER, charId) != 0;
+}
+
+int64_t MuteSecondsLeft(const char* charId)
+{
+	if (charId == nullptr)
+		return 0;
+
+	int64_t k = CezaKalan(TUR_SUSTUR, charId);
+	return k < 0 ? INT64_MAX : k;
+}
+
+void RecordLogin(const char* accountId, const char* charId, const std::string& ip)
+{
+	if (!s_dbHazir || accountId == nullptr || accountId[0] == '\0' || ip.empty())
+		return;
+
+	std::string acc = Kucuk(accountId);
+	std::string chr = charId != nullptr ? std::string(charId) : std::string();
+	std::string i   = Kucuk(ip);
+
+	long long etk   = 0;
+	DbCalistir("UPDATE MYKO_GIRIS SET strCharID = ?, dtSon = GETDATE() WHERE strAccountID = ? AND "
+			   "strIP = ?",
+		{ chr, acc, i }, &etk);
+	if (etk <= 0)
+		DbCalistir("INSERT INTO MYKO_GIRIS (strAccountID, strIP, strCharID) VALUES (?, ?, ?)",
+			{ acc, i, chr });
+}
+
+void OnUserEnteredGame(CUser* user)
+{
+	if (user == nullptr)
+		return;
+
+	EbenezerApp* main = user->m_pMain;
+
+	// Bu kisi gorunmez bir GM ise (etrafa UserInOut icinde bildirildi) hatirlat.
+	if (GorunmezMi(user))
+		Mesaj(user, "Hala gorunmezsin. Gorunur olmak: +ivis");
+
+	// Yeni gelen oyuncuya, ayni bolgedeki gorunmez GM'leri bildir.
+	int socketCount = main->GetUserSocketCount();
+	for (int i = 0; i < socketCount; i++)
+	{
+		auto p = main->GetUserPtrUnchecked(i);
+		if (p == nullptr || p.get() == user || p->GetState() != CONNECTION_STATE_GAMESTART)
+			continue;
+
+		if (p->m_pUserData->m_bZone != user->m_pUserData->m_bZone || !GorunmezMi(p.get()))
+			continue;
+
+		OnUserInfoSent(user, p.get());
+	}
+}
+
+void OnUserInfoSent(CUser* viewer, CUser* other)
+{
+	if (viewer == nullptr || other == nullptr || viewer == other || !GorunmezMi(other))
+		return;
+
+	char buf[32] {};
+	int idx = 0;
+	GorunurlukPaketi(other, true, buf, idx);
+	viewer->Send(buf, idx);
+}
+
+void OnUserInOut(CUser* user)
+{
+	if (GorunmezMi(user))
+		GorunurlukBolgeye(user->m_pMain, user, true);
+}
+
+bool IsWeatherLocked()
+{
+	return s_havaKilit;
+}
+
+void OnAiSummonResult(EbenezerApp* main, char* pBuf)
+{
+	int index         = 0;
+	int16_t uid       = GetShort(pBuf, index);
+	int16_t monsterId = GetShort(pBuf, index);
+	uint8_t result    = GetByte(pBuf, index);
+	int spawned       = GetByte(pBuf, index);
+
+	auto pUser        = main->GetUserPtr(uid);
+	if (pUser == nullptr || pUser->GetState() != CONNECTION_STATE_GAMESTART)
+		return;
+
+	switch (result)
+	{
+		case 0:
+			Mesaj(pUser.get(), fmt::format("Mob cagrildi: {} x{} (oldugunde tekrar dogmaz)",
+								   monsterId, spawned));
+			break;
+		case 1:
+			Mesaj(pUser.get(), fmt::format("Boyle bir mob kodu yok (K_MONSTER): {}", monsterId));
+			break;
+		case 2:
+			Mesaj(pUser.get(), "Bu bolge AI sunucusunda yok.");
+			break;
+		default:
+			Mesaj(pUser.get(), "Cagrilan mob siniri (100) dolu. Biraz mob oldur ya da AIServer'i "
+							   "yeniden baslat.");
+			break;
+	}
+}
+
+void OnAiDropRoll(EbenezerApp* main, char* pBuf)
+{
+	int index     = 0;
+	int16_t uid   = GetShort(pBuf, index);
+	int16_t npcId = GetShort(pBuf, index);
+	int money     = GetInt(pBuf, index);
+	int count     = GetByte(pBuf, index);
+
+	auto pUser    = main->GetUserPtr(uid);
+	if (pUser == nullptr || pUser->GetState() != CONNECTION_STATE_GAMESTART)
+		return;
+
+	int verilen = 0, sigmayan = 0;
+	for (int i = 0; i < count; i++)
+	{
+		int itemId    = GetInt(pBuf, index);
+		int16_t adet  = GetShort(pBuf, index);
+
+		model::Item* pTable = main->m_ItemTableMap.GetData(itemId);
+		if (pTable == nullptr || adet <= 0)
+			continue;
+
+		if (pTable->Countable != 0)
+		{
+			if (pUser->GiveItem(itemId, adet))
+				verilen += adet;
+			else
+				sigmayan += adet;
+			continue;
+		}
+
+		for (int a = 0; a < adet; a++)
+		{
+			if (pUser->GiveItem(itemId, 1))
+				++verilen;
+			else
+				++sigmayan;
+		}
+	}
+
+	if (money > 0)
+		pUser->GoldGain(money);
+
+	std::string ad;
+	if (CNpc* pNpc = main->m_NpcMap.GetData(npcId))
+		ad = pNpc->m_strName;
+
+	Mesaj(pUser.get(), fmt::format("{} dropu: {} esya, {} altin cantana eklendi.{}", ad, verilen,
+						   money,
+						   sigmayan > 0 ? fmt::format(" {} esya canta dolu oldugu icin verilemedi.",
+											  sigmayan)
+										: std::string()));
+}
+
+} // namespace MykoGm
+
+} // namespace Ebenezer

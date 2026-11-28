@@ -10,6 +10,8 @@
 
 #include <shared-server/My_3DStruct.h>
 
+#include <atomic>
+
 namespace AIServer
 {
 
@@ -143,6 +145,11 @@ public:
 	int16_t m_sMaxPathCount;  // NPC의 PathList Max Count
 
 	bool m_bFirstLive;        // NPC 가 처음 생성되는지 죽었다 살아나는지 판단.
+
+	// Myko: +mr ile GM'in cagirdigi moblar. Bunlar sabit bir havuzdan gelir;
+	// bos (free) yuva NPC thread'i tarafindan atlanir, olen cagrilmis mob tekrar dogmaz, yuvasi bosalir.
+	bool m_bMykoSummoned = false;
+	std::atomic<bool> m_bMykoSlotFree { false };
 	uint8_t m_NpcState;       // NPC의 상태 - 살았다, 죽었다, 서있다 등등...
 	int16_t m_ZoneIndex;      // NPC 가 존재하고 있는 존의 인덱스
 
@@ -573,6 +580,8 @@ public:
 	void IsNoPathFind(float fDistance);    // 패스 파인드를 하지 않고 공격대상으로 가는 루틴..
 	bool IsInExpRange(CUser* pUser);
 	void GiveNpcHaveItem();                // NPC 가 가진 아이템을 떨군다
+	// Myko: GiveNpcHaveItem() ile ayni zar atma; listeyi doldurur, kac kayit oldugunu dondurur (para dahil).
+	int RollDropItems(_NpcGiveItem* giveItemList, int maxCount);
 	void BuildDropInfo(char* pBuf, int& index) const; // myko: describes what GiveNpcHaveItem() can drop
 
 	void NpcLive();

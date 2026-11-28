@@ -43,6 +43,17 @@ void CNpcThread::thread_loop()
 			if (pNpc->m_sNid < 0)
 				continue;
 
+			// Myko: +mr havuzundaki bos yuva -> hic islenmez.
+			if (pNpc->m_bMykoSlotFree.load(std::memory_order_acquire))
+				continue;
+
+			// Myko: GM'in cagirdigi mob oldu -> tekrar dogmasin, yuva bosalsin.
+			if (pNpc->m_bMykoSummoned && pNpc->m_NpcState == NPC_DEAD)
+			{
+				pNpc->m_bMykoSlotFree.store(true, std::memory_order_release);
+				continue;
+			}
+
 			fTime3     = fTime2 - pNpc->m_fDelayTime;
 			dwTickTime = static_cast<uint32_t>(fTime3 * 1000);
 

@@ -3,6 +3,7 @@
 #include "EbenezerLogger.h"
 #include "EbenezerReadQueueThread.h"
 #include "OperationMessage.h"
+#include "MykoGm.h"
 #include "User.h"
 #include "db_resources.h"
 
@@ -323,6 +324,9 @@ bool EbenezerApp::OnStart()
 		spdlog::error("EbenezerApp::OnStart: failed to cache ITEM table, closing");
 		return false;
 	}
+
+	// Myko: GM ceza tablolari (MYKO_CEZA, MYKO_GIRIS) ve aktif ban/susturmalar
+	MykoGm::Init(this);
 
 	spdlog::info("EbenezerApp::OnStart: loading ITEM_UPGRADE table");
 	if (!LoadItemUpgradeTable())
@@ -1411,6 +1415,10 @@ void EbenezerApp::UpdateWeather()
 {
 	int weather = 0, result = 0, sendIndex = 0;
 	char sendBuffer[256] {};
+
+	// Myko: GM havayi elle ayarladiysa (+snow/+rain/+clear) otomatik degistirme.
+	if (MykoGm::IsWeatherLocked())
+		return;
 
 	result = myrand(0, 100);
 

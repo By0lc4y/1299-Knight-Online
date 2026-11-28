@@ -2,6 +2,7 @@
 #include "EbenezerApp.h"
 #include "Map.h"
 #include "OperationMessage.h"
+#include "MykoGm.h"
 #include "User.h"
 #include "db_resources.h"
 
@@ -840,6 +841,14 @@ void CUser::LoginProcess(char* pBuf)
 
 	GetString(password, pBuf, pwdlen, index);
 
+	// Myko: kapatilmis hesap ya da IP (+permaban / +hdban / +ipban)
+	if (MykoGm::IsLoginBlocked(accountid, GetRemoteIP()))
+	{
+		spdlog::info("User::LoginProcess: Myko ban, giris reddedildi [accountId={} ip={}]",
+			accountid, GetRemoteIP());
+		goto fail_return;
+	}
+
 	pUser = m_pMain->GetUserPtr(accountid, NameType::Account);
 	if (pUser != nullptr && pUser->_socketId != _socketId)
 	{
@@ -1073,6 +1082,17 @@ void CUser::SelCharToAgent(char* pBuf)
 	GetString(charId, pBuf, idlen2, index);
 	bInit  = GetByte(pBuf, index);
 	zoneId = GetByte(pBuf, index);
+
+	// Myko: banli karakter (+ban / +permaban / +hdban) ya da kapali hesap/IP giremez.
+	if (MykoGm::IsCharBanned(charId) || MykoGm::IsLoginBlocked(accountId, GetRemoteIP()))
+	{
+		spdlog::info("User::SelCharToAgent: Myko ban, giris reddedildi [accountId={} charId={} "
+					 "ip={}]",
+			accountId, charId, GetRemoteIP());
+		goto fail_return;
+	}
+
+	MykoGm::RecordLogin(accountId, charId, GetRemoteIP());
 
 	if (strnicmp(accountId, m_strAccountID, MAX_ID_SIZE) != 0)
 	{
@@ -1651,7 +1671,9 @@ void CUser::UserInOut(uint8_t Type)
 		SetFloat(sendBuffer, m_pUserData->m_curz, sendIndex);
 		m_pMain->Send_AIServer(m_pUserData->m_bZone, sendBuffer, sendIndex);
 	}
-	//
+
+	// Myko: gorunmez GM isinlaninca / bolge degistirince yeniden gizlensin.
+	MykoGm::OnUserInOut(this);
 }
 
 void CUser::Rotate(char* pBuf)
@@ -2138,8 +2160,27 @@ void CUser::Chat(char* pBuf)
 
 	GetString(chatstr, pBuf, chatlen, index);
 
+	// Myko: susturulmus oyuncu yazamaz (+mute).
+	if (m_pUserData->m_bAuthority != AUTHORITY_MANAGER)
+	{
+		int64_t kalan = MykoGm::MuteSecondsLeft(m_pUserData->m_id);
+		if (kalan > 0)
+		{
+			if (kalan > 3650LL * 86400)
+				SendGmFeedback("Susturuldun, yazamazsin.");
+			else
+				SendGmFeedback(fmt::format("Susturuldun, yazamazsin. Kalan: {} saat",
+					(kalan + 3599) / 3600));
+			return;
+		}
+	}
+
 	if (m_pUserData->m_bAuthority == AUTHORITY_MANAGER && chatstr[0] == '+')
 	{
+		// Myko: yeni GM komutlari (+zone, +mr, +ban ...). Kendi geri bildirimlerini yazarlar.
+		if (MykoGm::Process(m_pMain, this, chatstr))
+			return;
+
 		OperationMessage opMessage(m_pMain, this);
 		if (opMessage.Process(chatstr))
 			SendGmFeedback(fmt::format("GM komutu calistirildi: {}", chatstr));
@@ -2149,7 +2190,8 @@ void CUser::Chat(char* pBuf)
 	}
 
 	// Myko: GM olmayan biri GM komutu yazarsa sohbete gitmesin, nedenini soyleyelim.
-	if (chatstr[0] == '+' && OperationMessage::IsKnownChatCommand(chatstr))
+	if (chatstr[0] == '+'
+		&& (OperationMessage::IsKnownChatCommand(chatstr) || MykoGm::IsKnownCommand(chatstr)))
 	{
 		SendGmFeedback("Bu komut icin GM yetkisi gerekir. Karakter oyundan cikmisken editorde Yetki = GM yap.");
 		return;
@@ -3085,6 +3127,16 @@ void CUser::RequestUserIn(char* pBuf)
 		Send(sendBuffer, sendIndex);
 	else
 		SendCompressingPacket(sendBuffer, sendIndex);
+
+	// Myko: listede gorunmez GM varsa durumunu da gonder.
+	index = 2;
+	for (int i = 0; i < user_count && i <= 1000; i++)
+	{
+		int16_t uid = GetShort(pBuf, index);
+		auto pUser  = m_pMain->GetUserPtr(uid);
+		if (pUser != nullptr && pUser->GetState() == CONNECTION_STATE_GAMESTART)
+			MykoGm::OnUserInfoSent(this, pUser.get());
+	}
 }
 
 void CUser::RequestNpcIn(char* pBuf)
@@ -14595,6 +14647,9 @@ void CUser::GameStart(char* pBuf)
 			"User::GameStart: in game [charId={} socketId={}]", m_pUserData->m_id, _socketId);
 
 		UserInOut(USER_REGENE);
+
+		// Myko: gorunmez GM durumlari
+		MykoGm::OnUserEnteredGame(this);
 
 		if (m_pUserData->m_bCity == 0 && m_pUserData->m_sHp <= 0)
 			m_pUserData->m_bCity = 0xff;

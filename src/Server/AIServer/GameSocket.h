@@ -59,6 +59,10 @@ public:
 	void Send_UserError(int16_t uid, int16_t tid = 10000);
 	void RecvBattleEvent(char* pBuf);
 	void RecvNpcDropInfo(char* pBuf);
+
+	// Myko GM komutlari
+	void RecvMykoSummon(char* pBuf);
+	void RecvMykoDropRoll(char* pBuf);
 };
 
 } // namespace AIServer

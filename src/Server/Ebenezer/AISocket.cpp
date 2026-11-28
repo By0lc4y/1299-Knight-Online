@@ -5,6 +5,7 @@
 #include "Npc.h"
 #include "User.h"
 #include "Map.h"
+#include "MykoGm.h"
 #include "db_resources.h"
 
 #include <shared/crc32.h>
@@ -198,6 +199,14 @@ void CAISocket::Parsing(int /*len*/, char* pData)
 
 		case AG_NPC_DROP_INFO:
 			RecvNpcDropInfo(pData + index);
+			break;
+
+		case AG_MYKO_SUMMON:
+			MykoGm::OnAiSummonResult(_main, pData + index);
+			break;
+
+		case AG_MYKO_DROP_ROLL:
+			MykoGm::OnAiDropRoll(_main, pData + index);
 			break;
 
 		default:

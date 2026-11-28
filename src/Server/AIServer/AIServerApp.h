@@ -83,6 +83,11 @@ public:
 	~AIServerApp() override;
 
 	NpcMap _npcMap;
+
+	// Myko: +mr icin bos mob yuvalari (bkz. CreateMykoSummonPool)
+	static constexpr int MYKO_SUMMON_POOL_SIZE = 100;
+	std::vector<CNpc*> _mykoSummonPool;
+	CNpc* GetFreeMykoSummonSlot();
 	NpcTableMap _monTableMap;
 	NpcTableMap _npcTableMap;
 	NpcThreadArray _npcThreads;
@@ -179,6 +184,7 @@ private:
 	void StartNpcThreads();
 	bool LoadNpcPosTable(std::vector<model::NpcPos*>& rows);
 	bool CreateNpcThread();
+	void CreateMykoSummonPool();
 	bool GetMagicTableData();
 	bool GetMagicType1Data();
 	bool GetMagicType2Data();
