@@ -977,6 +977,11 @@ float CMagicSkillMng::MykoSkillSpeed(const __TABLE_UPC_SKILL* pSkill)
 	if (pSkill == nullptr || s_pPlayer == nullptr)
 		return 1.0f;
 
+	// myko: Ignition (mage ates 18; 109518 / 110518 / 209518 / 210518) diger skillerden %30 hizli:
+	// hazirlama, animasyon, skill sonrasi bekleme ve cooldown 1.3 kat hizli.
+	if (pSkill->dwID % 1000 == 518 && ((pSkill->dwID / 1000) % 100 == 9 || (pSkill->dwID / 1000) % 100 == 10))
+		return 1.3f;
+
 	if (pSkill->dw1stTableType != 2 && pSkill->dw2ndTableType != 2)
 		return 1.0f;
 
