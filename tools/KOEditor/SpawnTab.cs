@@ -25,7 +25,8 @@ namespace KOEditor
 
         ComboBox cbZone;
         CheckBox chkMobs, chkNpcs;
-        TextBox tbFilter, tbSearch;
+        TextBox tbFilter, tbSearch, tbGlobal;
+        ContextMenuStrip cmGlobal;
         ListView lvRows;
         MapView map;
         Label lblSel, lblCoord, lblInfo, lblMapState;
@@ -86,6 +87,15 @@ namespace KOEditor
             chkNpcs.CheckedChanged += (s, e) => RefreshAll();
             top.Controls.Add(chkMobs);
             top.Controls.Add(chkNpcs);
+            top.Controls.Add(new Label { Text = "Tum haritalarda ara:", AutoSize = true, Margin = new Padding(14, 6, 4, 0), ForeColor = Gold });
+            tbGlobal = new TextBox { Width = 150, Margin = new Padding(0, 3, 0, 0) };
+            tbGlobal.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; GlobalSearch(); } };
+            top.Controls.Add(tbGlobal);
+            var bFind = Btn("Bul", 50);
+            bFind.Click += (s, e) => GlobalSearch();
+            top.Controls.Add(bFind);
+            cmGlobal = new ContextMenuStrip { ShowImageMargin = false };
+
             var bFit = Btn("Haritayi sigdir", 110);
             bFit.Margin = new Padding(14, 0, 0, 0);
             bFit.Click += (s, e) => map.Fit();
@@ -282,12 +292,103 @@ namespace KOEditor
             ShowSelected();
         }
 
-        string NameOf(SpawnRow r)
+        string NameOf(SpawnRow r) { return NameOf(r.NpcId, r.IsNpc); }
+
+        string NameOf(int id, bool isNpc)
         {
             NpcName n;
-            var d = r.IsNpc ? _npcs : _mobs;
-            if (r.NpcId >= short.MinValue && r.NpcId <= short.MaxValue && d.TryGetValue((short)r.NpcId, out n)) return n.Name;
-            return "?? " + r.NpcId;
+            if (id < short.MinValue || id > short.MaxValue) return "?? " + id;
+            if ((isNpc ? _npcs : _mobs).TryGetValue((short)id, out n)) return n.Name;
+            if ((isNpc ? _mobs : _npcs).TryGetValue((short)id, out n)) return n.Name; // tur alani yanlis olsa da adi bul
+            return "?? " + id;
+        }
+
+        // Tum bolgelerde isim ya da numaraya gore mob / NPC arar (ornek: "guard tower", "531").
+        // Sonuclar kutunun altinda acilir; tiklayinca o bolge acilir ve spawn secilir.
+        void GlobalSearch()
+        {
+            if (_db == null) { Info("Once veritabanina baglan."); return; }
+            string t = tbGlobal.Text.Trim();
+            if (t.Length == 0) { Info("Aranacak mob / NPC adini ya da numarasini yaz."); return; }
+            int num;
+            bool isNum = int.TryParse(t, out num);
+            Func<int, bool, bool> match = (id, npc) => isNum ? id == num : NameOf(id, npc).IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0;
+
+            List<SpawnHit> all;
+            try { Cursor = Cursors.WaitCursor; all = _db.FindAll(); }
+            catch (Exception ex) { Fail(ex, "Spawnlar okunamadi."); return; }
+            finally { Cursor = Cursors.Default; }
+
+            var zones = cbZone.Items.Cast<ZoneRow>().ToDictionary(z => z.ZoneNo, z => z);
+            var hits = all.Where(h => match(h.NpcId, h.IsNpc)).OrderBy(h => h.IsNpc).ThenBy(h => h.ZoneId).ThenBy(h => h.NpcId).ToList();
+
+            cmGlobal.Items.Clear();
+            foreach (var h in hits.Take(60))
+            {
+                ZoneRow z;
+                string zn = zones.TryGetValue(h.ZoneId, out z) ? z.ToString() : "Bolge " + h.ZoneId;
+                var hh = h;
+                var it = new ToolStripMenuItem(zn + "  |  " + NameOf(h.NpcId, h.IsNpc) + " (" + h.NpcId + ")  x" + h.Count + "  @ " + h.X + "," + h.Z);
+                it.ForeColor = h.IsNpc ? Color.RoyalBlue : Color.Black;
+                it.Click += (s, e) => GoTo(hh);
+                cmGlobal.Items.Add(it);
+            }
+            if (hits.Count > 60) cmGlobal.Items.Add(new ToolStripMenuItem("... " + (hits.Count - 60) + " sonuc daha, aramayi daralt") { Enabled = false });
+
+            // Haritada hic olmayan ama adi tutan mob / NPC'ler: sagdaki "ekle" kutusuna gonder
+            var placed = new HashSet<int>(hits.Select(h => h.NpcId));
+            var unplaced = _mobs.Values.Concat(_npcs.Values)
+                .Where(n => !placed.Contains(n.Sid) && (isNum ? n.Sid == num : n.Name.IndexOf(t, StringComparison.OrdinalIgnoreCase) >= 0))
+                .OrderBy(n => n.IsNpc).ThenBy(n => n.Sid).Take(15).ToList();
+            if (unplaced.Count > 0)
+            {
+                if (cmGlobal.Items.Count > 0) cmGlobal.Items.Add(new ToolStripSeparator());
+                cmGlobal.Items.Add(new ToolStripMenuItem("Hicbir haritada yok (tikla = sagdaki kutudan ekle):") { Enabled = false });
+                foreach (var n in unplaced)
+                {
+                    var nn = n;
+                    var it = new ToolStripMenuItem("   " + n);
+                    it.Click += (s, e) => PrepareAdd(nn);
+                    cmGlobal.Items.Add(it);
+                }
+            }
+
+            if (cmGlobal.Items.Count == 0) { Info("\"" + t + "\" bulunamadi (ne haritalarda ne mob / NPC listesinde)."); return; }
+            Info(hits.Count + " spawn bulundu" + (unplaced.Count > 0 ? ", " + unplaced.Count + " tanesi hicbir haritada yok" : "") + ".");
+            cmGlobal.Show(tbGlobal, new Point(0, tbGlobal.Height));
+        }
+
+        void GoTo(SpawnHit h)
+        {
+            if (_zone == null || _zone.ZoneNo != h.ZoneId)
+            {
+                var z = cbZone.Items.Cast<ZoneRow>().FirstOrDefault(x => x.ZoneNo == h.ZoneId);
+                if (z == null) { Info("Bolge " + h.ZoneId + " listede yok."); return; }
+                if (!ConfirmDiscard()) return;
+                _loading = true; cbZone.SelectedItem = z; _loading = false;
+                LoadZone(z);
+            }
+            if (h.IsNpc && !chkNpcs.Checked) chkNpcs.Checked = true;
+            if (!h.IsNpc && !chkMobs.Checked) chkMobs.Checked = true;
+            var r = _rows.Where(x => x.NpcId == h.NpcId)
+                         .OrderBy(x => Math.Abs((x.MinX + x.MaxX) / 2 - h.X) + Math.Abs((x.MinZ + x.MaxZ) / 2 - h.Z)).FirstOrDefault();
+            if (r == null) return;
+            tbFilter.Text = "";
+            map.Selected = r;
+            map.CenterOn(r);
+            SelectInList(r);
+            ShowSelected();
+            map.Invalidate();
+            Info(NameOf(r) + " (" + r.NpcId + ") secildi ve haritada ortalandi.");
+        }
+
+        void PrepareAdd(NpcName n)
+        {
+            tbSearch.Text = n.Sid.ToString();
+            Search();
+            foreach (var o in lbSearch.Items)
+                if (o == n || ((NpcName)o).Sid == n.Sid && ((NpcName)o).IsNpc == n.IsNpc) { lbSearch.SelectedItem = o; break; }
+            Info(n.Name + " hicbir haritada yok. Sagda secili: haritada istedigin yere cift tikla ya da \"Bunu haritanin ortasina ekle\" ile ekleyebilirsin.");
         }
 
         void FillList()
