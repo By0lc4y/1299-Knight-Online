@@ -77,6 +77,13 @@ namespace KOEditor
         }
     }
 
+    public class SpawnHit
+    {
+        public short ZoneId;
+        public int NpcId, X, Z, Count;
+        public bool IsNpc;
+    }
+
     public class ZoneRow
     {
         public short ZoneNo;
@@ -138,6 +145,22 @@ namespace KOEditor
                         npcs[n.Sid] = n;
                     }
             }
+        }
+
+        // Tum bolgelerdeki spawnlar (tum haritalarda arama icin): bolge, numara, tur, orta nokta
+        public List<SpawnHit> FindAll()
+        {
+            var list = new List<SpawnHit>();
+            using (var c = Open())
+            using (var cmd = new SqlCommand("SELECT ZoneID, NpcID, ActType, LeftX, TopZ, RightX, BottomZ, NumNPC FROM K_NPCPOS", c))
+            using (var r = cmd.ExecuteReader())
+                while (r.Read())
+                    list.Add(new SpawnHit
+                    {
+                        ZoneId = r.GetInt16(0), NpcId = r.GetInt32(1), IsNpc = r.GetByte(2) >= 100,
+                        X = (r.GetInt32(3) + r.GetInt32(5)) / 2, Z = (r.GetInt32(4) + r.GetInt32(6)) / 2, Count = r.GetByte(7)
+                    });
+            return list;
         }
 
         public List<SpawnRow> GetZone(short zone)
