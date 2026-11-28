@@ -1412,10 +1412,14 @@ void CGameSocket::RecvMykoDropRoll(char* pBuf)
 	int16_t npcId = GetShort(pBuf, index);
 	int times     = GetShort(pBuf, index);
 
+	// Myko: +dd -> mob da olur
+	bool bKill    = (times & MYKO_DROP_ROLL_KILL) != 0;
+	times        &= ~MYKO_DROP_ROLL_KILL;
+
 	if (times < 1)
 		times = 1;
-	if (times > 100)
-		times = 100;
+	if (times > 1000)
+		times = 1000;
 
 	constexpr int MaxEntries = 200;
 	int ids[MaxEntries] {};
@@ -1426,6 +1430,9 @@ void CGameSocket::RecvMykoDropRoll(char* pBuf)
 	CNpc* pNpc     = nullptr;
 	if (npcId >= NPC_BAND)
 		pNpc = m_pMain->_npcMap.GetData(npcId - NPC_BAND);
+
+	if (pNpc != nullptr && bKill && pNpc->m_NpcState != NPC_DEAD)
+		pNpc->m_bMykoKillReq.store(true, std::memory_order_release); // NpcThread oldurur
 
 	if (pNpc != nullptr)
 	{

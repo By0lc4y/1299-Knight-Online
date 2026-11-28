@@ -103,6 +103,13 @@ public:
 
 	std::string m_szWarpDestination;
 
+	// Myko: "D" drop penceresi ve GM hizli komut (J tusu)
+	class CMykoDropPanel* m_pMykoDropPanel;
+	std::string m_szMykoLastGmCmd; // son yazilan + komutu
+	std::string m_szMykoGmPrefill; // J ile kutuya konan metin
+	int m_iMykoGmFixFrames;        // J harfi kutuya dusmusse silmek icin
+	bool MykoDropPanelTargetOk() const;
+
 protected:
 	bool ProcessPacket(Packet& pkt) override;
 

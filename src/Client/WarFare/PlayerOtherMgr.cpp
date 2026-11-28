@@ -321,9 +321,25 @@ void CPlayerOtherMgr::ItemBoxRemove(int iBundleID)
 		if (it->iBundleID == iBundleID)
 		{
 			m_ItemBoxes.erase(it);
-			return;
+			break;
 		}
 	}
+
+	// Myko: kutu bitti -> o mobun olusu de hemen kaybolsun.
+	auto removeCorpse = [iBundleID](CPlayerNPC* pNPC)
+	{
+		if (pNPC == nullptr || pNPC->m_iDroppedItemID != iBundleID || !pNPC->IsDead())
+			return;
+
+		pNPC->m_iDroppedItemID  = 0;
+		pNPC->m_fTimeAfterDeath = TIME_CORPSE_REMAIN; // bir sonraki Tick'te silinir
+	};
+
+	for (auto& [_, pCorpse] : m_Corpses)
+		removeCorpse(pCorpse);
+
+	for (auto& [_, pNPC] : m_NPCs)
+		removeCorpse(pNPC);
 }
 
 bool CPlayerOtherMgr::ItemBoxGet(int iBundleID, __Vector3* pvPos) const
@@ -669,6 +685,10 @@ CPlayerNPC* CPlayerOtherMgr::CharacterGetByNearestEnemy(const __Vector3& vPosPla
 		if (!s_pPlayer->IsHostileTarget(pNPC))
 			continue;
 
+		// Myko: olmekte olan (cani 0, olum animasyonu suren) hedefleri Z ile secme.
+		if (pNPC->IsDead() || (pNPC->m_InfoBase.iHPMax > 0 && pNPC->m_InfoBase.iHP <= 0))
+			continue;
+
 		fDistTmp = pNPC->Distance(vPosPlayer);
 		if (fDistTmp < fDistMin)
 		{
@@ -682,6 +702,10 @@ CPlayerNPC* CPlayerOtherMgr::CharacterGetByNearestEnemy(const __Vector3& vPosPla
 	{
 		pNPC = it2->second;
 		if (!s_pPlayer->IsHostileTarget(pNPC))
+			continue;
+
+		// Myko: olmekte olan (cani 0, olum animasyonu suren) hedefleri Z ile secme.
+		if (pNPC->IsDead() || (pNPC->m_InfoBase.iHPMax > 0 && pNPC->m_InfoBase.iHP <= 0))
 			continue;
 
 		fDistTmp = pNPC->Distance(vPosPlayer);

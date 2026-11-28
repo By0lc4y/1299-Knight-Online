@@ -219,6 +219,7 @@
     <ClCompile Include="UIWareHouseDlg.cpp" />
     <ClCompile Include="UIWarp.cpp" />
     <ClCompile Include="WarMessage.cpp" />
+    <ClCompile Include="MykoDropPanel.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="APISocket.h" />
@@ -331,6 +332,7 @@
     <ClInclude Include="UIWarp.h" />
     <ClInclude Include="warfare_config.h" />
     <ClInclude Include="WarMessage.h" />
+    <ClInclude Include="MykoDropPanel.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

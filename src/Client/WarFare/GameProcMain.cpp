@@ -60,6 +60,7 @@
 #include "CountableItemEditDlg.h"
 #include "MagicSkillMng.h"
 #include "WarMessage.h"
+#include "MykoDropPanel.h"
 #include "GameCursor.h"
 #include "N3WorldManager.h"
 #include "LightMgr.h"
@@ -150,6 +151,8 @@ CGameProcMain::CGameProcMain()     // r기본 생성자.. 각 변수의 역활�
 	m_pMagicSkillMng        = new CMagicSkillMng(this);
 	m_pTargetSymbol         = new CN3Shape(); // 플레이어가 타겟으로 잡은 캐릭터의 위치위에 그리면 된다..
 	m_pWarMessage           = new CWarMessage;
+	m_pMykoDropPanel        = new CMykoDropPanel;
+	m_iMykoGmFixFrames      = 0;
 
 	m_pLightMgr             = new CLightMgr;
 }
@@ -200,6 +203,7 @@ CGameProcMain::~CGameProcMain()
 	delete m_pSubProcPerTrade;
 	delete m_pMagicSkillMng;
 	delete m_pWarMessage;
+	delete m_pMykoDropPanel;
 	delete m_pTargetSymbol; // 플레이어가 타겟으로 잡은 캐릭터의 위치위에 그리면 된다..
 
 	delete m_pLightMgr;
@@ -213,6 +217,7 @@ void CGameProcMain::Release()
 	m_pSubProcPerTrade->Release();
 	m_pMagicSkillMng->Release();
 	m_pWarMessage->Release();
+	m_pMykoDropPanel->Release();
 	m_pTargetSymbol->Release();
 	m_pLightMgr->Release();
 
@@ -521,7 +526,7 @@ void CGameProcMain::Tick()
 	s_pWorldMgr->Tick();
 	s_pOPMgr->Tick(s_pPlayer->Position());                 // 다른 유저 관리자 틱(갱신)
 
-	// Myko: kutu 13 saniyesini doldurup kaybolduysa acik kutu penceresini de kapat.
+	// Myko: kutu 15 saniyesini doldurup kaybolduysa acik kutu penceresini de kapat.
 	if (m_pUIDroppedItemDlg != nullptr && m_pUIDroppedItemDlg->IsVisible()
 		&& !s_pOPMgr->ItemBoxGet(m_pUIDroppedItemDlg->m_iItemBundleID, nullptr))
 		m_pUIDroppedItemDlg->LeaveDroppedState();
@@ -713,6 +718,8 @@ void CGameProcMain::Render()
 	ACT_WORLD->RenderSkyWeather(); // 하늘 렌더링..
 
 	CGameProcedure::Render();      // UI 나 그밖의 기본적인 것들 렌더링..
+	if (m_pMykoDropPanel != nullptr && m_pUITargetBar != nullptr)
+		m_pMykoDropPanel->Render(m_pUITargetBar->GetRegion(), MykoDropPanelTargetOk(), s_pLocalInput->MouseGetPos());
 	if (m_pWarMessage)
 		m_pWarMessage->RenderMessage();
 	if (s_pGameCursor)
@@ -1136,6 +1143,15 @@ void CGameProcMain::ProcessLocalInput(uint32_t dwMouseFlags)
 
 	POINT ptPrev = s_pLocalInput->MouseGetPosOld();
 	POINT ptCur  = s_pLocalInput->MouseGetPos();
+
+	// Myko: "D" dugmesi / drop penceresi sol tiki yutar (karakter yurumesin).
+	if (m_pMykoDropPanel != nullptr && m_pUITargetBar != nullptr)
+	{
+		bool bShow = MykoDropPanelTargetOk();
+		if (m_pMykoDropPanel->HandleMouse(dwMouseFlags, ptCur, m_pUITargetBar->GetRegion(), bShow)
+			&& m_pMykoDropPanel->IsOpen() && !m_pMykoDropPanel->HasText())
+			this->MsgSend_RequestDropInfo(s_pPlayer->m_iIDTarget);
+	}
 
 	OnMouseMove(ptCur, ptPrev);
 
@@ -1567,6 +1583,10 @@ void CGameProcMain::MsgSend_Chat(e_ChatMode eMode, const std::string& szChat)
 	if (szChat.empty() || szChat.size() >= 128)
 		return;
 
+	// Myko: GM'in son + komutu J tusu ile geri gelir.
+	if (szChat[0] == '+' && szChat.size() > 1 && s_pPlayer->m_InfoBase.iAuthority == AUTHORITY_MANAGER)
+		m_szMykoLastGmCmd = szChat;
+
 	if (eMode == N3_CHAT_CLAN && s_pPlayer->m_InfoBase.iKnightsID <= 0)
 		return;
 
@@ -1622,7 +1642,7 @@ void CGameProcMain::MsgSend_Regen()
 bool CGameProcMain::MsgSend_RequestItemBundleOpen(CPlayerNPC* pCorpse)
 {
 	// Myko: once fare altindaki kutuya bak, yoksa tiklanan cesedin kutusuna.
-	// Kutu acilinca kaybolmaz; 13 saniye sonra ya da icindekiler bitince kaybolur.
+	// Kutu acilinca kaybolmaz; 15 saniye sonra ya da icindekiler bitince kaybolur.
 	__Vector3 vBox;
 	POINT ptCur      = s_pLocalInput->MouseGetPos();
 	int iItemBundleID = s_pOPMgr->ItemBoxPick(ptCur.x, ptCur.y, &vBox);
@@ -1638,9 +1658,19 @@ bool CGameProcMain::MsgSend_RequestItemBundleOpen(CPlayerNPC* pCorpse)
 
 	__Vector3 vDiff  = vBox - s_pPlayer->Position();
 	vDiff.y          = 0.0f;
-	if (vDiff.Magnitude() > CPlayerOtherMgr::ITEMBOX_OPEN_DIST)
+	float fDist      = vDiff.Magnitude();
+
+	// Olunun kendisine tiklandiysa ona olan mesafe de sayilir.
+	if (pCorpse != nullptr && pCorpse->m_iDroppedItemID == iItemBundleID)
 	{
-		MsgOutput("Kutuyu acmak icin yaklasin (5 metre).", 0xffff8080);
+		__Vector3 vDiff2 = pCorpse->Position() - s_pPlayer->Position();
+		vDiff2.y         = 0.0f;
+		fDist            = std::min(fDist, vDiff2.Magnitude());
+	}
+
+	if (fDist > CPlayerOtherMgr::ITEMBOX_OPEN_DIST)
+	{
+		MsgOutput("Kutuyu acmak icin yaklasin (10 metre).", 0xffff8080);
 		return false; // tiklama yere gitsin: karakter kutuya dogru yurur
 	}
 
@@ -4449,6 +4479,17 @@ void CGameProcMain::MsgRecv_DropInfo(Packet& pkt)
 		return;
 
 	m_pUITargetBar->SetDropInfo(szText);
+	if (m_pMykoDropPanel != nullptr)
+		m_pMykoDropPanel->SetText(szText);
+}
+
+bool CGameProcMain::MykoDropPanelTargetOk() const
+{
+	if (m_pUITargetBar == nullptr || !m_pUITargetBar->IsVisible() || s_pPlayer->m_iIDTarget < 0)
+		return false;
+
+	CPlayerNPC* pTarget = s_pOPMgr->CharacterGetByID(s_pPlayer->m_iIDTarget, false);
+	return pTarget != nullptr && pTarget->PlayerType() == PLAYER_NPC;
 }
 
 void CGameProcMain::MsgRecv_TargetHP(Packet& pkt)
@@ -5783,6 +5824,8 @@ void CGameProcMain::TargetSelect(CPlayerNPC* pTarget)
 
 				// myko: drop list tooltip for monsters (filled in by MsgRecv_DropInfo)
 				m_pUITargetBar->SetDropInfo("");
+				if (m_pMykoDropPanel != nullptr)
+					m_pMykoDropPanel->SetText("");
 				if (pTarget->PlayerType() == PLAYER_NPC)
 					this->MsgSend_RequestDropInfo(s_pPlayer->m_iIDTarget);
 			}
@@ -7836,8 +7879,18 @@ bool CGameProcMain::OnMouseLBtnPress(POINT ptCur, POINT /*ptPrev*/)
 
 	int iID             = -1;
 	pTarget             = s_pOPMgr->PickPrecisely(ptCur.x, ptCur.y, iID, &m_vMouseLBClickedPos);              // 사방에 깔린넘들 픽킹..
+
+	// Myko: olum animasyonundaki moba tiklamak da kutusunu acar.
+	if (pTarget != nullptr && pTarget->IsDead() && pTarget->m_iDroppedItemID > 0
+		&& this->MsgSend_RequestItemBundleOpen(pTarget))
+	{
+		pTarget     = nullptr;
+		iID         = -1;
+		bFindCorpse = true;
+	}
+
 	this->TargetSelect(iID, false);                                                                           // 타겟을 잡는다..
-	if (nullptr == pTarget)                                                                                   // 타겟이 없으면..
+	if (nullptr == pTarget && !bFindCorpse)                                                                   // 타겟이 없으면..
 	{
 		if (s_pPlayer->m_bAttackContinous)                                                                    // 계속 공격하는 중이면..
 			this->CommandEnableAttackContinous(false, nullptr);                                               // 계속 공격 취소..
@@ -8162,10 +8215,33 @@ void CGameProcMain::ProcessUIKeyInput(bool /*bEnable*/)
 		CGameProcedure::ProcessUIKeyInput();
 
 		if (s_pLocalInput->IsKeyPress(DIK_RETURN) && !s_bKeyPress)
+		{
 			m_pUIChatDlg->SetFocus();
+		}
+		else if (s_pLocalInput->IsKeyPress(DIK_J) && !s_bKeyPress
+				 && s_pPlayer->m_InfoBase.iAuthority == AUTHORITY_MANAGER)
+		{
+			// Myko: GM hizli komut. J -> sohbet kutusu "+" (ya da son komut) ile acilir.
+			m_szMykoGmPrefill = m_szMykoLastGmCmd.empty() ? std::string("+") : m_szMykoLastGmCmd;
+			m_pUIChatDlg->SetFocus();
+			m_pUIChatDlg->SetString(m_szMykoGmPrefill);
+			m_iMykoGmFixFrames = 5;
+		}
 	}
 	else
 	{
+		// J tusunun harfi kutuya dustuyse sil ("+j" -> "+").
+		if (m_iMykoGmFixFrames > 0)
+		{
+			--m_iMykoGmFixFrames;
+			const std::string& szNow = m_pUIChatDlg->GetEditString();
+			if (szNow == m_szMykoGmPrefill + "j" || szNow == m_szMykoGmPrefill + "J")
+			{
+				m_pUIChatDlg->SetString(m_szMykoGmPrefill);
+				m_iMykoGmFixFrames = 0;
+			}
+		}
+
 		s_bKeyPress = false;
 		if (m_pUIChatDlg->GetEnableKillFocus())
 		{

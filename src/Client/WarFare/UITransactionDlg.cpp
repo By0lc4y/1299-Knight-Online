@@ -1565,6 +1565,13 @@ bool CUITransactionDlg::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 	e_UIWND_DISTRICT eUIWnd = UIWND_DISTRICT_UNKNOWN;
 	int iOrder              = -1;
 
+	// Myko: sag tik -> surukle birak yapmadan al (NPC tarafi) ya da sat (kendi cantan).
+	if ((dwMsg & 0x0f000000) == UIMSG_ICON_RDOWN_FIRST)
+	{
+		MykoRightClickTrade((CN3UIIcon*) pSender);
+		return true;
+	}
+
 	uint32_t dwBitMask      = 0x000f0000;
 
 	switch (dwMsg & dwBitMask)
@@ -1625,6 +1632,66 @@ bool CUITransactionDlg::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 		default:
 			break;
 	}
+
+	return true;
+}
+
+bool CUITransactionDlg::MykoRightClickTrade(CN3UIIcon* pIcon)
+{
+	if (!m_bVisible || s_bWaitFromServer || pIcon == nullptr || GetState() == UI_STATE_ICON_MOVING)
+		return false;
+
+	if (s_pCountableItemEdit != nullptr && s_pCountableItemEdit->IsVisible())
+		return false;
+
+	__IconItemSkill* spItem = GetHighlightIconItem(pIcon);
+	if (spItem == nullptr)
+		return false;
+
+	e_UIWND_DISTRICT eUIWnd = GetWndDistrict(spItem);
+	if (eUIWnd != UIWND_DISTRICT_TRADE_NPC && eUIWnd != UIWND_DISTRICT_TRADE_MY)
+		return false;
+
+	int iOrder = GetItemiOrder(spItem, eUIWnd);
+	if (iOrder < 0)
+		return false;
+
+	// Surukleme baslamis gibi secim bilgisini doldur.
+	s_sSelectedIconInfo.UIWndSelect.UIWnd         = UIWND_TRANSACTION;
+	s_sSelectedIconInfo.UIWndSelect.UIWndDistrict = eUIWnd;
+	s_sSelectedIconInfo.UIWndSelect.iOrder        = iOrder;
+	s_sSelectedIconInfo.pItemSelect               = spItem;
+
+	// Birakilacak yer: alirken cantadaki ilk bos yuva, satarken NPC'nin ilk yuvasi.
+	CN3UIArea* pArea = nullptr;
+	if (eUIWnd == UIWND_DISTRICT_TRADE_NPC)
+	{
+		int iDest = 0;
+		for (int i = 0; i < MAX_ITEM_INVENTORY; i++)
+		{
+			if (m_pMyTradeInv[i] == nullptr)
+			{
+				iDest = i;
+				break;
+			}
+		}
+
+		pArea = GetChildAreaByiOrder(UI_AREA_TYPE_TRADE_MY, iDest);
+	}
+	else
+	{
+		pArea = GetChildAreaByiOrder(UI_AREA_TYPE_TRADE_NPC, 0);
+	}
+
+	if (pArea == nullptr)
+		return false;
+
+	RECT rc = pArea->GetRegion();
+	POINT pt { (rc.left + rc.right) / 2, (rc.top + rc.bottom) / 2 };
+
+	PlayItemSound(spItem->pItemBasic);
+	if (!ReceiveIconDrop(spItem, pt))
+		IconRestore();
 
 	return true;
 }

@@ -155,6 +155,10 @@ namespace KOEditor
         DataTable _dt;
         TblSchema.Def _def;
         bool _dirty;
+        CheckBox chkTech;
+        Dictionary<int, string> _skillNames;
+        string _skillNamesDir;
+        const string SkillNameCol = "Skill adi";
 
         public TblTab() : base("  TBL Editor  ")
         {
@@ -176,6 +180,9 @@ namespace KOEditor
             top.Controls.Add(tbFilter);
             var bCopy = Btn("Secili satiri kopyala", 160); bCopy.Margin = new Padding(20, 0, 0, 0); bCopy.Click += (s, e) => CopyRow(); top.Controls.Add(bCopy);
             var bDel = Btn("Secili satiri sil", 130); bDel.Click += (s, e) => DeleteRow(); top.Controls.Add(bDel);
+            chkTech = new CheckBox { Text = "Teknik sutunlari goster", AutoSize = true, ForeColor = Color.Silver, Margin = new Padding(16, 6, 0, 0) };
+            chkTech.CheckedChanged += (s, e) => ApplyTechVisibility();
+            top.Controls.Add(chkTech);
             btnSave = Btn("KAYDET", 120); btnSave.Margin = new Padding(20, 0, 0, 0); btnSave.Click += (s, e) => Save(); top.Controls.Add(btnSave);
             var bRest = Btn("Yedekten geri al", 140); bRest.BackColor = Color.FromArgb(110, 50, 40); bRest.Click += (s, e) => Restore(); top.Controls.Add(bRest);
 
@@ -267,12 +274,53 @@ namespace KOEditor
             finally { Cursor = Cursors.Default; }
         }
 
-        // Baslik: Turkce / kisa aciklama varsa o, yoksa oyundaki alan adi
+        // Baslik: anlasilir Turkce ad varsa o, yoksa kisa aciklama, yoksa oyundaki alan adi
         string ColName(int j)
         {
             if (_def == null) return (j + 1) + " Sutun";
+            string l = TblLabels.Label(_def, j);
+            if (l != null) return (j + 1) + " " + l;
             string n = _def.Notes[j];
             return (j + 1) + " " + (!string.IsNullOrEmpty(n) && n.Length <= 42 ? n : _def.Names[j]);
+        }
+
+        // Skill_Magic_Main*.tbl icinden skill no -> ad
+        Dictionary<int, string> SkillNames()
+        {
+            string dir = DataDir();
+            if (dir == null) return null;
+            if (_skillNames != null && _skillNamesDir == dir) return _skillNames;
+            _skillNames = new Dictionary<int, string>();
+            _skillNamesDir = dir;
+            try
+            {
+                foreach (var f in Directory.GetFiles(dir, "*.tbl"))
+                {
+                    var d = TblSchema.Find(f);
+                    if (d == null || !d.Prefix.Equals("Skill_Magic_Main", StringComparison.OrdinalIgnoreCase)) continue;
+                    var t = TblFile.Load(f);
+                    if (t.Types.Length < 3) continue;
+                    foreach (var r in t.Rows)
+                    {
+                        int id = Convert.ToInt32(r[0]);
+                        string ad = Convert.ToString(r[2]);
+                        string en = Convert.ToString(r[1]);
+                        string s = !string.IsNullOrWhiteSpace(ad) ? ad.Trim() : (en ?? "").Trim();
+                        if (!string.IsNullOrWhiteSpace(en) && !string.IsNullOrWhiteSpace(ad) && en.Trim() != ad.Trim()) s += " (" + en.Trim() + ")";
+                        _skillNames[id] = s;
+                    }
+                    break;
+                }
+            }
+            catch { }
+            return _skillNames;
+        }
+
+        void ApplyTechVisibility()
+        {
+            if (_tbl == null || grid.Columns.Count < _tbl.Types.Length + 1) return;
+            for (int j = 0; j < _tbl.Types.Length; j++)
+                grid.Columns[j + 1].Visible = chkTech.Checked || !TblLabels.IsTechnical(_def, j);
         }
 
         void BuildTable()
@@ -292,10 +340,32 @@ namespace KOEditor
                 Array.Copy(_tbl.Rows[k], 0, vals, 1, _tbl.Types.Length);
                 _dt.Rows.Add(vals);
             }
+            // Skill tablolarinda numaranin yanina skill adi (sadece gosterim, kaydedilmez)
+            bool skillTbl = TblLabels.IsSkillTable(_def);
+            if (skillTbl)
+            {
+                var names = SkillNames();
+                _dt.Columns.Add(SkillNameCol, typeof(string));
+                foreach (DataRow r in _dt.Rows)
+                {
+                    string ad;
+                    int id = Convert.ToInt32(r[1]);
+                    r[SkillNameCol] = names != null && names.TryGetValue(id, out ad) ? ad : "?";
+                }
+            }
             _dt.AcceptChanges();
             grid.DataSource = null;
             grid.DataSource = _dt.DefaultView;
             grid.Columns[0].Visible = false;
+            if (skillTbl)
+            {
+                var nc = grid.Columns[SkillNameCol];
+                nc.ReadOnly = true;
+                nc.Width = 190;
+                nc.DisplayIndex = 2;
+                nc.DefaultCellStyle.ForeColor = Gold;
+                nc.ToolTipText = "Skill_Magic_Main tablosundaki ad (degistirilemez, sadece bilgi)";
+            }
             for (int j = 0; j < _tbl.Types.Length; j++)
             {
                 var c = grid.Columns[j + 1];
@@ -306,12 +376,26 @@ namespace KOEditor
                     c.HeaderCell.Style.ForeColor = Color.FromArgb(255, 140, 60); // onemli: hiz / sure sutunlari turuncu
                 c.ToolTipText = note;
             }
+            // Ana skill tablosunda en cok aranan sutunlar (sure, cooldown, menzil, MP) adin hemen yanina
+            if (_def != null && _def.Prefix.Equals("Skill_Magic_Main", StringComparison.OrdinalIgnoreCase))
+            {
+                var order = new List<int> { 0, 1, 2, 3 }; // gizli __i, no, ingilizce ad, ad
+                foreach (var nm in new[] { "iCastTime", "iReCastTime", "iValidDist", "iExhaustMSP", "iNeedLevel" })
+                {
+                    int j = Array.IndexOf(_def.Names, nm);
+                    if (j >= 0 && j + 1 < grid.Columns.Count && !order.Contains(j + 1)) order.Add(j + 1);
+                }
+                for (int c = 0; c < grid.Columns.Count; c++) if (!order.Contains(c)) order.Add(c);
+                for (int k = 0; k < order.Count; k++) grid.Columns[order[k]].DisplayIndex = k;
+            }
+            ApplyTechVisibility();
             ApplyFilter();
         }
 
         void ShowColHelp(int col)
         {
-            if (_tbl == null || col <= 0 || col > _tbl.Types.Length) return;
+            if (_tbl == null || col <= 0) return;
+            if (col > _tbl.Types.Length) { lblCol.Text = "Skill adi: Skill_Magic_Main tablosundan okunur (degistirilemez)."; return; }
             int j = col - 1;
             string note = _def != null ? _def.Notes[j] : "";
             string[] tn = { "", "sbyte", "byte", "short", "ushort", "int", "uint", "yazi", "float", "double" };
@@ -330,6 +414,7 @@ namespace KOEditor
                 string cn = "[" + ColName(j).Replace("]", "\\]") + "]";
                 parts.Add(_tbl.Types[j] == 7 ? cn + " LIKE '%" + f + "%'" : "CONVERT(" + cn + ", 'System.String') LIKE '%" + f + "%'");
             }
+            if (_dt.Columns.Contains(SkillNameCol)) parts.Add("[" + SkillNameCol + "] LIKE '%" + f + "%'");
             try { _dt.DefaultView.RowFilter = string.Join(" OR ", parts.ToArray()); }
             catch { _dt.DefaultView.RowFilter = ""; }
         }

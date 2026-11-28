@@ -49,9 +49,9 @@ public:
 		float fTimeLeft;
 	};
 	std::vector<__MykoItemBox> m_ItemBoxes;
-	static constexpr float ITEMBOX_LIFE_SEC  = 13.0f; // kutu 13 saniye sonra kaybolur
+	static constexpr float ITEMBOX_LIFE_SEC  = 15.0f; // kutu 15 saniye sonra kaybolur
 	static constexpr float ITEMBOX_SCALE     = 2.25f; // kutu 2.25 kat buyuk
-	static constexpr float ITEMBOX_OPEN_DIST = 5.0f;  // acma mesafesi (metre)
+	static constexpr float ITEMBOX_OPEN_DIST = 10.0f; // acma mesafesi (metre)
 
 	void ItemBoxAdd(int iBundleID, const __Vector3& vPos);
 	void ItemBoxRemove(int iBundleID);

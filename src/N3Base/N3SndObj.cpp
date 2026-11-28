@@ -254,6 +254,10 @@ void CN3SndObj::Play(const __Vector3* pvPos, float delay, float fFadeInTime)
 
 					alSourcePlay(handle->SourceId);
 					AL_CHECK_ERROR();
+					// Myko: hemen calan seslerde de 'basladi' isaretlenmeli; yoksa ses bitince
+					// kaynak (source) havuza hic donmez, 128 sesten sonra hic ses calmaz.
+					handle->StartedPlaying  = true;
+					handle->FinishedPlaying = false;
 				}
 			});
 	}
@@ -321,6 +325,10 @@ void CN3SndObj::Play(const __Vector3* pvPos, float delay, float fFadeInTime)
 
 					alSourcePlay(handle->SourceId);
 					AL_CHECK_ERROR();
+					// Myko: hemen calan seslerde de 'basladi' isaretlenmeli; yoksa ses bitince
+					// kaynak (source) havuza hic donmez, 128 sesten sonra hic ses calmaz.
+					handle->StartedPlaying  = true;
+					handle->FinishedPlaying = false;
 				}
 			});
 	}
@@ -357,6 +365,10 @@ void CN3SndObj::Play(const __Vector3* pvPos, float delay, float fFadeInTime)
 
 					alSourcePlay(handle->SourceId);
 					AL_CHECK_ERROR();
+					// Myko: hemen calan seslerde de 'basladi' isaretlenmeli; yoksa ses bitince
+					// kaynak (source) havuza hic donmez, 128 sesten sonra hic ses calmaz.
+					handle->StartedPlaying  = true;
+					handle->FinishedPlaying = false;
 				}
 			});
 	}

@@ -47,6 +47,16 @@ void CNpcThread::thread_loop()
 			if (pNpc->m_bMykoSlotFree.load(std::memory_order_acquire))
 				continue;
 
+			// Myko: +dd ile GM bu mobu oldurdu.
+			if (pNpc->m_bMykoKillReq.exchange(false, std::memory_order_acq_rel))
+			{
+				if (pNpc->m_NpcState != NPC_DEAD && pNpc->m_iHP > 0)
+				{
+					pNpc->Dead(1);
+					continue;
+				}
+			}
+
 			// Myko: GM'in cagirdigi mob oldu -> tekrar dogmasin, yuva bosalsin.
 			if (pNpc->m_bMykoSummoned && pNpc->m_NpcState == NPC_DEAD)
 			{

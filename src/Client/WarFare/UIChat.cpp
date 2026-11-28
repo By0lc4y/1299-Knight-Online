@@ -668,6 +668,14 @@ void CUIChat::SetString(const std::string& szChat)
 	}
 }
 
+const std::string& CUIChat::GetEditString()
+{
+	if (m_pEdit != nullptr)
+		return m_pEdit->GetString();
+
+	return m_szString;
+}
+
 void CUIChat::SetCaretPos(int iPos)
 {
 	if (IsChatMode() && m_pEdit)

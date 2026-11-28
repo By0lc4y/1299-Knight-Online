@@ -149,6 +149,7 @@ public:
 	// Myko: +mr ile GM'in cagirdigi moblar. Bunlar sabit bir havuzdan gelir;
 	// bos (free) yuva NPC thread'i tarafindan atlanir, olen cagrilmis mob tekrar dogmaz, yuvasi bosalir.
 	bool m_bMykoSummoned = false;
+	std::atomic<bool> m_bMykoKillReq { false }; // +dd: NpcThread mobu oldurur
 	std::atomic<bool> m_bMykoSlotFree { false };
 	uint8_t m_NpcState;       // NPC의 상태 - 살았다, 죽었다, 서있다 등등...
 	int16_t m_ZoneIndex;      // NPC 가 존재하고 있는 존의 인덱스

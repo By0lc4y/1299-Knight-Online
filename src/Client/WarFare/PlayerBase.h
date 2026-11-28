@@ -22,8 +22,8 @@ inline constexpr float SHADOW_PLANE_SIZE  = 4.6f;
 inline constexpr uint8_t SHADOW_COLOR     = 10; // 16진수 한자리.. 알파
 //	~(By Ecli666 On 2002-07-22 오전 9:59:19 )
 
-inline constexpr float TIME_CORPSE_REMAIN = 90.0f; // 시체가 남는 시간..
-inline constexpr float TIME_CORPSE_REMOVE = 10.0f; // 투명해지면서 없앨시간..
+inline constexpr float TIME_CORPSE_REMAIN = 15.0f; // Myko: 90 -> 15 saniye. // 시체가 남는 시간..
+inline constexpr float TIME_CORPSE_REMOVE = 3.0f; // Myko: son 3 saniyede saydamlasir. // 투명해지면서 없앨시간..
 
 class CDFont;
 class CN3SndObj;
