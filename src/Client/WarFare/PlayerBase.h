@@ -139,6 +139,7 @@ public:
 
 	float m_fTimeAfterDeath         = 0.0f;        // 죽은지 지난시간 - 5초정도면 적당한가?? 그전에 공격을 받으면 바로 죽는다.
 
+	float m_fAttackSpeedServer      = 1.0f;        // myko: sunucunun gonderdigi saldiri hizi carpani (WIZ_MYKO_SETTINGS). 1.0 = normal
 	float m_fAttackDelta            = 1.0f;        // 스킬이나 마법에 의해 변하는 공격 속도.. 1.0 이 기본이고 클수록 더 빨리 공격한다.
 	float m_fMoveDelta              = 1.0f;        // 스킬이나 마법에 의해 변하는 이동 속도 1.0 이 기본이고 클수록 더 빨리 움직인다.
 	__Vector3 m_vDirDying           = { 0, 0, 1 }; // 죽을때 밀리는 방향..

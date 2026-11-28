@@ -32,6 +32,7 @@ namespace KOEditor
 
         public CharInfo Char;
         public Func<int, ItemRow> Lookup = id => null;
+        public bool FreeHands; // editor: her silah/kalkan iki ele de konabilir, cift el kontrolu yok
         public Func<int> NewItemCount = () => 1;
         public event Action Changed;
         public event Action<string> Message;
@@ -329,6 +330,8 @@ namespace KOEditor
             why = "";
             if (pos >= Db.EquipSlots) return true; // canta: her sey olur
             if (it == null) { why = "Bilinmeyen esya giyilemez."; return false; }
+            const int RHand = 6, LHand = 8;
+            if (FreeHands && (pos == RHand || pos == LHand) && it.Slot <= 4) return true;
             if (!ItemInfo.SlotAccepts(it.Slot, pos))
             {
                 why = ItemInfo.IsEquippable(it)

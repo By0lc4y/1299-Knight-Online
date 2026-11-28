@@ -34,7 +34,8 @@ namespace KOEditor
         public int Num;
         public string Name;
         public byte Kind, Slot, Countable, ReqLevel, Race, ClassReq;
-        public short Duration, Damage, Ac;
+        public short Duration, Damage, Ac, Delay;
+        public int[] Bonus = new int[ItemInfo.Bonuses.Length]; // ItemInfo.Bonuses sirasiyla
         public override string ToString() { return Num + "  " + Name; }
     }
 
@@ -210,17 +211,23 @@ namespace KOEditor
             }
         }
 
-        public List<ItemRow> SearchItems(string text, int[] kinds)
+        public List<ItemRow> SearchItems(string text, int[] kinds) { return SearchItems(text, kinds, -1, 1); }
+
+        // bonus >= 0 ise sadece o ozelligi en az minBonus olan esyalar, en yuksekten baslayarak
+        public List<ItemRow> SearchItems(string text, int[] kinds, int bonus, int minBonus)
         {
             var list = new List<ItemRow>();
+            string bcol = bonus >= 0 && bonus < ItemInfo.Bonuses.Length ? ItemInfo.Bonuses[bonus].Column : null;
             using (var c = Open())
             using (var cmd = new SqlCommand(
                 "SELECT TOP 500 " + ItemCols + " FROM ITEM " +
                 "WHERE (strName LIKE @t OR CAST(Num AS varchar(12)) LIKE @t)" +
                 (kinds != null && kinds.Length > 0 ? " AND Kind IN (" + string.Join(",", kinds.Select(k => k.ToString()).ToArray()) + ")" : "") +
-                " ORDER BY Num", c))
+                (bcol != null ? " AND [" + bcol + "] >= @mb" : "") +
+                (bcol != null ? " ORDER BY [" + bcol + "] DESC, Num" : " ORDER BY Num"), c))
             {
                 cmd.Parameters.Add("@t", SqlDbType.VarChar, 60).Value = "%" + (text ?? "") + "%";
+                cmd.Parameters.Add("@mb", SqlDbType.Int).Value = Math.Max(1, minBonus);
                 using (var r = cmd.ExecuteReader())
                     while (r.Read()) list.Add(ReadItem(r));
             }
@@ -241,17 +248,20 @@ namespace KOEditor
             return d;
         }
 
-        const string ItemCols = "Num, strName, Kind, Slot, Countable, Duration, ReqLevel, Race, Class, Damage, Ac";
+        static readonly string ItemCols = "Num, strName, Kind, Slot, Countable, Duration, ReqLevel, Race, Class, Damage, Ac, Delay, " +
+            string.Join(", ", ItemInfo.Bonuses.Select(b => "[" + b.Column + "]").ToArray());
 
         private static ItemRow ReadItem(SqlDataReader r)
         {
-            return new ItemRow
+            var it = new ItemRow
             {
                 Num = r.GetInt32(0), Name = r.GetString(1).TrimEnd(), Kind = r.GetByte(2),
                 Slot = r.GetByte(3), Countable = r.GetByte(4), Duration = r.GetInt16(5),
                 ReqLevel = r.GetByte(6), Race = r.GetByte(7), ClassReq = r.GetByte(8),
-                Damage = r.GetInt16(9), Ac = r.GetInt16(10)
+                Damage = r.GetInt16(9), Ac = r.GetInt16(10), Delay = r.GetInt16(11)
             };
+            for (int i = 0; i < it.Bonus.Length; i++) it.Bonus[i] = Convert.ToInt32(r.GetValue(12 + i));
+            return it;
         }
 
         public List<ZoneStart> GetZones()

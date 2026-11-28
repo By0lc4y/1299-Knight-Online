@@ -154,6 +154,11 @@ NASIL YAZILIR
     Bölge no: 21 Moradon, 1 Luferson, 2 El Morad, 11 Karus Eslant, 12 El Morad Eslant, 30 Delos.
     Örnek: "+zonechange 21 300 350"
 
++ayar_yenile
+    Editörde kaydettiğin saldırı hızını sunucuyu kapatmadan hemen uygular.
+    Ebenezer penceresine de yazılabilir.
+    Örnek: "+ayar_yenile"
+
 +open
     Savaş bölgesini (ulus savaşı) açar.
     Örnek: "+open"

@@ -8,6 +8,7 @@
 #include "db_resources.h"
 
 #include <argparse/argparse.hpp>
+#include <algorithm>
 #include <FileIO/FileReader.h>
 
 #include <shared/crc32.h>
@@ -63,6 +64,8 @@ EbenezerApp::EbenezerApp(EbenezerLogger& logger) :
 
 	m_nCastleCapture  = 0;
 	m_nDropInfoMode   = 1;
+	for (int& v : m_nMykoAttackSpeed)
+		v = 100;
 
 	m_bKarusFlag      = 0;
 	m_bElmoradFlag    = 0;
@@ -1179,6 +1182,42 @@ bool EbenezerApp::ProcessCommandLineArgs(const argparse::ArgumentParser& parser)
 	return true;
 }
 
+void EbenezerApp::LoadMykoSettings(CIni& iniFile)
+{
+	static constexpr const char* Keys[5] = { "SALDIRI_HIZI", "SALDIRI_HIZI_WARRIOR",
+		"SALDIRI_HIZI_ROGUE", "SALDIRI_HIZI_MAGE", "SALDIRI_HIZI_PRIEST" };
+
+	for (int i = 0; i < 5; i++)
+		m_nMykoAttackSpeed[i] = std::clamp(iniFile.GetInt("MYKO", Keys[i], 100), 25, 400);
+
+	spdlog::info("EbenezerApp::LoadMykoSettings: saldiri hizi genel={} warrior={} rogue={} "
+				 "mage={} priest={}",
+		m_nMykoAttackSpeed[0], m_nMykoAttackSpeed[1], m_nMykoAttackSpeed[2],
+		m_nMykoAttackSpeed[3], m_nMykoAttackSpeed[4]);
+}
+
+bool EbenezerApp::ReloadMykoSettings()
+{
+	CIni iniFile;
+	if (!iniFile.Load(ConfigPath()))
+	{
+		spdlog::error("EbenezerApp::ReloadMykoSettings: {} okunamadi", ConfigPath().string());
+		return false;
+	}
+
+	LoadMykoSettings(iniFile);
+
+	int socketCount = GetUserSocketCount();
+	for (int i = 0; i < socketCount; i++)
+	{
+		auto pUser = GetUserPtrUnchecked(i);
+		if (pUser != nullptr && pUser->GetState() == CONNECTION_STATE_GAMESTART)
+			pUser->SendMykoSettings();
+	}
+
+	return true;
+}
+
 std::filesystem::path EbenezerApp::ConfigPath() const
 {
 	return "gameserver.ini";
@@ -1244,6 +1283,7 @@ bool EbenezerApp::LoadConfig(CIni& iniFile)
 
 	m_nCastleCapture = iniFile.GetInt("CASTLE", "NATION", 1);
 	m_nDropInfoMode  = iniFile.GetInt("SETTINGS", "DROP_INFO", 1);
+	LoadMykoSettings(iniFile);
 	m_nServerNo      = iniFile.GetInt("ZONE_INFO", "MY_INFO", 1);
 	m_nServerGroup   = static_cast<e_ServerGroupType>(iniFile.GetInt("ZONE_INFO", "SERVER_NUM", 0));
 	serverCount      = iniFile.GetInt("ZONE_INFO", "SERVER_COUNT", 1);

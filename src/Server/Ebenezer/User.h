@@ -600,6 +600,8 @@ public:
 	void RegisterRegion();
 	void SetDetailData();
 	void SendTimeStatus();
+	// myko: saldiri hizi gibi ayarlari istemciye gonderir (WIZ_MYKO_SETTINGS)
+	void SendMykoSettings();
 	void Regene(char* pBuf, int magicid = 0);
 	void SetMaxMp();
 	void SetMaxHp(int iFlag = 0); // 0:default, 1:hp를 maxhp만큼 채워주기
