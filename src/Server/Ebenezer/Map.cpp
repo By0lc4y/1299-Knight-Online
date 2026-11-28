@@ -345,6 +345,68 @@ bool C3DMap::RegionItemAdd(int rx, int rz, _ZONE_ITEM* pItem)
 	return true;
 }
 
+_ZONE_ITEM* C3DMap::MykoFindBundle(int rx, int rz, int bundle_index, int* outRx, int* outRz)
+{
+	std::lock_guard<std::recursive_mutex> lock(g_region_mutex);
+
+	for (int dx = -1; dx <= 1; dx++)
+	{
+		for (int dz = -1; dz <= 1; dz++)
+		{
+			int x = rx + dx, z = rz + dz;
+			if (x < 0 || z < 0 || x >= m_nXRegion || z >= m_nZRegion)
+				continue;
+
+			_ZONE_ITEM* pItem = m_ppRegion[x][z].m_RegionItemArray.GetData(bundle_index);
+			if (pItem == nullptr)
+				continue;
+
+			if (TimeGet() - pItem->time > MYKO_BUNDLE_LIFE_SEC)
+			{
+				m_ppRegion[x][z].m_RegionItemArray.DeleteData(bundle_index);
+				return nullptr;
+			}
+
+			if (outRx != nullptr)
+				*outRx = x;
+			if (outRz != nullptr)
+				*outRz = z;
+			return pItem;
+		}
+	}
+
+	return nullptr;
+}
+
+void C3DMap::MykoExpireBundles()
+{
+	if (m_ppRegion == nullptr)
+		return;
+
+	const double now = TimeGet();
+	std::lock_guard<std::recursive_mutex> lock(g_region_mutex);
+
+	for (int x = 0; x < m_nXRegion; x++)
+	{
+		for (int z = 0; z < m_nZRegion; z++)
+		{
+			auto& arr = m_ppRegion[x][z].m_RegionItemArray;
+			if (arr.IsEmpty())
+				continue;
+
+			std::vector<uint32_t> expired;
+			for (const auto& [key, pItem] : arr)
+			{
+				if (pItem == nullptr || now - pItem->time > MYKO_BUNDLE_LIFE_SEC)
+					expired.push_back(key);
+			}
+
+			for (uint32_t key : expired)
+				arr.DeleteData(key);
+		}
+	}
+}
+
 bool C3DMap::RegionItemRemove(int rx, int rz, int bundle_index, int itemid, int count)
 {
 	if (rx < 0 || rz < 0 || rx >= m_nXRegion || rz >= m_nZRegion)

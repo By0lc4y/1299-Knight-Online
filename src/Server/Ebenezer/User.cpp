@@ -1233,7 +1233,8 @@ void CUser::SelectCharacter(const char* pBuf)
 		m_pUserData->m_bFame = KNIGHTS_DUTY_CHIEF;
 
 	if (m_pUserData->m_bZone != m_pUserData->m_bNation && m_pUserData->m_bZone < 3
-		&& !m_pMain->m_byBattleOpen)
+		&& !m_pMain->m_byBattleOpen
+		&& m_pUserData->m_bAuthority != AUTHORITY_MANAGER) // Myko: GM karsi ulusta kalabilir
 	{
 		NativeZoneReturn();
 		Close();
@@ -2678,15 +2679,24 @@ void CUser::ZoneChange(int zone, float x, float z)
 	if (pMap == nullptr)
 		return;
 
+	// Myko: GM'ler her bolgeye (karsi ulus, savas, seviye siniri) gecebilir.
+	const bool bMykoGm = (m_pUserData->m_bAuthority == AUTHORITY_MANAGER);
+
 	// If Target zone is frontier zone.
-	if (pMap->m_bType == 2)
+	if (bMykoGm)
+	{
+	}
+	else if (pMap->m_bType == 2)
 	{
 		if (m_pUserData->m_bLevel < 20 && m_pMain->m_byBattleOpen != SNOW_BATTLE)
 			return;
 	}
 
 	// Battle zone open
-	if (m_pMain->m_byBattleOpen == NATION_BATTLE)
+	if (bMykoGm)
+	{
+	}
+	else if (m_pMain->m_byBattleOpen == NATION_BATTLE)
 	{
 		if (m_pUserData->m_bZone == ZONE_BATTLE)
 		{
@@ -5534,9 +5544,16 @@ void CUser::BundleOpenReq(char* pBuf)
 	if (pRegion == nullptr)
 		return;
 
-	pItem = pRegion->m_RegionItemArray.GetData(bundle_index);
+	// Myko: komsu bolgelerde de ara, suresi gecmisse yok say, 5 m kurali.
+	pItem = pMap->MykoFindBundle(m_RegionX, m_RegionZ, bundle_index, nullptr, nullptr);
 	if (pItem == nullptr)
 		return;
+
+	{
+		float dx = pItem->x - m_pUserData->m_curx, dz = pItem->z - m_pUserData->m_curz;
+		if (dx * dx + dz * dz > MYKO_BUNDLE_OPEN_DIST * MYKO_BUNDLE_OPEN_DIST)
+			return;
+	}
 
 	SetByte(sendBuffer, WIZ_BUNDLE_OPEN_REQ, sendIndex);
 
@@ -5579,6 +5596,7 @@ bool CUser::IsValidName(const char* name)
 void CUser::ItemGet(char* pBuf)
 {
 	int index = 0, sendIndex = 0, bundle_index = 0, itemid = 0, count = 0, i = 0;
+	int bundleRx = 0, bundleRz = 0;
 	uint8_t pos          = 0xff;
 	model::Item* pTable  = nullptr;
 	_ZONE_ITEM* pItem    = nullptr;
@@ -5607,9 +5625,16 @@ void CUser::ItemGet(char* pBuf)
 	if (pRegion == nullptr)
 		goto fail_return;
 
-	pItem = pRegion->m_RegionItemArray.GetData(bundle_index);
+	// Myko: kutu komsu bolgede de olabilir; suresi gecmisse yok.
+	pItem = pMap->MykoFindBundle(m_RegionX, m_RegionZ, bundle_index, &bundleRx, &bundleRz);
 	if (pItem == nullptr)
 		goto fail_return;
+
+	{
+		float dx = pItem->x - m_pUserData->m_curx, dz = pItem->z - m_pUserData->m_curz;
+		if (dx * dx + dz * dz > MYKO_BUNDLE_OPEN_DIST * MYKO_BUNDLE_OPEN_DIST)
+			goto fail_return;
+	}
 
 	itemid = GetDWORD(pBuf, index);
 
@@ -5622,11 +5647,10 @@ void CUser::ItemGet(char* pBuf)
 	if (i == 6)
 		goto fail_return;
 
-	count = pItem->count[i];
-
-	if (!pMap->RegionItemRemove(
-			m_RegionX, m_RegionZ, bundle_index, pItem->itemid[i], pItem->count[i]))
-		goto fail_return;
+	count      = pItem->count[i];
+	// Myko: esya kutudan ancak cantaya girebilecegi kesinlesince silinir
+	// (eskiden once siliniyordu, canta dolu / agirlik fazla olunca esya kayboluyordu).
+	pItem      = nullptr;
 
 	pTable = m_pMain->m_ItemTableMap.GetData(itemid);
 	if (pTable == nullptr)
@@ -5684,6 +5708,10 @@ void CUser::ItemGet(char* pBuf)
 			}
 		}
 
+		// Myko: artik kutudan sil (baskasi ayni anda aldiysa basarisiz).
+		if (!pMap->RegionItemRemove(bundleRx, bundleRz, bundle_index, itemid, count))
+			goto fail_return;
+
 		// Add item to inventory.
 		pGetUser->m_pUserData->m_sItemArray[SLOT_MAX + pos].nNum = itemid;
 
@@ -5715,6 +5743,9 @@ void CUser::ItemGet(char* pBuf)
 
 		if (count > 0 && count < 32767)
 		{
+			if (!pMap->RegionItemRemove(bundleRx, bundleRz, bundle_index, itemid, count))
+				goto fail_return;
+
 			if (m_sPartyIndex == -1)
 			{
 				CurrencyChange(m_pUserData->m_iGold, count);
@@ -13969,7 +14000,13 @@ void CUser::ItemUpgrade(char* pBuf)
 	// far more frequently than the standard random number generator (which isn't really
 	// a good thing at all).
 	rand           = myrand(0, myrand(9000, 10000));
-	upgradeSuccess = (matchedItemUpgradeModel->GenRate > rand);
+	{
+		int genRate = matchedItemUpgradeModel->GenRate;
+		// Myko: editorde Low / Middle / High sinif orani ayarlandiysa o kullanilir
+		if (matchedItemUpgradeModel->GiveItem == 1)
+			MykoGm::UpgradeRateOverride(originItemId, genRate);
+		upgradeSuccess = (genRate > rand);
+	}
 
 	if (upgradeSuccess)
 	{

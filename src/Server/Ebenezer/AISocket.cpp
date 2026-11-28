@@ -11,6 +11,8 @@
 #include <shared/crc32.h>
 #include <shared/lzf.h>
 #include <shared/packets.h>
+
+#include <cmath>
 #include <shared/StringUtils.h>
 
 #include <spdlog/spdlog.h>
@@ -1234,12 +1236,52 @@ void CAISocket::RecvNpcGiveItem(char* pBuf)
 	pItem->z            = fZ;
 	pItem->y            = fY;
 
+	// Myko: kutu mobun 2 m otesinde olusur (olduren oyuncudan uzaga dogru).
+	{
+		float dx = fX - pUser->m_pUserData->m_curx;
+		float dz = fZ - pUser->m_pUserData->m_curz;
+		float len = std::sqrt(dx * dx + dz * dz);
+		if (len < 0.1f)
+		{
+			float ang = static_cast<float>(myrand(0, 359)) * 3.14159265f / 180.0f;
+			dx        = std::cos(ang);
+			dz        = std::sin(ang);
+			len       = 1.0f;
+		}
+
+		float bx = fX + dx / len * MYKO_BUNDLE_OFFSET;
+		float bz = fZ + dz / len * MYKO_BUNDLE_OFFSET;
+		if (pMap->IsValidPosition(bx, bz))
+		{
+			pItem->x = bx;
+			pItem->z = bz;
+			regionx  = static_cast<int16_t>(bx / VIEW_DISTANCE);
+			regionz  = static_cast<int16_t>(bz / VIEW_DISTANCE);
+		}
+	}
+
 	for (int i = 0; i < byCount; i++)
 	{
 		if (_main->m_ItemTableMap.GetData(nItemNumber[i]) != nullptr)
 		{
 			pItem->itemid[i] = nItemNumber[i];
 			pItem->count[i]  = sCount[i];
+		}
+	}
+
+	// Myko: hic gecerli esya yoksa bos kutu olusturma.
+	{
+		bool bAny = false;
+		for (int i = 0; i < 6; i++)
+		{
+			if (pItem->itemid[i] != 0)
+				bAny = true;
+		}
+
+		if (!bAny)
+		{
+			delete pItem;
+			return;
 		}
 	}
 
@@ -1255,6 +1297,9 @@ void CAISocket::RecvNpcGiveItem(char* pBuf)
 	SetByte(sendBuffer, WIZ_ITEM_DROP, sendIndex);
 	SetShort(sendBuffer, sNid, sendIndex);
 	SetDWORD(sendBuffer, pItem->bundle_index, sendIndex);
+	// Myko: kutunun yeri (x10). Eski istemci bu baytlari okumaz.
+	SetShort(sendBuffer, static_cast<uint16_t>(pItem->x * 10.0f), sendIndex);
+	SetShort(sendBuffer, static_cast<uint16_t>(pItem->z * 10.0f), sendIndex);
 	if (pUser->m_sPartyIndex == -1)
 		pUser->Send(sendBuffer, sendIndex);
 	else
