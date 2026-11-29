@@ -7,8 +7,8 @@
 USE [KN_online]
 GO
 SET NOCOUNT ON
-UPDATE [K_NPC] SET [strName] = 'Guard Tower - Karusa vurur', [byGroup] = 2, [byActType] = 0 WHERE [sSid] = 5300
+UPDATE [K_NPC] SET [strName] = 'Human Guard Tower', [byGroup] = 2, [byActType] = 0 WHERE [sSid] = 5300
 PRINT 'El Morad kulesi (Karus''a vurur, 5300): ' + CAST(@@ROWCOUNT AS varchar(10))
-UPDATE [K_NPC] SET [strName] = 'Guard Tower - Humana vurur', [byGroup] = 1, [byActType] = 0 WHERE [sSid] = 5400
+UPDATE [K_NPC] SET [strName] = 'Karus Guard Tower', [byGroup] = 1, [byActType] = 0 WHERE [sSid] = 5400
 PRINT 'Karus kulesi (Human''a vurur, 5400): ' + CAST(@@ROWCOUNT AS varchar(10))
 GO

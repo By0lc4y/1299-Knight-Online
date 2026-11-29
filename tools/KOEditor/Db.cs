@@ -77,6 +77,15 @@ namespace KOEditor
             return c;
         }
 
+        // Ulke kuleleri: adlar ve ayarlar (db/06_guard_tower.sql ile ayni). Editor baglaninca kendiliginden calisir.
+        public void MykoGuardTowerNames()
+        {
+            using (var c = Open())
+            using (var cmd = new SqlCommand(@"UPDATE K_NPC SET strName = 'Human Guard Tower', byGroup = 2, byActType = 0 WHERE sSid = 5300 AND (strName <> 'Human Guard Tower' OR byGroup <> 2 OR byActType <> 0);
+UPDATE K_NPC SET strName = 'Karus Guard Tower', byGroup = 1, byActType = 0 WHERE sSid = 5400 AND (strName <> 'Karus Guard Tower' OR byGroup <> 1 OR byActType <> 0);", c))
+                cmd.ExecuteNonQuery();
+        }
+
         public void Test()
         {
             using (var c = Open())

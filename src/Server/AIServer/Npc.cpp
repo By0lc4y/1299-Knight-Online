@@ -11,6 +11,7 @@
 #include <shared/StringUtils.h>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace AIServer
@@ -336,6 +337,16 @@ void CNpc::Load(const model::Npc* pNpcTable, bool transformSpeeds)
 	m_iItem            = pNpcTable->Item;               // 떨어지는 아이템
 	m_tNpcLongType     = pNpcTable->DirectAttack;
 	m_byWhatAttackType = pNpcTable->DirectAttack;
+
+	// Myko: ulke kulesi (Guard Tower) yerinden kipirdamaz; gordugu her dusmana vurabilsin diye
+	// saldiri menzili = gorus menzili (yoksa menzil disinda "kovalamaya" calisip takiliyordu).
+	if (m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW)
+	{
+		uint8_t menzil  = std::max(m_byAttackRange, m_bySearchRange);
+		m_byAttackRange = menzil;
+		m_bySearchRange = menzil;
+		m_tNpcAttType = m_tNpcOldAttType = ATROCITY_ATTACK_TYPE;
+	}
 }
 
 //	NPC 기본정보 초기화
@@ -490,7 +501,8 @@ void CNpc::NpcTracing()
 	// 고정 경비병은 추적이 되지 않도록한다.
 	if (m_tNpcType == NPC_DOOR || m_tNpcType == NPC_ARTIFACT || m_tNpcType == NPC_PHOENIX_GATE
 		|| m_tNpcType == NPC_GATE_LEVER || m_tNpcType == NPC_DOMESTIC_ANIMAL
-		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT)
+		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT
+		|| m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW)
 	{
 		InitTarget();
 		m_NpcState   = NPC_STANDING;
@@ -654,7 +666,8 @@ void CNpc::NpcAttacking()
 	// 작업 : 이 부분에서.. 경비병도 공격이 가능하게...
 	if (m_tNpcType == NPC_DOOR || m_tNpcType == NPC_ARTIFACT || m_tNpcType == NPC_PHOENIX_GATE
 		|| m_tNpcType == NPC_GATE_LEVER || m_tNpcType == NPC_DOMESTIC_ANIMAL
-		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT)
+		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT
+		|| m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW)
 	{
 		m_NpcState   = NPC_STANDING;
 		m_Delay      = m_sStandTime / 2;
@@ -2049,7 +2062,8 @@ bool CNpc::FindEnemy()
 {
 	if (m_tNpcType == NPC_DOOR || m_tNpcType == NPC_ARTIFACT || m_tNpcType == NPC_PHOENIX_GATE
 		|| m_tNpcType == NPC_GATE_LEVER || m_tNpcType == NPC_DOMESTIC_ANIMAL
-		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT)
+		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT
+		|| m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW)
 		return false;
 
 	MAP* pMap = m_pMain->GetMapByIndex(m_ZoneIndex);
@@ -3490,6 +3504,14 @@ int CNpc::LongAndMagicAttack()
 
 	ret = IsCloseTarget(m_byAttackRange, 2);
 
+	// Myko: kule kovalamaz; hedef menzilden ciktiysa hemen yeni hedef arasin
+	if ((ret == 0 || ret == -1) && (m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW))
+	{
+		InitTarget();
+		m_NpcState = NPC_STANDING;
+		return 200;
+	}
+
 	if (ret == 0)
 	{
 		m_sStepCount   = 0;
@@ -4196,7 +4218,8 @@ void CNpc::ChangeTarget(int nAttackType, CUser* pUser)
 	// 성문 NPC는 공격처리 안하게
 	if (m_tNpcType == NPC_DOOR || m_tNpcType == NPC_ARTIFACT || m_tNpcType == NPC_PHOENIX_GATE
 		|| m_tNpcType == NPC_GATE_LEVER || m_tNpcType == NPC_DOMESTIC_ANIMAL
-		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT)
+		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT
+		|| m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW)
 		return;
 
 	// 기절상태이면 무시..
