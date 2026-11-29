@@ -18,6 +18,7 @@
 #define IDR_MYKO_BTN_D         305
 #define IDR_MYKO_BTN_BACK      306
 #define IDR_MYKO_FONT          307
+#define IDR_MYKO_GLYPH_D       308
 #define ID_DEBUG0             4901
 
 // Next default values for new objects

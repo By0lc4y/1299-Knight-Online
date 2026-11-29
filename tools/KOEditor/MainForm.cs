@@ -240,10 +240,11 @@ namespace KOEditor
 
             // Secili esyanin buyuk simgesi ve tum ozellikleri
             // oyundaki bilgi kutusu gibi (renkli ad, agirlik, dayaniklilik, yesil bonuslar, gereksinimler)
-            var detail = new Panel { Dock = DockStyle.Bottom, Height = 250, Padding = new Padding(0, 6, 0, 0) };
-            pbItem = new PictureBox { Dock = DockStyle.Left, Width = 96, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.FromArgb(24, 22, 20) };
-            var tipHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = DarkBg, Padding = new Padding(8, 0, 0, 0) };
-            tipItem = new ItemTipView { Location = new Point(8, 0), EmptyText = "Listeden bir esya sec: simgesi ve oyundaki gibi bilgi kutusu burada gorunur.", Size = new Size(380, 60) };
+            // Myko: listenin sag yanina (eskiden altta 250 piksel kaplayip listeyi 2 satira dusuruyordu)
+            var detail = new Panel { Dock = DockStyle.Right, Width = 320, Padding = new Padding(8, 0, 0, 0) };
+            pbItem = new PictureBox { Dock = DockStyle.Top, Height = 80, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.FromArgb(24, 22, 20) };
+            var tipHost = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = DarkBg, Padding = new Padding(0, 6, 0, 0) };
+            tipItem = new ItemTipView { Location = new Point(0, 6), EmptyText = "Listeden bir esya sec: simgesi ve oyundaki gibi bilgi kutusu burada gorunur.", Size = new Size(300, 60) };
             lblItemInfo = new Label { Dock = DockStyle.Top, Height = 0, ForeColor = Color.Orange, AutoSize = false };
             tipHost.Controls.Add(tipItem);
             detail.Controls.Add(tipHost);
@@ -295,10 +296,10 @@ namespace KOEditor
                        "Silmek icin esyayi cop kutusuna (sag alttaki kirmizi kutu) surukle." };
 
             side.Controls.Add(lvItems);
+            side.Controls.Add(detail); // listenin yaninda; ust arama satirlari tam genislikte kalir
             side.Controls.Add(rowB);
             side.Controls.Add(row1);
             side.Controls.Add(title);
-            side.Controls.Add(detail);
             side.Controls.Add(help);
             side.Controls.Add(row2);
 

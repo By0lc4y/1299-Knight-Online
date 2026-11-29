@@ -9,8 +9,10 @@
 #include <N3Base/N3Base.h>
 #include <N3Base/N3Texture.h>
 #include <N3Base/N3UIDef.h>
+#include <N3Base/N3UIImage.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -45,11 +47,12 @@ enum e_Tex
 	TEX_GROUP_ICON,
 	TEX_BTN_D,
 	TEX_BTN_BACK,
+	TEX_GLYPH_D,
 	TEX_COUNT
 };
 
 constexpr int TEX_RES_IDS[TEX_COUNT] = { IDR_MYKO_PANEL_MAIN, IDR_MYKO_PANEL_GROUP, IDR_MYKO_SLOT, IDR_MYKO_GROUP_ICON,
-	IDR_MYKO_BTN_D, IDR_MYKO_BTN_BACK };
+	IDR_MYKO_BTN_D, IDR_MYKO_BTN_BACK, IDR_MYKO_GLYPH_D };
 
 LPDIRECT3DTEXTURE9 s_pTex[TEX_COUNT] = {};
 bool s_bTexTried[TEX_COUNT]          = {};
@@ -326,11 +329,65 @@ void CMykoDropButton::Render()
 			break;
 	}
 
-	CMykoDropPanel::RenderDButton(m_rcRegion, iState);
+	CN3UIImage* pImg = nullptr;
+	if (iState == 2)
+		pImg = m_ImageRef[BS_DOWN];
+	else if (iState == 1)
+		pImg = m_ImageRef[BS_ON];
+	if (pImg == nullptr)
+		pImg = m_ImageRef[BS_NORMAL];
+
+	CMykoDropPanel::RenderDButton(m_rcRegion, iState, pImg);
 }
 
-void CMykoDropPanel::RenderDButton(const RECT& rc, int iState)
+void CMykoDropPanel::RenderDButton(const RECT& rc, int iState, CN3UIImage* pRefImg)
 {
+	// 1) P dugmesinin kendi resmi varsa: harfin olmadigi kenar ve zemin seritlerinden 9 parca ciz,
+	//    boylece mavi zemin, kenar ve basma / uzerine gelme gorunumu Q / P ile birebir ayni olur.
+	CN3Texture* pRefTex = (pRefImg != nullptr) ? pRefImg->GetTex() : nullptr;
+	if (pRefTex != nullptr && pRefTex->Get() != nullptr)
+	{
+		LPDIRECT3DTEXTURE9 t   = pRefTex->Get();
+		const __FLOAT_RECT uv  = *pRefImg->GetUVRect();
+		constexpr float EDGE   = 0.13f; // kenar kalinligi (dugme boyuna oranla)
+		constexpr float STRIP  = 0.04f; // zemin icin kullanilan harfsiz serit
+
+		const float x0         = (float) rc.left;
+		const float y0         = (float) rc.top;
+		const float x1         = (float) rc.right;
+		const float y1         = (float) rc.bottom;
+		const float c          = std::max(1.0f, std::round(std::min(x1 - x0, y1 - y0) * EDGE));
+		const float cu         = (uv.right - uv.left) * EDGE;
+		const float cv         = (uv.bottom - uv.top) * EDGE;
+		const float su         = (uv.right - uv.left) * STRIP;
+		const D3DCOLOR white   = 0xffffffff;
+
+		// koseler
+		DrawQuad(t, x0, y0, x0 + c, y0 + c, uv.left, uv.top, uv.left + cu, uv.top + cv, white);
+		DrawQuad(t, x1 - c, y0, x1, y0 + c, uv.right - cu, uv.top, uv.right, uv.top + cv, white);
+		DrawQuad(t, x0, y1 - c, x0 + c, y1, uv.left, uv.bottom - cv, uv.left + cu, uv.bottom, white);
+		DrawQuad(t, x1 - c, y1 - c, x1, y1, uv.right - cu, uv.bottom - cv, uv.right, uv.bottom, white);
+		// ust / alt kenar (soldaki harfsiz seritten uzatilir)
+		DrawQuad(t, x0 + c, y0, x1 - c, y0 + c, uv.left + cu, uv.top, uv.left + cu + su, uv.top + cv, white);
+		DrawQuad(t, x0 + c, y1 - c, x1 - c, y1, uv.left + cu, uv.bottom - cv, uv.left + cu + su, uv.bottom, white);
+		// sol / sag kenar
+		DrawQuad(t, x0, y0 + c, x0 + c, y1 - c, uv.left, uv.top + cv, uv.left + cu, uv.bottom - cv, white);
+		DrawQuad(t, x1 - c, y0 + c, x1, y1 - c, uv.right - cu, uv.top + cv, uv.right, uv.bottom - cv, white);
+		// zemin
+		DrawQuad(t, x0 + c, y0 + c, x1 - c, y1 - c, uv.left + cu, uv.top + cv, uv.left + cu + su, uv.bottom - cv, white);
+
+		// "D" harfi (Q / P gibi beyaz, koyu kenarli). Basiliyken 1 piksel kayar.
+		LPDIRECT3DTEXTURE9 glyph = GetTex(TEX_GLYPH_D);
+		if (glyph != nullptr)
+		{
+			float o = (iState == 2) ? 1.0f : 0.0f;
+			DrawQuad(glyph, x0 + o, y0 + o, x1 + o, y1 + o, 0.0f, 0.0f, 1.0f, 1.0f, white);
+		}
+
+		return;
+	}
+
+	// 2) P bulunamadiysa kendi atlasimiz.
 	LPDIRECT3DTEXTURE9 tex = GetTex(TEX_BTN_D);
 	if (tex == nullptr)
 	{

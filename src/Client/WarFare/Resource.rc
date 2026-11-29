@@ -135,6 +135,7 @@ IDR_MYKO_GROUP_ICON     RCDATA                  "myko_ui\\group_icon.png"
 IDR_MYKO_BTN_D          RCDATA                  "myko_ui\\btn_d.png"
 IDR_MYKO_BTN_BACK       RCDATA                  "myko_ui\\btn_back.png"
 IDR_MYKO_FONT           RCDATA                  "myko_ui\\OpenSans-SemiBold.ttf"
+IDR_MYKO_GLYPH_D        RCDATA                  "myko_ui\\glyph_d.png"
 
 #endif    // Neutral resources
 /////////////////////////////////////////////////////////////////////////////

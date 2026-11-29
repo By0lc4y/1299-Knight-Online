@@ -1509,6 +1509,11 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 	s_pPlayer->m_dwMagicID    = 0xffffffff;
 	s_pPlayer->m_fCastingTime = 0.0f;
 
+	// myko: hazirlama animasyonu buyu suresine yayilmak icin yavaslatilmisti (ProcessCasting).
+	// Bu hiz birakma animasyonunda da kalinca karakter uzun sure PSA_SPELLMAGIC'te kaliyor,
+	// IsCasting() true donuyor ve karakter hareket etmeden sonraki saldiri / skill cikmiyordu.
+	s_pPlayer->m_fSpellAniSpeed = std::max(1.0f, MykoSkillSpeed(pSkill));
+
 	uint8_t byBuff[32];
 	int iOffset = 0;
 	CAPISocket::MP_AddByte(byBuff, iOffset, (uint8_t) WIZ_MAGIC_PROCESS);
@@ -1663,6 +1668,11 @@ void CMagicSkillMng::FailCast(__TABLE_UPC_SKILL* pSkill)
 {
 	s_pPlayer->m_dwMagicID    = 0xffffffff;
 	s_pPlayer->m_fCastingTime = 0.0f;
+
+	// myko: hazirlama animasyonu buyu suresine yayilmak icin yavaslatilmisti (ProcessCasting).
+	// Bu hiz birakma animasyonunda da kalinca karakter uzun sure PSA_SPELLMAGIC'te kaliyor,
+	// IsCasting() true donuyor ve karakter hareket etmeden sonraki saldiri / skill cikmiyordu.
+	s_pPlayer->m_fSpellAniSpeed = std::max(1.0f, MykoSkillSpeed(pSkill));
 
 	uint8_t byBuff[32];
 	int iOffset = 0;

@@ -241,16 +241,30 @@ void CUIStateBar::MykoCreateDropButton()
 	}
 
 	m_pBtn_MykoDrop = new CMykoDropButton();
-	m_pBtn_MykoDrop->Init(this);
-	m_pBtn_MykoDrop->SetID("btn_myko_drop");
-	m_pBtn_MykoDrop->SetStyle(UISTYLE_BTN_NORMAL);
-	m_pBtn_MykoDrop->SetRegion(rc);
-	m_pBtn_MykoDrop->SetTooltipText("Drop");
 	if (pRef != nullptr)
 	{
-		m_pBtn_MykoDrop->SetSndOn(pRef->GetSndFName_On());
-		m_pBtn_MykoDrop->SetSndClick(pRef->GetSndFName_Click());
+		// P'nin birebir kopyasi: ayni durum resimleri (normal / uzerinde / basili), ses ve davranis.
+		static_cast<CN3UIButton&>(*m_pBtn_MykoDrop) = *pRef;
+		m_pBtn_MykoDrop->SetParent(this);
 	}
+	else
+	{
+		m_pBtn_MykoDrop->Init(this);
+	}
+
+	m_pBtn_MykoDrop->SetID("btn_myko_drop");
+	m_pBtn_MykoDrop->SetStyle(UISTYLE_BTN_NORMAL);
+	m_pBtn_MykoDrop->SetState(UI_STATE_BUTTON_NORMAL);
+	m_pBtn_MykoDrop->SetRegion(rc);
+	m_pBtn_MykoDrop->SetTooltipText("Drop");
+	m_pBtn_MykoDrop->SetVisible(true);
+
+	// Can bari penceresi fareyi yalnizca kendi alaninda isler; D bu alanin disinda kalirsa tiklama
+	// dugmeye hic ulasmaz. Alani D'yi de kapsayacak kadar genislet.
+	RECT rcBar = GetRegion();
+	RECT rcAll {};
+	UnionRect(&rcAll, &rcBar, &rc);
+	m_rcRegion = rcAll;
 }
 
 bool CUIStateBar::MykoGetDropButtonRect(RECT& rc) const
