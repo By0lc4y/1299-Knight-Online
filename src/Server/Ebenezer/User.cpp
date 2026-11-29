@@ -13855,6 +13855,7 @@ void CUser::ItemUpgrade(char* pBuf)
 
 	baseItemId = originItemId % 1000;
 	itemClass  = originItemId / 100'000'000;
+	int mykoHedefYok = 0;
 
 	for (const model::ItemUpgrade* itemUpgradeModel : m_pMain->m_ItemUpgradeTableArray)
 	{
@@ -13981,6 +13982,14 @@ void CUser::ItemUpgrade(char* pBuf)
 		if (!matchedRequiredItems)
 			continue;
 
+		// Myko: basarida verilecek esya sunucuda yoksa bu tarif kullanilmaz (eskiden esya "yaniyordu")
+		if (itemUpgradeModel->GiveItem > 0
+			&& m_pMain->m_ItemTableMap.GetData(originItemId + itemUpgradeModel->GiveItem) == nullptr)
+		{
+			mykoHedefYok = originItemId + itemUpgradeModel->GiveItem;
+			continue;
+		}
+
 		if (itemUpgradeModel->RequiredCoins > m_pUserData->m_iGold)
 		{
 			SendItemUpgradeFailed(ITEM_UPGRADE_RESULT_NEED_COINS);
@@ -14005,6 +14014,8 @@ void CUser::ItemUpgrade(char* pBuf)
 			if (t != nullptr && t->OriginItem == baseItemId)
 				++tarifSayisi;
 		std::string bilgi = MykoGm::UpgradeFailInfo(originItemId, reqItemId, reqItemPos, tarifSayisi);
+		if (mykoHedefYok != 0)
+			bilgi += fmt::format(" | tarif var ama sonuc esyasi {} sunucuda yok (esya yakilmadi)", mykoHedefYok);
 		spdlog::info("{} [characterName={}]", bilgi, m_pUserData->m_id);
 		SendGmFeedback(bilgi);
 		SendItemUpgradeFailed(ITEM_UPGRADE_RESULT_NO_MATCH);
@@ -14021,9 +14032,16 @@ void CUser::ItemUpgrade(char* pBuf)
 	{
 		int genRate = matchedItemUpgradeModel->GenRate;
 		// Myko: editorde Low / Middle / High sinif orani ayarlandiysa o kullanilir
+		bool sinifAyari = false;
 		if (matchedItemUpgradeModel->GiveItem == 1)
-			MykoGm::UpgradeRateOverride(originItemId, genRate);
+			sinifAyari = MykoGm::UpgradeRateOverride(originItemId, genRate);
 		upgradeSuccess = (genRate > rand);
+
+		std::string satir = fmt::format("Myko upgrade: esya {} +{}, tarif {}, oran %{:.2f}{}, zar {} -> {}", originItemId,
+			originItemId % 10, matchedItemUpgradeModel->Index, genRate / 100.0,
+			sinifAyari ? " (sinif orani)" : "", rand, upgradeSuccess ? "BASARILI" : "YANDI");
+		spdlog::info("{} [characterName={}]", satir, m_pUserData->m_id);
+		SendGmFeedback(satir);
 	}
 
 	if (upgradeSuccess)
