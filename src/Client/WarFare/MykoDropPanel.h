@@ -54,12 +54,15 @@ struct __MykoDropData
 	std::vector<__MykoDropEntry> Entries;
 };
 
-/// Q / P gibi davranan, kendi gorselini cizen dugme.
+/// Q / P gibi davranan dugme. P dugmesinin kopyasidir (ayni gorsel durumlar, ses, basma efekti);
+/// cizerken P'nin harfsiz kenar / zemin kismini kullanip ustune "D" harfi koyar.
 class CMykoDropButton : public CN3UIButton
 {
 public:
 	void Render() override;
 };
+
+class CN3UIImage;
 
 class CMykoDropPanel
 {
@@ -91,8 +94,8 @@ public:
 
 	void Render(const RECT& rcDButton, const POINT& ptCur);
 
-	/// D dugmesinin gorseli (normal / uzerinde / basili).
-	static void RenderDButton(const RECT& rc, int iState);
+	/// D dugmesinin gorseli (normal / uzerinde / basili). pRefImg: P dugmesinin o durumdaki resmi.
+	static void RenderDButton(const RECT& rc, int iState, CN3UIImage* pRefImg);
 
 private:
 	enum e_View
