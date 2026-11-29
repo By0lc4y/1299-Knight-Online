@@ -16,15 +16,18 @@ namespace KOSkillEditor
         public string DbCol, TblCol;       // yoksa null
         public double Scale = 1;           // gosterilen = ham / Scale (orn. 10 = saniyenin onda biri)
         public int Sign = 1;               // gosterilen = ham * Sign (buyu hasari eksi tutulur)
-        public bool Names;                 // deger yerine ad goster (element)
-        public string DbTable { get { return TypeNo == 0 ? "MAGIC" : "MAGIC_TYPE" + TypeNo; } }
-        public string DbKey { get { return TypeNo == 0 ? "MagicNum" : "iNum"; } }
+        public bool Names;                 // deger yerine ad goster (element / animasyon)
+        public bool Anim;                  // deger = karakter animasyonu numarasi (e_Ani)
+        public string ExtraTable, ExtraKey; // MAGIC disi myko tablosu (or. MYKO_SKILL_GECIKME)
+        public bool Extra { get { return ExtraTable != null; } }
+        public string DbTable { get { return Extra ? ExtraTable : TypeNo == 0 ? "MAGIC" : "MAGIC_TYPE" + TypeNo; } }
+        public string DbKey { get { return Extra ? ExtraKey : TypeNo == 0 ? "MagicNum" : "iNum"; } }
         public string TblPrefix { get { return TypeNo == 0 ? "Skill_Magic_Main" : "Skill_Magic_" + TypeNo; } }
         public double Show(long raw) { return raw * Sign / Scale; }
         public long Raw(double shown) { return (long)Math.Round(shown * Scale) * Sign; }
         public string ShowText(long raw)
         {
-            if (Names) return SkillModel.ElementName((int)raw);
+            if (Names) return SkillModel.NameOf(this, (int)raw);
             double v = Show(raw);
             return Scale == 1 ? v.ToString("0") : v.ToString("0.0");
         }
@@ -102,6 +105,16 @@ namespace KOSkillEditor
             // ---- zamanlama ----
             F("cast", "Hazirlama suresi", "Zamanlama", 0, "CastTime", "iCastTime", "Skill basildiktan sonra karakterin buyu hazirladigi sure (cast). 0 = aninda. Oyundaki CAST_SURESI ayari bunu ayrica carpar (ok skilleri haric).", 10, "sn"),
             F("cd", "Bekleme suresi (cooldown)", "Zamanlama", 0, "ReCastTime", "iReCastTime", "Ayni skilli tekrar kullanabilmek icin beklenen sure. Kucuk = daha sik kullanilir.", 10, "sn"),
+            new Field { Key = "gecikme", Label = "Skill arasi bekleme", Group = "Zamanlama", TypeNo = 0, DbCol = "nGecikme", ExtraTable = "MYKO_SKILL_GECIKME", ExtraKey = "nSkill", Scale = 1000, Unit = "sn",
+                Help = "Bu skill ciktiktan sonra SONRAKI skilli kullanabilmek icin gecmesi gereken gizli sure. 0 = genel ayar (ustteki 'Genel skill arasi bekleme', normalde 1 sn). Sure dolmadan basilirsa oyunda 'Skill failed' yazar. R (normal vurus) ve W / S animasyonu keser ama bu sure yine beklenir. Okcu kombolari icin buradan ayri sure verin. Sunucu yeniden baslayinca (ya da +ayar_yenile) gecerli olur." },
+            // ---- animasyon (karakter) ----
+            new Field { Key = "anim1", Label = "Hazirlama animasyonu", Group = "Karakter animasyonu", TypeNo = 0, TblCol = "iSelfAnimID1", Names = true, Anim = true,
+                Help = "Skill hazirlanirken (cast) karakterin oynadigi hareket. 'yok' = hareketsiz (aninda) skill: bu skiller hazirlama beklemez." },
+            new Field { Key = "anim2", Label = "Birakma animasyonu", Group = "Karakter animasyonu", TypeNo = 0, TblCol = "iSelfAnimID2", Names = true, Anim = true,
+                Help = "Skill ciktigi anda oynayan hareket. Bu hareket bitmeden sonraki skill cikmaz (R / W / S ile kesilebilir)." },
+            new Field { Key = "t1act1", Label = "Kombo hareketi 1", Group = "Karakter animasyonu", TypeNo = 1, TblCol = "iAct1", Names = true, Anim = true, Help = "Yakin dovus skillinin 1. vurus hareketi." },
+            new Field { Key = "t1act2", Label = "Kombo hareketi 2", Group = "Karakter animasyonu", TypeNo = 1, TblCol = "iAct2", Names = true, Anim = true, Help = "2. vurus hareketi (kombo vurus sayisi 2 ve ustuyse)." },
+            new Field { Key = "t1act3", Label = "Kombo hareketi 3", Group = "Karakter animasyonu", TypeNo = 1, TblCol = "iAct3", Names = true, Anim = true, Help = "3. vurus hareketi (kombo vurus sayisi 3 ise)." },
             F("range", "Menzil", "Menzil ve alan", 0, "Range", "iValidDist", "Hedefin en fazla ne kadar uzakta olabilecegi (metre)."),
             // ---- yakin dovus (type 1) ----
             F("t1hit", "Silah hasari %", "Yakin dovus (warrior / rogue hancer)", 1, "Hit", "iPower", "Normal vurusun yuzde kaci kadar vurur. 100 = normal vurus, 150 = 1.5 kati, 200 = 2 kati.", 1, "%"),
@@ -158,6 +171,40 @@ namespace KOSkillEditor
         }
 
         public static Field Get(string key) { return Fields.First(f => f.Key == key); }
+
+        public static string NameOf(Field f, int v) { return f.Anim ? AnimName(v) : ElementName(v); }
+
+        // Karakter animasyonlari (istemci GameDef.h e_Ani)
+        public static readonly Dictionary<int, string> AnimNames = BuildAnimNames();
+        static Dictionary<int, string> BuildAnimNames()
+        {
+            var d = new Dictionary<int, string>();
+            string[] basic = { "Nefes (durus)", "Yurume", "Kosma", "Geri yurume", "Darbe 0", "Darbe 1", "Darbe 2", "Savunma", "Olum", "Olum (yere)", "Olum (yuvarlan)", "Oturma", "Oturma nefes", "Kalkma", "Yururken silahla vurus", "Yururken yumruk" };
+            for (int i = 0; i < basic.Length; i++) d[i] = basic[i];
+            for (int i = 0; i < 5; i++) { d[16 + i * 2] = "Buyu " + i + " hazirlama"; d[17 + i * 2] = "Buyu " + i + " birakma"; }
+            d[26] = "Ok atma hazirlama"; d[27] = "Ok atma birakma"; d[28] = "Arbalet hazirlama"; d[29] = "Arbalet birakma"; d[30] = "Mizrak atma hazirlama"; d[31] = "Mizrak atma birakma";
+            string[] w = { "Kilic", "Hancer", "Cift el", "Iki el kilic", "Topuz", "Iki el topuz / balta", "Balta", "Mizrak", "Teber", "Yumruk" };
+            for (int i = 0; i < w.Length; i++)
+            {
+                int b = 32 + i * 6;
+                d[b] = w[i] + " nefes A"; d[b + 1] = w[i] + " vurus A0"; d[b + 2] = w[i] + " vurus A1";
+                d[b + 3] = w[i] + " nefes B"; d[b + 4] = w[i] + " vurus B0"; d[b + 5] = w[i] + " vurus B1";
+            }
+            d[92] = "Yay nefes"; d[93] = "Arbalet nefes"; d[94] = "Firlatici nefes"; d[95] = "Yay nefes B"; d[96] = "Yay vurus B0"; d[97] = "Yay vurus B1";
+            d[98] = "Kalkan nefes A"; d[99] = "Kalkan vurus A0"; d[100] = "Kalkan vurus A1"; d[101] = "Kalkan nefes B"; d[102] = "Kalkan vurus B0"; d[103] = "Kalkan vurus B1";
+            for (int i = 0; i < 3; i++) d[104 + i] = "Selam " + i;
+            for (int i = 0; i < 5; i++) d[107 + i] = "Savas cigligi " + i;
+            string[] sk = { "Balta", "Balta", "Balta", "Balta", "Hancer", "Hancer", "Cift el", "Cift el", "Topuz", "Topuz", "Topuz", "Topuz", "Teber", "Teber", "Mizrak", "Mizrak", "Kilic", "Kilic", "Kilic", "Kilic", "Iki el balta", "Iki el balta", "Iki el kilic", "Iki el kilic" };
+            int[] no = { 0, 1, 2, 3, 0, 1, 0, 1, 0, 1, 2, 3, 0, 1, 0, 1, 0, 1, 2, 3, 0, 1, 0, 1 };
+            for (int i = 0; i < sk.Length; i++) d[112 + i] = "Skill hareketi: " + sk[i] + " " + no[i];
+            return d;
+        }
+        public static string AnimName(int v)
+        {
+            string n;
+            if (v < 0) return "yok";
+            return AnimNames.TryGetValue(v, out n) ? v + " " + n : v.ToString();
+        }
 
         public static string ElementName(int v)
         {
@@ -251,7 +298,7 @@ namespace KOSkillEditor
                         d[r.GetString(1)] = r.GetString(2).ToLowerInvariant();
                     }
 
-                var main = Fields.Where(f => f.TypeNo == 0 && f.DbCol != null).ToList();
+                var main = Fields.Where(f => f.TypeNo == 0 && f.DbCol != null && !f.Extra).ToList();
                 string sql = "SELECT MagicNum, EnName, Description, Skill, Type1, Type2, " + string.Join(", ", main.Select(f => "[" + f.DbCol + "]")) + " FROM MAGIC";
                 using (var cmd = new SqlCommand(sql, c))
                 using (var r = cmd.ExecuteReader())
@@ -266,6 +313,20 @@ namespace KOSkillEditor
                         };
                         for (int i = 0; i < main.Count; i++) s.Db[main[i].Key] = ToLong(r[6 + i]);
                         Skills.Add(s); ById[s.Id] = s;
+                    }
+
+                // myko: skill arasi gizli bekleme (0 = genel ayar). nSkill 0 satiri = genel bekleme.
+                using (var cmd = new SqlCommand(DelayTableSql, c)) cmd.ExecuteNonQuery();
+                foreach (var s in Skills) s.Db["gecikme"] = 0;
+                GlobalDelayMs = DefaultDelayMs;
+                using (var cmd = new SqlCommand("SELECT nSkill, nGecikme FROM MYKO_SKILL_GECIKME", c))
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read())
+                    {
+                        int id = (int)ToLong(r[0]); long ms = ToLong(r[1]);
+                        Skill s;
+                        if (id == 0) GlobalDelayMs = (int)ms;
+                        else if (ById.TryGetValue(id, out s)) s.Db["gecikme"] = ms;
                     }
 
                 for (int t = 1; t <= 4; t++)
@@ -342,9 +403,32 @@ namespace KOSkillEditor
             return count;
         }
 
+        public const int DefaultDelayMs = 1000;
+        public int GlobalDelayMs = DefaultDelayMs;
+        const string DelayTableSql = "IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NULL CREATE TABLE dbo.MYKO_SKILL_GECIKME (nSkill int NOT NULL PRIMARY KEY, nGecikme int NOT NULL)";
+
+        // Genel skill arasi bekleme (ms), hemen yazar.
+        public string SaveGlobalDelay(int ms)
+        {
+            if (ConnectionString == null) return "Bunun icin veritabanina baglanin.";
+            if (ms < 0 || ms > 10000) return "Genel bekleme 0 ile 10 sn arasinda olmali.";
+            using (var c = Open())
+            {
+                using (var cmd = new SqlCommand(DelayTableSql, c)) cmd.ExecuteNonQuery();
+                using (var cmd = new SqlCommand("DELETE FROM MYKO_SKILL_GECIKME WHERE nSkill = 0; INSERT INTO MYKO_SKILL_GECIKME (nSkill, nGecikme) VALUES (0, @v)", c))
+                {
+                    cmd.Parameters.AddWithValue("@v", ms);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+            GlobalDelayMs = ms;
+            return "Genel skill arasi bekleme " + (ms / 1000.0).ToString("0.0") + " sn olarak kaydedildi. Sunucuyu yeniden baslatin (ya da oyunda +ayar_yenile).";
+        }
+
         // ---------------- kontrol ----------------
         public string Check(Field f, long raw)
         {
+            if (f.Extra && (raw < 0 || raw > 10000)) return f.Label + ": 0 ile 10 sn arasinda olmali";
             if (f.DbCol != null && ConnectionString != null)
             {
                 Dictionary<string, string> d; string ty;
@@ -390,6 +474,18 @@ namespace KOSkillEditor
                             {
                                 var f = Get(kv.Key);
                                 if (f.DbCol == null || !s.Db.ContainsKey(f.Key)) continue;
+                                if (f.Extra)
+                                {
+                                    // 0 = genel ayar: satir silinir
+                                    using (var cmd = new SqlCommand("DELETE FROM [" + f.DbTable + "] WHERE [" + f.DbKey + "] = @id" + (kv.Value > 0 ? "; INSERT INTO [" + f.DbTable + "] ([" + f.DbKey + "], [" + f.DbCol + "]) VALUES (@id, @v)" : ""), c, tr))
+                                    {
+                                        cmd.Parameters.AddWithValue("@v", kv.Value);
+                                        cmd.Parameters.AddWithValue("@id", s.Id);
+                                        cmd.ExecuteNonQuery();
+                                        nDb++;
+                                    }
+                                    continue;
+                                }
                                 using (var cmd = new SqlCommand("UPDATE [" + f.DbTable + "] SET [" + f.DbCol + "] = @v WHERE [" + f.DbKey + "] = @id", c, tr))
                                 {
                                     cmd.Parameters.AddWithValue("@v", kv.Value);
@@ -471,12 +567,16 @@ namespace KOSkillEditor
                         using (var chk = new SqlCommand("SELECT OBJECT_ID('" + table + BackupSuffix + "')", c, tr))
                             if (chk.ExecuteScalar() is DBNull) continue;
                         any = true;
-                        var cols = Fields.Where(f => f.TypeNo == t && f.DbCol != null).Select(f => f.DbCol).Distinct().ToList();
+                        var cols = Fields.Where(f => f.TypeNo == t && f.DbCol != null && !f.Extra).Select(f => f.DbCol).Distinct().ToList();
                         string sql = "UPDATE a SET " + string.Join(", ", cols.Select(x => "a.[" + x + "] = b.[" + x + "]")) +
                             " FROM [" + table + "] a JOIN [" + table + BackupSuffix + "] b ON a.[" + key + "] = b.[" + key + "]";
                         if (ids != null) sql += " WHERE a.[" + key + "] IN (" + (ids.Count == 0 ? "-1" : string.Join(",", ids)) + ")";
                         using (var cmd = new SqlCommand(sql, c, tr)) rows += cmd.ExecuteNonQuery();
                     }
+                    // skille ozel skill arasi bekleme de silinir (genel ayara doner); genel ayar (nSkill 0) kalir
+                    using (var cmd = new SqlCommand("IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NOT NULL DELETE FROM MYKO_SKILL_GECIKME WHERE nSkill <> 0" +
+                        (ids != null ? " AND nSkill IN (" + (ids.Count == 0 ? "-1" : string.Join(",", ids)) + ")" : ""), c, tr))
+                        rows += cmd.ExecuteNonQuery();
                     tr.Commit();
                     parts.Add(any ? "sunucu: " + rows + " satir geri alindi" : "sunucuda yedek yok (hic kaydedilmemis, zaten orijinal)");
                 }

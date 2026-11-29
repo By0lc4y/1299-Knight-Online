@@ -1685,6 +1685,7 @@ CREATE TABLE dbo.MYKO_GIRIS (
 	spdlog::info("MykoGm::Init: {} aktif ceza yuklendi", s_cezalar.size());
 
 	LoadUpgradeGrades();
+	LoadSkillDelays();
 }
 
 namespace
@@ -2195,6 +2196,70 @@ void OnAiDropRoll(EbenezerApp* main, char* pBuf)
 						   sigmayan > 0 ? fmt::format(" {} esya canta dolu oldugu icin verilemedi.",
 											  sigmayan)
 										: std::string()));
+}
+
+// ---------------------------------------------------------------------------
+// Skill arasi gizli bekleme (skill editorunden): MYKO_SKILL_GECIKME
+//   nSkill = 0     -> tum skillerin genel beklemesi (yoksa 1000 ms)
+//   nSkill = no    -> o skill kullanildiktan sonra sonraki skill icin beklenen sure
+// Sunucu sadece okuyup istemciye gonderir (WIZ_MYKO_SETTINGS type 4 / 5); kontrolu istemci yapar.
+// ---------------------------------------------------------------------------
+namespace
+{
+std::mutex s_gecikmeLock;
+int s_genelGecikme = MYKO_SKILL_GECIKME_VARSAYILAN;
+std::vector<std::pair<int, int>> s_skillGecikme;
+} // namespace
+
+void LoadSkillDelays()
+{
+	const std::string tablo = R"SQL(
+IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NULL
+CREATE TABLE dbo.MYKO_SKILL_GECIKME (
+	nSkill int NOT NULL PRIMARY KEY,
+	nGecikme int NOT NULL
+);
+)SQL";
+
+	if (!DbCalistir(tablo, {}))
+		return;
+
+	int genel = MYKO_SKILL_GECIKME_VARSAYILAN;
+	std::vector<std::pair<int, int>> liste;
+	try
+	{
+		auto conn = Baglanti();
+		if (conn == nullptr)
+			return;
+
+		nanodbc::result r = conn->CreateStatement("SELECT nSkill, nGecikme FROM MYKO_SKILL_GECIKME").execute();
+		while (r.next())
+		{
+			int skill = r.get<int>(0, 0);
+			int ms    = std::clamp(r.get<int>(1, 0), 0, 10000);
+			if (skill == 0)
+				genel = ms;
+			else if (skill > 0)
+				liste.emplace_back(skill, ms);
+		}
+	}
+	catch (const nanodbc::database_error& err)
+	{
+		db::utils::LogDatabaseError(err, "MykoGm::LoadSkillDelays");
+		return;
+	}
+
+	std::lock_guard<std::mutex> lock(s_gecikmeLock);
+	s_genelGecikme = genel;
+	s_skillGecikme = std::move(liste);
+	spdlog::info("MykoGm: skill arasi bekleme genel={} ms, {} skille ozel", s_genelGecikme, s_skillGecikme.size());
+}
+
+void SkillDelays(int& genel, std::vector<std::pair<int, int>>& liste)
+{
+	std::lock_guard<std::mutex> lock(s_gecikmeLock);
+	genel = s_genelGecikme;
+	liste = s_skillGecikme;
 }
 
 } // namespace MykoGm

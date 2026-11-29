@@ -241,6 +241,8 @@ void CPlayerMySelf::Tick()
 						if (IsAttackableTarget(pTarget))
 						{
 							float fDistance = s_pPlayer->DistanceExceptRadius(pTarget);
+							// myko: R kombo. Normal vurus skill animasyonunu keser (skill arasi gizli bekleme devam eder).
+							CGameProcedure::s_pProcMain->m_pMagicSkillMng->MykoComboCancel();
 							CGameProcedure::s_pProcMain->MsgSend_Attack(pTarget->IDNumber(), fIntervalTable, fDistance);
 
 							// start the auto-attack animation loop if it isn't already playing

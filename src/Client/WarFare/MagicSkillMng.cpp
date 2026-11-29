@@ -754,6 +754,26 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 	// Existing validity checks
 	if (pSkill == nullptr)
 		return false;
+	// myko: skill arasi gizli bekleme. Sure dolmadan (ya da animasyon R / W / S ile kesilmeden) basilirsa "Skill failed".
+	if (MykoIsGatedSkill(pSkill))
+	{
+		if (MykoSkillGateBlocked())
+		{
+			const float fNow = CN3Base::TimeGet();
+			if (fNow - m_fMykoFailMsgTime > 0.3f)
+			{
+				m_fMykoFailMsgTime = fNow;
+				m_pGameProcMain->MsgOutput("Skill failed", 0xffff4040);
+			}
+			return false;
+		}
+	}
+	else if (s_pPlayer->m_dwMagicID == 0xffffffff && !IsCasting())
+	{
+		// R ile otomatik ok atisi: ok cikinca onceki skillin animasyonu kesilir (kombo)
+		MykoComboCancel();
+	}
+
 	// Check cooldowns first
 	auto itRecast    = m_RecastTimes.find(pSkill->dwID);
 	auto itNonAction = m_NonActionRecastTimes.find(pSkill->dwID);
@@ -1026,8 +1046,74 @@ float CMagicSkillMng::MykoCastMul(const __TABLE_UPC_SKILL* pSkill)
 	return std::clamp(s_pPlayer->m_fCastTimeServer, 0.25f, 4.0f);
 }
 
+int CMagicSkillMng::s_iMykoSkillDelayMs = 1000;
+std::map<uint32_t, int> CMagicSkillMng::s_MykoSkillDelayMs;
+
+bool CMagicSkillMng::MykoIsGatedSkill(const __TABLE_UPC_SKILL* pSkill)
+{
+	if (pSkill == nullptr)
+		return false;
+	const uint32_t id = pSkill->dwID;
+	if (id < 100000 || id >= 300000)
+		return false; // oyuncu sinif skili degil (iksir, esya, ozel)
+	const int iClass = static_cast<int>(id / 1000) % 100;
+	if (iClass < 1 || iClass > 12)
+		return false;
+	const int iNum = static_cast<int>(id % 1000);
+	const bool bRogue = iClass == 2 || iClass == 7 || iClass == 8;
+	if (bRogue && (iNum == 3 || iNum == 9))
+		return false; // R ile otomatik ok / mizrak atisi
+	return true;
+}
+
+float CMagicSkillMng::MykoSkillDelaySec(const __TABLE_UPC_SKILL* pSkill)
+{
+	int ms = s_iMykoSkillDelayMs;
+	if (pSkill != nullptr)
+	{
+		auto it = s_MykoSkillDelayMs.find(pSkill->dwID);
+		if (it != s_MykoSkillDelayMs.end() && it->second > 0)
+			ms = it->second;
+	}
+	return std::clamp(ms, 0, 10000) / 1000.0f;
+}
+
+bool CMagicSkillMng::MykoSkillGateBlocked() const
+{
+	// gizli bekleme bitmedi ya da skill animasyonu hala oynuyor (R / W / S ile kesilmedi)
+	return m_fMykoSkillGateLeft > 0.0f || m_fMykoSkillAnimLeft > 0.0f || (m_fMykoReleaseLeft >= 0.0f && m_bMykoReleaseGated);
+}
+
+void CMagicSkillMng::MykoComboCancel()
+{
+	if (m_fMykoSkillAnimLeft <= 0.0f && m_fMykoReleaseLeft < 0.0f)
+		return;
+
+	m_fMykoSkillAnimLeft = 0.0f;
+	m_fMykoReleaseLeft   = -1.0f;
+	if (s_pPlayer == nullptr || s_pPlayer->IsDead() || s_pPlayer->m_dwMagicID != 0xffffffff)
+		return;
+
+	s_pPlayer->AnimationClear(); // sirada bekleyen kombo hareketleri
+	if (s_pPlayer->State() == PSA_SPELLMAGIC)
+		s_pPlayer->Action(PSA_BASIC, true);
+}
+
 void CMagicSkillMng::SetSkillCooldown(__TABLE_UPC_SKILL* pSkill)
 {
+	// myko: skill cikti. Sonraki skill icin gizli bekleme ve (yakin dovus skillinde) kombo animasyonu suresi.
+	if (MykoIsGatedSkill(pSkill))
+	{
+		m_fMykoSkillGateLeft = MykoSkillDelaySec(pSkill);
+		m_fMykoSkillAnimLeft = 0.0f;
+		if (pSkill->dw1stTableType == 1 || pSkill->dw2ndTableType == 1)
+		{
+			const float fLen = s_pPlayer->CurrentAniLength();
+			if (fLen > 0.0f)
+				m_fMykoSkillAnimLeft = std::clamp(fLen * s_pPlayer->AnimationCountRemain(), 0.05f, 2.5f);
+		}
+	}
+
 	// Convert iReCastTime (stored in tenths of seconds) to seconds
 	const float fCooldown = static_cast<float>(pSkill->iReCastTime) / 10.0f / MykoSkillSpeed(pSkill);
 
@@ -1402,6 +1488,12 @@ void CMagicSkillMng::Tick()
 			++it;
 	}
 
+	// myko: skill arasi gizli bekleme / kombo animasyonu
+	if (m_fMykoSkillGateLeft > 0.0f)
+		m_fMykoSkillGateLeft = std::max(0.0f, m_fMykoSkillGateLeft - CN3Base::s_fSecPerFrm);
+	if (m_fMykoSkillAnimLeft > 0.0f)
+		m_fMykoSkillAnimLeft = std::max(0.0f, m_fMykoSkillAnimLeft - CN3Base::s_fSecPerFrm);
+
 	// Legacy Existing code for delay and casting
 	m_fDelay -= CN3Base::s_fSecPerFrm;
 	if (m_fDelay < 0.0f)
@@ -1706,6 +1798,7 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 			fLeft              = (fLen > 0.0f) ? fLen / fSpeed : 0.5f;
 		}
 		m_fMykoReleaseLeft = std::clamp(fLeft, 0.05f, 1.2f);
+		m_bMykoReleaseGated = MykoIsGatedSkill(pSkill);
 	}
 }
 

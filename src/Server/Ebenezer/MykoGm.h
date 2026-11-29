@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace Ebenezer
 {
@@ -82,6 +84,11 @@ std::string UpgradeFailInfo(int originItemId, const int32_t (&reqItemId)[ANVIL_R
 // bir ust arti seviyesine basma tarifi uretir. Uretebildiyse true.
 bool ScrollUpgradeRecipe(EbenezerApp* main, int originItemId, const int32_t (&reqItemId)[ANVIL_REQ_MAX],
 	const uint8_t (&reqItemPos)[ANVIL_REQ_MAX], model::ItemUpgrade& recipe);
+
+// Skill arasi gizli bekleme (ms). MYKO_SKILL_GECIKME tablosu: nSkill 0 = genel, digerleri skille ozel.
+inline constexpr int MYKO_SKILL_GECIKME_VARSAYILAN = 1000;
+void LoadSkillDelays();
+void SkillDelays(int& genel, std::vector<std::pair<int, int>>& liste);
 
 // Charon'un kagitlari
 inline constexpr int MYKO_UPGRADE_SCROLL         = 379016000;

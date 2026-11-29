@@ -59,6 +59,14 @@ public:
 	//float					m_fRecastTime;
 	float m_fDelay;
 	float m_fMykoReleaseLeft = -1.0f; // myko: skill cikinca birakma animasyonunun kalan suresi (sn), -1 = yok
+	float m_fMykoSkillGateLeft = 0.0f; // myko: skill arasi gizli beklemenin kalani (sn)
+	float m_fMykoSkillAnimLeft = 0.0f; // myko: yakin dovus (type 1) skill kombo animasyonunun kalani (sn)
+	float m_fMykoFailMsgTime   = -10.0f;
+	bool m_bMykoReleaseGated   = false; // birakma animasyonu gizli beklemeli bir skillin mi (otomatik ok atisi degil)
+
+	// myko: skill arasi gizli bekleme (ms), sunucudan (WIZ_MYKO_SETTINGS type 4 / 5, skill editorunden)
+	static int s_iMykoSkillDelayMs;
+	static std::map<uint32_t, int> s_MykoSkillDelayMs;
 
 	//related region magic...
 	uint32_t m_dwRegionMagicState;     //0:마침..1:지역선택중..2:지역선택했음.
@@ -134,6 +142,12 @@ public:
 
 	bool MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSkill);
 	void SetSkillCooldown(__TABLE_UPC_SKILL* pSkill);
+	// myko: skill arasi bekleme. Otomatik ok / mizrak atisi (x003 / x009) ve sinif disi skiller (iksir vb.) haric.
+	static bool MykoIsGatedSkill(const __TABLE_UPC_SKILL* pSkill);
+	static float MykoSkillDelaySec(const __TABLE_UPC_SKILL* pSkill);
+	bool MykoSkillGateBlocked() const;
+	// myko: R (normal vurus) / W / S ile skill animasyonunu kesip kombo yapma. Gizli bekleme devam eder.
+	void MykoComboCancel();
 	static float MykoSkillSpeed(const __TABLE_UPC_SKILL* pSkill);
 	static float MykoCastMul(const __TABLE_UPC_SKILL* pSkill);
 	void MsgRecv_Casting(Packet& pkt);
