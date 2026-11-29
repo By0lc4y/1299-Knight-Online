@@ -45,6 +45,11 @@ public:
 	virtual void RenderCollisionWithShape(const __Vector3& vPos)                                                  = 0;
 	virtual float GetHeightWithShape(float fX, float fZ, __Vector3* pvNormal = nullptr)                           = 0;
 	virtual CN3Shape* ShapeGetByIDWithShape(int iID)                                                              = 0;
+	// Myko: noktaya en yakin harita nesnesi (yoksa nullptr)
+	virtual CN3Shape* MykoShapeNear(const __Vector3& /*vPos*/, float /*fMaxDist*/, const char* /*szHint*/)
+	{
+		return nullptr;
+	}
 	virtual CN3Shape* PickWithShape(int iXScreen, int iYScreen, bool bMustHaveEvent, __Vector3* pvPick = nullptr) = 0;
 	virtual bool CheckCollisionWithShape(const __Vector3& vPos, // 충돌 위치
 		const __Vector3& vDir,                                  // 방향 벡터

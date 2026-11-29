@@ -14000,6 +14000,13 @@ void CUser::ItemUpgrade(char* pBuf)
 
 	if (matchedItemUpgradeModel == nullptr)
 	{
+		int tarifSayisi = 0;
+		for (const model::ItemUpgrade* t : m_pMain->m_ItemUpgradeTableArray)
+			if (t != nullptr && t->OriginItem == baseItemId)
+				++tarifSayisi;
+		std::string bilgi = MykoGm::UpgradeFailInfo(originItemId, reqItemId, reqItemPos, tarifSayisi);
+		spdlog::info("{} [characterName={}]", bilgi, m_pUserData->m_id);
+		SendGmFeedback(bilgi);
 		SendItemUpgradeFailed(ITEM_UPGRADE_RESULT_NO_MATCH);
 		return;
 	}

@@ -159,6 +159,9 @@ public:
 	// 고유 ID 를 가진 오브젝트... NPC 로 쓸수 있는 오브젝트를 검색해서 돌려준다..
 	CN3Shape* ShapeGetByID(int iID);
 
+	// Myko: verilen noktaya (XZ) en yakin nesne; dosya adinda szHint gecen nesne varsa o tercih edilir.
+	CN3Shape* MykoShapeNear(const __Vector3& vPos, float fMaxDist, const char* szHint);
+
 	// 위치를 돌려준다..
 	CN3Shape* Pick(int iXScreen, int iYScreen, bool bMustHaveEvent, __Vector3* pvPick = nullptr);
 

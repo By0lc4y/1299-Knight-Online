@@ -1786,7 +1786,7 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (
 			kagit[r3.get<int>(0, 0)] = KagitSinifi(ad);
 		}
 
-		nanodbc::result r4 = conn->CreateStatement("SELECT Num, strName FROM ITEM WHERE Kind = 98").execute();
+		nanodbc::result r4 = conn->CreateStatement("SELECT Num, strName FROM ITEM WHERE Kind = 98 OR strName LIKE '%croll%'").execute();
 		while (r4.next())
 		{
 			std::string ad = r4.get<std::string>(1, std::string());
@@ -1923,6 +1923,34 @@ bool ScrollStandsFor(int givenScroll, int expectedScroll, int originItemId)
 
 	// Low class kagit Low class esyaya, Middle class kagit Middle class esyaya (sinif bilinmiyorsa serbest)
 	return esyaSinif == 0 || esyaSinif == g->second.second;
+}
+
+std::string UpgradeFailInfo(int originItemId, const int32_t (&reqItemId)[ANVIL_REQ_MAX],
+	const uint8_t (&reqItemPos)[ANVIL_REQ_MAX], int recipeCount)
+{
+	int esyaSinif = ItemGrade(originItemId);
+	std::string y = fmt::format("Myko upgrade eslesmedi: esya={} sinif={} tarif={}", originItemId, esyaSinif, recipeCount);
+	std::lock_guard<std::mutex> lock(s_sinifLock);
+	for (int i = 0; i < ANVIL_REQ_MAX; i++)
+	{
+		if (reqItemPos[i] == 255 || reqItemId[i] == 0)
+			continue;
+		auto g = s_kagitAnahtar.find(reqItemId[i]);
+		if (g == s_kagitAnahtar.end())
+		{
+			y += fmt::format(" | kagit {} listede yok", reqItemId[i]);
+			continue;
+		}
+		int esi = 0;
+		for (const auto& [no, v] : s_kagitAnahtar)
+			if (no != reqItemId[i] && v.first == g->second.first && (v.second == 0 || v.second == 3))
+			{
+				esi = no;
+				break;
+			}
+		y += fmt::format(" | kagit {} [{}] sinif={} esi={}", reqItemId[i], g->second.first, g->second.second, esi);
+	}
+	return y;
 }
 
 bool IsKnownCommand(std::string_view text)

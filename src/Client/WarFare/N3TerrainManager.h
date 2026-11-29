@@ -42,6 +42,7 @@ class CN3TerrainManager : public CN3WorldBase
 	void RenderCollisionWithShape(const __Vector3& vPos) override;
 	float GetHeightWithShape(float fX, float fZ, __Vector3* pvNormal = nullptr) override;
 	CN3Shape* ShapeGetByIDWithShape(int iID) override;
+	CN3Shape* MykoShapeNear(const __Vector3& vPos, float fMaxDist, const char* szHint) override;
 	CN3Shape* PickWithShape(int iXScreen, int iYScreen, bool bMustHaveEvent, __Vector3* pvPick = nullptr) override;
 	bool CheckCollisionWithShape(const __Vector3& vPos, // 충돌 위치
 		const __Vector3& vDir,                          // 방향 벡터

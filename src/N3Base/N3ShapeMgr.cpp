@@ -1089,6 +1089,47 @@ CN3Shape* CN3ShapeMgr::PickMovable(int iXScreen, int iYScreen, __Vector3* pvPick
 #endif // end of #ifndef _3DSERVER
 
 #ifndef _3DSERVER
+CN3Shape* CN3ShapeMgr::MykoShapeNear(const __Vector3& vPos, float fMaxDist, const char* szHint)
+{
+	CN3Shape* pBest = nullptr;
+	CN3Shape* pBestHint = nullptr;
+	float fBest = fMaxDist * fMaxDist, fBestHint = fMaxDist * fMaxDist;
+	std::string szH = szHint != nullptr ? szHint : "";
+
+	for (CN3Shape* pShape : m_Shapes)
+	{
+		if (pShape == nullptr)
+			continue;
+
+		__Vector3 vMin = pShape->Min(), vMax = pShape->Max();
+		float fX = (vMin.x + vMax.x) * 0.5f - vPos.x, fZ = (vMin.z + vMax.z) * 0.5f - vPos.z;
+		float fD = fX * fX + fZ * fZ;
+
+		bool bHint = false;
+		if (!szH.empty())
+		{
+			std::string szFN = pShape->FileName();
+			for (char& ch : szFN)
+				ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+			bHint = szFN.find(szH) != std::string::npos;
+		}
+
+		if (bHint && fD <= fBestHint)
+		{
+			fBestHint = fD;
+			pBestHint = pShape;
+		}
+		// Adinda ipucu yoksa yalnizca cok yakindaki kucuk nesne (ev, duvar gibi buyukler asla)
+		else if (fD <= fBest && fD <= 2.5f * 2.5f && (vMax - vMin).Magnitude() < 8.0f)
+		{
+			fBest = fD;
+			pBest = pShape;
+		}
+	}
+
+	return pBestHint != nullptr ? pBestHint : pBest;
+}
+
 CN3Shape* CN3ShapeMgr::ShapeGetByID(int iID)
 {
 	for (CN3Shape* pShape : m_ShapesHaveID)

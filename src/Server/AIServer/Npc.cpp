@@ -652,6 +652,10 @@ void CNpc::NpcAttacking()
 
 	int ret = IsCloseTarget(m_byAttackRange);
 
+	// Myko: kule menzildeki (30-35 m dahil) herkese vurur
+	if (ret == 2 && (m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW))
+		ret = 1;
+
 	// 공격할 수 있는만큼 가까운 거리인가?
 	if (ret == 1)
 	{
@@ -2062,8 +2066,7 @@ bool CNpc::FindEnemy()
 {
 	if (m_tNpcType == NPC_DOOR || m_tNpcType == NPC_ARTIFACT || m_tNpcType == NPC_PHOENIX_GATE
 		|| m_tNpcType == NPC_GATE_LEVER || m_tNpcType == NPC_DOMESTIC_ANIMAL
-		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT
-		|| m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW)
+		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT)
 		return false;
 
 	MAP* pMap = m_pMain->GetMapByIndex(m_ZoneIndex);
@@ -2435,8 +2438,8 @@ float CNpc::FindEnemyExpand(int nRX, int nRZ, float fCompDis, int nType)
 			if (m_byGroup == pUser->m_bNation)
 				continue;
 
-			// 운영자 무시
-			if (pUser->m_byIsOP == AUTHORITY_MANAGER)
+			// 운영자 무시 (Myko: kule GM'ye de vurur)
+			if (pUser->m_byIsOP == AUTHORITY_MANAGER && m_tNpcType != NPC_GUARD_TOWER && m_tNpcType != NPC_GUARD_TOWER_NEW)
 				continue;
 
 			__Vector3 vUser;
@@ -3524,7 +3527,7 @@ int CNpc::LongAndMagicAttack()
 		//if(m_tNpcType != NPC_BOSS_MONSTER)	{		// 대장 몬스터이면.....
 
 		// 장거리 몬스터이면.....
-		if (m_tNpcLongType == 1)
+		if (m_tNpcLongType == 1 && m_tNpcType != NPC_GUARD_TOWER && m_tNpcType != NPC_GUARD_TOWER_NEW)
 		{
 			m_sStepCount   = 0;
 			m_byActionFlag = ATTACK_TO_TRACE;
@@ -3569,7 +3572,7 @@ int CNpc::LongAndMagicAttack()
 		}
 
 		// 운영자는 공격을 안하게..
-		if (pUser->m_byIsOP == AUTHORITY_MANAGER)
+		if (pUser->m_byIsOP == AUTHORITY_MANAGER && m_tNpcType != NPC_GUARD_TOWER && m_tNpcType != NPC_GUARD_TOWER_NEW)
 		{
 			InitTarget();
 			m_NpcState = NPC_MOVING;
@@ -4218,8 +4221,7 @@ void CNpc::ChangeTarget(int nAttackType, CUser* pUser)
 	// 성문 NPC는 공격처리 안하게
 	if (m_tNpcType == NPC_DOOR || m_tNpcType == NPC_ARTIFACT || m_tNpcType == NPC_PHOENIX_GATE
 		|| m_tNpcType == NPC_GATE_LEVER || m_tNpcType == NPC_DOMESTIC_ANIMAL
-		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT
-		|| m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW)
+		|| m_tNpcType == NPC_SPECIAL_GATE || m_tNpcType == NPC_DESTORY_ARTIFACT)
 		return;
 
 	// 기절상태이면 무시..
