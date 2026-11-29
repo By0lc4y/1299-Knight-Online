@@ -16,6 +16,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <climits>
 #include <cstdint>
@@ -1691,6 +1692,22 @@ namespace
 std::mutex s_sinifLock;
 std::map<int, int> s_esyaSinif;   // temel esya no (Num / 1000 * 1000) -> sinif 1..3
 std::map<int, int> s_sinifOran;   // sinif * 100 + seviye -> oran
+std::map<int, int> s_kagitSinif;  // upgrade kagidi no -> basabildigi sinif (0 = hepsi, 1 low, 2 middle, 3 high)
+
+// Kagidin adindan hangi sinif icin oldugunu cikarir ("Upgrade Scroll (Low Class item)" gibi).
+int KagitSinifi(std::string ad)
+{
+	for (char& ch : ad)
+		ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+
+	if (ad.find("low class") != std::string::npos || ad.find("lowclass") != std::string::npos)
+		return 1;
+	if (ad.find("middle class") != std::string::npos || ad.find("middleclass") != std::string::npos)
+		return 2;
+	if (ad.find("high class") != std::string::npos || ad.find("highclass") != std::string::npos)
+		return 3;
+	return 0;
+}
 } // namespace
 
 void LoadUpgradeGrades()
@@ -1713,7 +1730,7 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (
 	if (!DbCalistir(tablolar, {}))
 		return;
 
-	std::map<int, int> esya, oran;
+	std::map<int, int> esya, oran, kagit;
 	try
 	{
 		auto conn = Baglanti();
@@ -1728,6 +1745,26 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (
 			conn->CreateStatement("SELECT bSinif, bSeviye, nOran FROM MYKO_UPGRADE_SINIF").execute();
 		while (r2.next())
 			oran[r2.get<int>(0, 0) * 100 + r2.get<int>(1, 0)] = r2.get<int>(2, 0);
+
+		// Charon'un satti tum arti kagitlari (Upgrade Scroll, Blessed Upgrade Scroll,
+		// Upgrade Scroll (Low / Middle class item) ...). "i" harfi Turkce harmanlamada
+		// sorun cikarmasin diye LIKE kalibinda i yok.
+		nanodbc::result r3 = conn->CreateStatement(
+									 "SELECT Num, strName FROM ITEM WHERE Kind = 98 AND strName LIKE '%pgrade %croll%'")
+								 .execute();
+		while (r3.next())
+		{
+			std::string ad = r3.get<std::string>(1, std::string());
+			std::string kucuk = ad;
+			for (char& ch : kucuk)
+				ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+
+			// "Blessed Item Upgrade Scroll" aksesuar / ozel tarif kagidi, arti kagidi degil
+			if (kucuk.find("item upgrade") != std::string::npos)
+				continue;
+
+			kagit[r3.get<int>(0, 0)] = KagitSinifi(ad);
+		}
 	}
 	catch (const nanodbc::database_error& err)
 	{
@@ -1738,8 +1775,11 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (
 	std::lock_guard<std::mutex> lock(s_sinifLock);
 	s_esyaSinif = std::move(esya);
 	s_sinifOran = std::move(oran);
-	spdlog::info("MykoGm: {} esya sinifi, {} sinif orani yuklendi", s_esyaSinif.size(),
-		s_sinifOran.size());
+	s_kagitSinif = std::move(kagit);
+	s_kagitSinif.try_emplace(MYKO_UPGRADE_SCROLL, 0);
+	s_kagitSinif.try_emplace(MYKO_BLESSED_UPGRADE_SCROLL, 0);
+	spdlog::info("MykoGm: {} esya sinifi, {} sinif orani, {} upgrade kagidi yuklendi",
+		s_esyaSinif.size(), s_sinifOran.size(), s_kagitSinif.size());
 }
 
 bool UpgradeRateOverride(int originItemId, int& rate)
@@ -1786,12 +1826,32 @@ bool ScrollUpgradeRecipe(EbenezerApp* main, int originItemId, const int32_t (&re
 		kagit = reqItemId[i];
 	}
 
-	if (adet != 1 || (kagit != MYKO_UPGRADE_SCROLL && kagit != MYKO_BLESSED_UPGRADE_SCROLL))
+	if (adet != 1)
 		return false;
+
+	// Kagit Charon'un arti kagitlarindan biri mi, hangi sinif icin?
+	int kagitSinif = -1;
+	{
+		std::lock_guard<std::mutex> lock(s_sinifLock);
+		auto k = s_kagitSinif.find(kagit);
+		if (k != s_kagitSinif.end())
+			kagitSinif = k->second;
+	}
+
+	if (kagitSinif < 0 && (kagit == MYKO_UPGRADE_SCROLL || kagit == MYKO_BLESSED_UPGRADE_SCROLL))
+		kagitSinif = 0;
+
+	if (kagitSinif < 0 || kagitSinif == 3)
+		return false; // arti kagidi degil / High class kagidi: oyunun kendi tarifleri
 
 	int sinif = ItemGrade(originItemId);
 	if (sinif != 0 && sinif != 1 && sinif != 2)
 		return false; // High sinif: oyunun kendi tarifleri
+
+	// Low class kagidi yalnizca Low class esyayi, Middle class kagidi yalnizca Middle class
+	// esyayi basar. Esyanin sinifi bilinmiyorsa (editorde siniflar alinmadiysa) kabul edilir.
+	if (kagitSinif != 0 && sinif != 0 && kagitSinif != sinif)
+		return false;
 
 	// Bir ust seviye esya oyunda olmali (ornegin +3 -> +4)
 	if (main->m_ItemTableMap.GetData(originItemId + 1) == nullptr)

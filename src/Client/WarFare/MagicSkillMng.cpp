@@ -165,8 +165,15 @@ CMagicSkillMng::~CMagicSkillMng()
 //
 bool CMagicSkillMng::IsCasting()
 {
-	if (s_pPlayer->State() == PSA_SPELLMAGIC || s_pPlayer->m_dwMagicID != 0xffffffff || s_pPlayer->m_bStun == true || m_fDelay > 0.0f)
+	if (s_pPlayer->m_dwMagicID != 0xffffffff || s_pPlayer->m_bStun == true || m_fDelay > 0.0f)
 		return true;
+
+	// myko: skill cikmis, sadece birakma animasyonu oynuyorsa siradaki skill / saldiri beklemesin.
+	// (Eskiden animasyon donup kaldiginda karakter saniyelerce PSA_SPELLMAGIC'te kaliyor ve
+	// hareket etmeden yeni skill cikmiyordu.)
+	if (s_pPlayer->State() == PSA_SPELLMAGIC && m_fMykoReleaseLeft < 0.0f)
+		return true;
+
 	return false;
 }
 
@@ -1160,6 +1167,7 @@ void CMagicSkillMng::StartSkillMagicAtPosPacket(__TABLE_UPC_SKILL* pSkill, const
 			s_pPlayer->m_iMagicAni = ANI_SHOOT_QUARREL_A;
 		}
 	}
+	m_fMykoReleaseLeft           = -1.0f; // myko: yeni hazirlama basliyor
 	s_pPlayer->m_fCastFreezeTime = 10.0f;
 	s_pPlayer->Action(PSA_SPELLMAGIC, false, nullptr);
 
@@ -1320,6 +1328,7 @@ void CMagicSkillMng::StartSkillMagicAtTargetPacket(__TABLE_UPC_SKILL* pSkill, in
 			s_pPlayer->m_iMagicAni = ANI_SHOOT_QUARREL_A;
 		}
 	}
+	m_fMykoReleaseLeft           = -1.0f; // myko: yeni hazirlama basliyor
 	s_pPlayer->m_fCastFreezeTime = 10.0f;
 	s_pPlayer->Action(PSA_SPELLMAGIC, false, pTargetPlayer);
 
@@ -1397,6 +1406,28 @@ void CMagicSkillMng::Tick()
 	m_fDelay -= CN3Base::s_fSecPerFrm;
 	if (m_fDelay < 0.0f)
 		m_fDelay = 0.0f;
+
+	// myko: birakma animasyonu bitti (ya da son karede donup kaldi): karakteri normal duruma al ki
+	// hareket etmeden de normal saldiri / yeni skill yapilabilsin.
+	if (m_fMykoReleaseLeft >= 0.0f)
+	{
+		m_fMykoReleaseLeft -= CN3Base::s_fSecPerFrm;
+		if (m_fMykoReleaseLeft < 0.0f)
+		{
+			m_fMykoReleaseLeft = -1.0f;
+			if (s_pPlayer->AnimationCountRemain() > 1)
+			{
+				// sirada kombo animasyonu var (savasci / rogue type1 skilleri): onlar bitsin
+				const float fLen   = s_pPlayer->CurrentAniLength();
+				m_fMykoReleaseLeft = std::clamp(fLen > 0.0f ? fLen : 0.5f, 0.05f, 1.2f);
+			}
+			else if (s_pPlayer->State() == PSA_SPELLMAGIC && s_pPlayer->m_dwMagicID == 0xffffffff && !s_pPlayer->IsDead())
+			{
+				s_pPlayer->Action(PSA_BASIC, true);
+			}
+		}
+	}
+
 	ProcessCasting();
 
 	if (m_fZonePointerRadius > 0.0f)
@@ -1661,6 +1692,20 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 		if (pSkill->iSelfFX2 > 0)
 			CGameProcedure::s_pFX->TriggerBundle(
 				s_pPlayer->IDNumber(), pSkill->iSelfPart2, pSkill->iSelfFX2, s_pPlayer->IDNumber(), pSkill->iSelfPart2, -3);
+	}
+
+	// myko: birakma animasyonunun normal suresi kadar bekle, sonra karakter normal duruma doner (Tick).
+	// Birakma animasyonu yoksa hazirlama animasyonu son karede donmus olur: hemen birak.
+	if (s_pPlayer->State() == PSA_SPELLMAGIC)
+	{
+		float fLeft = 0.05f;
+		if (pSkill->iSelfAnimID2 >= 0 || pSkill->iFlyingFX != 0)
+		{
+			const float fLen   = s_pPlayer->CurrentAniLength();
+			const float fSpeed = std::max(0.1f, s_pPlayer->m_fSpellAniSpeed);
+			fLeft              = (fLen > 0.0f) ? fLen / fSpeed : 0.5f;
+		}
+		m_fMykoReleaseLeft = std::clamp(fLeft, 0.05f, 1.2f);
 	}
 }
 
