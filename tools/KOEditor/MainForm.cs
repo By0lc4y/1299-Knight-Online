@@ -599,6 +599,7 @@ namespace KOEditor
                 string sync = null;
                 try { sync = UpgradeTab.AutoSync(_db, _cd); } catch (Exception ex) { sync = "Charon kagitlari eklenemedi: " + ex.Message; }
                 if (sync != null) MessageBox.Show(sync, "Myko editor");
+                try { _db.MykoGuardTowerNames(); } catch { }
                 cbZone.Items.Clear();
                 foreach (var z in _db.GetZones()) cbZone.Items.Add(new ZoneOpt { Z = z });
                 RefreshChars();
