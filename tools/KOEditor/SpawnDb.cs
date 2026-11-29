@@ -147,6 +147,37 @@ namespace KOEditor
             }
         }
 
+        // NPC gorunumleri: karakter seklindeki NPC'ler (kapi / ors gibi nesne NPC'ler haric) ve gorunum numaralari (sPid)
+        public List<object[]> NpcLooks()
+        {
+            var l = new List<object[]>();
+            using (var c = Open())
+            using (var cmd = new SqlCommand(@"SELECT n.sSid, n.strName, n.sPid FROM K_NPC n
+ WHERE NOT EXISTS (SELECT 1 FROM K_NPCPOS p WHERE p.NpcID = n.sSid AND p.ActType >= 100 AND p.SpecialType <> 0)
+ ORDER BY n.strName, n.sSid", c))
+            using (var r = cmd.ExecuteReader())
+                while (r.Read())
+                    l.Add(new object[] { Convert.ToInt32(r.GetValue(0)), r.IsDBNull(1) ? "" : r.GetString(1).TrimEnd(), Convert.ToInt32(r.GetValue(2)) });
+            return l;
+        }
+
+        // Bir NPC'nin gorunumunu baska bir NPC'ninkiyle degistirir (K_NPC.sPid). Ilk degisiklikte eski deger
+        // MYKO_NPC_GORUNUM_YEDEK tablosuna yazilir. Sunucu yeniden baslayinca gecerli olur.
+        public void SetNpcLook(int sid, int pid)
+        {
+            using (var c = Open())
+            using (var cmd = new SqlCommand(@"IF OBJECT_ID('dbo.MYKO_NPC_GORUNUM_YEDEK', 'U') IS NULL
+ CREATE TABLE dbo.MYKO_NPC_GORUNUM_YEDEK (sSid smallint NOT NULL PRIMARY KEY, sPid smallint NOT NULL);
+IF NOT EXISTS (SELECT 1 FROM MYKO_NPC_GORUNUM_YEDEK WHERE sSid = @s)
+ INSERT INTO MYKO_NPC_GORUNUM_YEDEK (sSid, sPid) SELECT sSid, sPid FROM K_NPC WHERE sSid = @s;
+UPDATE K_NPC SET sPid = @p WHERE sSid = @s;", c))
+            {
+                cmd.Parameters.AddWithValue("@s", (short)sid);
+                cmd.Parameters.AddWithValue("@p", (short)pid);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
         // Tum bolgelerdeki spawnlar (tum haritalarda arama icin): bolge, numara, tur, orta nokta
         public List<SpawnHit> FindAll()
         {

@@ -286,9 +286,41 @@ function select(r) {
     $('fW').value = r.maxX - r.minX; $('fD').value = r.maxZ - r.minZ;
     $('fX').value = Math.round((r.minX + r.maxX) / 2); $('fZ').value = Math.round((r.minZ + r.maxZ) / 2);
     showNpcName();
+    showLook();
   }
   redraw();
 }
+
+// NPC gorunumu: baska bir NPC'nin gorunumunu (sPid) sec
+let looks = null;
+async function showLook() {
+  const box = $('lookBox');
+  if (!sel || !sel.isNpc) { box.style.display = 'none'; return; }
+  if (!looks) { try { looks = await (await fetch('/api/looks')).json(); } catch (e) { looks = []; } }
+  const me = looks.find((x) => x.sid === sel.npc);
+  if (!me) { box.style.display = 'none'; return; }
+  const s = $('fLook');
+  s.innerHTML = '';
+  const seen = new Set();
+  for (const x of looks) {
+    if (seen.has(x.pid)) continue;
+    seen.add(x.pid);
+    const o = document.createElement('option');
+    o.value = x.pid; o.textContent = x.name + ' (' + x.pid + ')';
+    s.appendChild(o);
+  }
+  s.value = me.pid;
+  box.style.display = 'flex';
+}
+$('lookSet').onclick = async () => {
+  if (!sel || !sel.isNpc) return;
+  const pid = +$('fLook').value;
+  const res = await (await fetch('/api/look', { method: 'POST', body: JSON.stringify({ sid: sel.npc, pid }) })).json();
+  if (res && res.ok) {
+    for (const x of looks) if (x.sid === sel.npc) x.pid = pid;
+    msg('Gorunum degisti. Sunucuyu yeniden baslatinca oyunda gorunur.');
+  } else msg('Degistirilemedi: ' + (res && res.hata ? res.hata : '?'));
+};
 
 function showNpcName() {
   const id = +$('fNpc').value, npc = $('fKind').value === 'npc';

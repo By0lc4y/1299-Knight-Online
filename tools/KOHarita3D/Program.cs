@@ -403,6 +403,18 @@ namespace KOHarita3D
                 _log("Bolge " + zone + " kaydedildi: " + outRows.Count + " dogma yeri" + (bk ? " (ilk kayit: K_NPCPOS yedeklendi)" : "") + ".");
                 resp = J(new { ok = true, count = outRows.Count, backup = bk });
             }
+            else if (path == "/api/looks")
+            {
+                resp = J(_db.NpcLooks().Select(x => new { sid = x[0], name = x[1], pid = x[2] }).ToList());
+            }
+            else if (path == "/api/look" && method == "POST")
+            {
+                var d = (Dictionary<string, object>)MiniJson.Parse(Encoding.UTF8.GetString(body));
+                int sid = Convert.ToInt32(d["sid"]), pid = Convert.ToInt32(d["pid"]);
+                _db.SetNpcLook(sid, pid);
+                _log("NPC " + sid + " gorunumu " + pid + " yapildi (sunucu yeniden baslayinca gecerli).");
+                resp = J(new { ok = true });
+            }
             else if (path == "/api/restore" && method == "POST")
             {
                 if (!_db.HasBackup()) throw new Exception("Yedek yok (bu harita hic degistirilmemis).");

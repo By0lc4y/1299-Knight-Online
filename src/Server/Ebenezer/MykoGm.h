@@ -66,6 +66,9 @@ bool UpgradeRateOverride(int originItemId, int& rate);
 // Esyanin sinifi: 1 low, 2 middle, 3 high, 0 bilinmiyor (editorde "oyundan al" yapilmamis).
 int ItemGrade(int originItemId);
 
+/// Low / Middle class bir kagit, ITEM_UPGRADE tarifindeki ayni turden High class kagidin yerine gecer mi.
+bool ScrollStandsFor(int givenScroll, int expectedScroll, int originItemId);
+
 // Anvil'de hicbir tarif uymadiysa: tek gereken esya Upgrade Scroll (379016000) ya da
 // Blessed Upgrade Scroll (379021000) ve esya Low / Middle sinifsa (ya da sinifi bilinmiyorsa)
 // bir ust arti seviyesine basma tarifi uretir. Uretebildiyse true.

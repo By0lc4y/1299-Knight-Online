@@ -13968,8 +13968,10 @@ void CUser::ItemUpgrade(char* pBuf)
 			if (itemUpgradeModel->RequiredItem[j] == 0)
 				break;
 
-			if (!MatchingItemUpgrade(
-					reqItemPos[j], reqItemId[j], itemUpgradeModel->RequiredItem[j]))
+			// Myko: Low / Middle class kagit ayni turdeki High class kagidin tarifini de kullanir
+			if (!MatchingItemUpgrade(reqItemPos[j], reqItemId[j], itemUpgradeModel->RequiredItem[j])
+				&& !(MykoGm::ScrollStandsFor(reqItemId[j], itemUpgradeModel->RequiredItem[j], originItemId)
+					 && MatchingItemUpgrade(reqItemPos[j], reqItemId[j], reqItemId[j])))
 			{
 				matchedRequiredItems = false;
 				break;

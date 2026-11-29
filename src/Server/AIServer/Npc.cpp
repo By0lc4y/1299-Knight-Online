@@ -1229,6 +1229,12 @@ bool CNpc::SetLive()
 		m_byDirection = (uint8_t) fDir;
 	}
 
+	// Myko: sehir NPC'leri (Charon, saticilar ...) yerinde dursun; yol / rastgele dolasma yok.
+	// Muhafiz / devriye NPC'leri ve canavarlar eskisi gibi hareket eder.
+	if (m_byInitMoveType >= 100 && m_tNpcType != NPC_GUARD && m_tNpcType != NPC_PATROL_GUARD
+		&& m_tNpcType != NPC_STORE_GUARD)
+		m_byMoveType = 0;
+
 	// 처음에 죽어있다가 살아나는 몬스터
 	if (m_bySpecialType == 5 && m_byChangeType == 0)
 		return false;
