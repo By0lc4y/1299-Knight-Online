@@ -14035,11 +14035,13 @@ void CUser::ItemUpgrade(char* pBuf)
 		bool sinifAyari = false;
 		if (matchedItemUpgradeModel->GiveItem == 1)
 			sinifAyari = MykoGm::UpgradeRateOverride(originItemId, genRate);
+		bool kagitAyari = matchedItemUpgradeModel->GiveItem == 1
+						  && MykoGm::ScrollRateOverride(reqItemId, reqItemPos, originItemId % 10, genRate);
 		upgradeSuccess = (genRate > rand);
 
 		std::string satir = fmt::format("Myko upgrade: esya {} +{}, tarif {}, oran %{:.2f}{}, zar {} -> {}", originItemId,
 			originItemId % 10, matchedItemUpgradeModel->Index, genRate / 100.0,
-			sinifAyari ? " (sinif orani)" : "", rand, upgradeSuccess ? "BASARILI" : "YANDI");
+			kagitAyari ? " (kagit orani)" : sinifAyari ? " (sinif orani)" : "", rand, upgradeSuccess ? "BASARILI" : "YANDI");
 		spdlog::info("{} [characterName={}]", satir, m_pUserData->m_id);
 		SendGmFeedback(satir);
 	}

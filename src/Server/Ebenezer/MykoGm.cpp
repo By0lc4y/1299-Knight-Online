@@ -1692,6 +1692,7 @@ namespace
 std::mutex s_sinifLock;
 std::map<int, int> s_esyaSinif;   // temel esya no (Num / 1000 * 1000) -> sinif 1..3
 std::map<int, int> s_sinifOran;   // sinif * 100 + seviye -> oran
+std::map<long long, int> s_kagitOran; // Myko: kagit no * 100 + seviye -> oran (upgrade editorunden)
 std::map<int, int> s_kagitSinif;  // upgrade kagidi no -> basabildigi sinif (0 = hepsi, 1 low, 2 middle, 3 high)
 // Tum kagitlar (Kind 98): no -> (sinifsiz ad anahtari, sinif). Low / Middle class bir kagit, ayni
 // adli High class (ya da sinifsiz) kagidin ITEM_UPGRADE tariflerini kullanabilsin diye.
@@ -1744,12 +1745,20 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (
 	nOran smallint NOT NULL,
 	CONSTRAINT PK_MYKO_UPGRADE_SINIF PRIMARY KEY (bSinif, bSeviye)
 );
+IF OBJECT_ID('dbo.MYKO_KAGIT_ORAN', 'U') IS NULL
+CREATE TABLE dbo.MYKO_KAGIT_ORAN (
+	nKagit int NOT NULL,
+	bSeviye tinyint NOT NULL,
+	nOran smallint NOT NULL,
+	CONSTRAINT PK_MYKO_KAGIT_ORAN PRIMARY KEY (nKagit, bSeviye)
+);
 )SQL";
 
 	if (!DbCalistir(tablolar, {}))
 		return;
 
 	std::map<int, int> esya, oran, kagit;
+	std::map<long long, int> kagitOran;
 	std::map<int, std::pair<std::string, int>> anahtar;
 	try
 	{
@@ -1786,6 +1795,10 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (
 			kagit[r3.get<int>(0, 0)] = KagitSinifi(ad);
 		}
 
+		nanodbc::result r5 = conn->CreateStatement("SELECT nKagit, bSeviye, nOran FROM MYKO_KAGIT_ORAN").execute();
+		while (r5.next())
+			kagitOran[static_cast<long long>(r5.get<int>(0, 0)) * 100 + r5.get<int>(1, 0)] = r5.get<int>(2, 0);
+
 		nanodbc::result r4 = conn->CreateStatement("SELECT Num, strName FROM ITEM WHERE Kind = 98 OR strName LIKE '%croll%'").execute();
 		while (r4.next())
 		{
@@ -1802,6 +1815,7 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (
 	std::lock_guard<std::mutex> lock(s_sinifLock);
 	s_esyaSinif = std::move(esya);
 	s_sinifOran = std::move(oran);
+	s_kagitOran = std::move(kagitOran);
 	s_kagitSinif = std::move(kagit);
 	s_kagitAnahtar = std::move(anahtar);
 	s_kagitSinif.try_emplace(MYKO_UPGRADE_SCROLL, 0);
@@ -1823,6 +1837,24 @@ bool UpgradeRateOverride(int originItemId, int& rate)
 
 	rate = std::clamp(o->second, 0, 10000);
 	return true;
+}
+
+bool ScrollRateOverride(const int32_t (&reqItemId)[ANVIL_REQ_MAX], const uint8_t (&reqItemPos)[ANVIL_REQ_MAX],
+	int level, int& rate)
+{
+	std::lock_guard<std::mutex> lock(s_sinifLock);
+	for (int i = 0; i < ANVIL_REQ_MAX; i++)
+	{
+		if (reqItemPos[i] == 255 || reqItemId[i] == 0)
+			continue;
+		auto o = s_kagitOran.find(static_cast<long long>(reqItemId[i]) * 100 + level);
+		if (o != s_kagitOran.end())
+		{
+			rate = std::clamp(o->second, 0, 10000);
+			return true;
+		}
+	}
+	return false;
 }
 
 int ItemGrade(int originItemId)
