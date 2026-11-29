@@ -1,0 +1,16 @@
+MYKO UPGRADE EDITORU
+====================
+
+Ne ise yarar?
+  Anvil (Magic Anvil) upgrade basari oranlarini kagit turune ve arti basamagina gore
+  Turkce, aciklamali bir tabloda degistirir. Esya sinifina (Low / Middle / High) gore
+  ayri oran verilebilir. Hesap makinesi +N'den +M'ye cikma sansini gosterir.
+
+Kurulum
+  1) myko-upgrade-editoru.zip'i C:\KnightOnline\Editor\UpgradeEditor gibi bir klasore cikarin.
+  2) KOUpgradeEditor.exe'yi acin, SQL sunucu adini yazin, BAGLAN.
+
+Onemli
+  - Kaydettikten sonra Ebenezer'i yeniden baslatin.
+  - Ilk kayitta orijinal oranlar ITEM_UPGRADE_YEDEK_MYKO tablosuna yedeklenir.
+  - Ayrintili anlatim programin "Nasil calisir?" sekmesinde.
