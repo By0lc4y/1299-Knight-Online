@@ -63,6 +63,10 @@ void LoadUpgradeGrades();
 // Bu esya icin editorde oran ayarlanmissa rate'e yazar ve true doner.
 bool UpgradeRateOverride(int originItemId, int& rate);
 
+// Upgrade editorunde kagida ozel oran girildiyse (MYKO_KAGIT_ORAN: kagit + arti seviyesi) onu verir.
+bool ScrollRateOverride(const int32_t (&reqItemId)[ANVIL_REQ_MAX], const uint8_t (&reqItemPos)[ANVIL_REQ_MAX],
+	int level, int& rate);
+
 // Esyanin sinifi: 1 low, 2 middle, 3 high, 0 bilinmiyor (editorde "oyundan al" yapilmamis).
 int ItemGrade(int originItemId);
 

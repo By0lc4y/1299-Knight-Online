@@ -42,6 +42,10 @@ namespace KOUpgradeEditor
         }
 
         UpgradeDb _db;
+        string _cs;
+        const int TrinaId = 700002000;
+        // Tarif tablosunda (ITEM_UPGRADE) olmayan kagitlar (Charon'un Low / Middle class kagitlari ...): oranlari MYKO_KAGIT_ORAN'da
+        readonly HashSet<int> _myko = new HashSet<int>();
         TextBox tbServer;
         CheckBox chkSql;
         Label lblStatus, lblScrollInfo, lblGrade, lblCalc;
@@ -203,8 +207,16 @@ namespace KOUpgradeEditor
             {
                 using (var c = new SqlConnection(b.ConnectionString)) c.Open();
                 _db = new UpgradeDb(b.ConnectionString);
+                _cs = b.ConnectionString;
                 _pending.Clear();
-                var list = _db.ListScrolls().OrderBy(x => x.CategoryOrder).ThenByDescending(x => x.Count).ToList();
+                var list = _db.ListScrolls().OrderBy(x => x.Id == TrinaId ? 0 : 1).ThenBy(x => x.CategoryOrder).ThenByDescending(x => x.Count).ToList();
+                foreach (var x in list) if (x.Id == TrinaId) x.Name = "TRINA + Blessed Upgrade Scroll";
+                _myko.Clear();
+                var extra = MykoScrolls(new HashSet<int>(list.Select(x => x.Id)));
+                foreach (var x in extra) _myko.Add(x.Id);
+                int at = list.FindIndex(x => x.Id != TrinaId && x.CategoryOrder > 0);
+                list.InsertRange(at < 0 ? list.Count : at, extra.Where(x => x.CategoryOrder == 0));
+                list.AddRange(extra.Where(x => x.CategoryOrder != 0));
                 lbScrolls.Items.Clear();
                 foreach (var x in list) lbScrolls.Items.Add(x);
                 if (lbScrolls.Items.Count > 0) lbScrolls.SelectedIndex = 0;
@@ -222,6 +234,7 @@ namespace KOUpgradeEditor
             if (_db == null || sc == null) return;
             try
             {
+                if (_myko.Contains(sc.Id)) { _steps = MykoSteps(sc.Id); FillSteps(sc); return; }
                 var rows = _db.Load(sc.Id);
                 _steps = rows.GroupBy(r => new { r.Level, r.Give }).OrderBy(g => g.Key.Give == 1 ? 0 : 1).ThenBy(g => g.Key.Level).Select(g => new Step
                 {
@@ -230,6 +243,14 @@ namespace KOUpgradeEditor
                     MinRate = g.Min(r => (int)r.Rate), MaxRate = g.Max(r => (int)r.Rate),
                     Noah = g.Max(r => r.Noah), Count = g.Count(), Indexes = g.Select(r => r.Index).ToList()
                 }).ToList();
+                FillSteps(sc);
+            }
+            catch (Exception ex) { _filling = false; Status("Okunamadi: " + ex.Message, true); }
+        }
+
+        void FillSteps(ScrollInfo sc)
+        {
+            {
                 Dictionary<string, int> pend;
                 _pending.TryGetValue(sc.Id, out pend);
                 _filling = true;
@@ -240,14 +261,63 @@ namespace KOUpgradeEditor
                     string note = st.MinRate != st.MaxRate ? "silah / zirh tipine gore farkli: %" + Pct(st.MinRate) + " - %" + Pct(st.MaxRate) + " (yazarsaniz hepsi esitlenir)" : "";
                     if (st.Give == 0) note = "Bu basamakta yukseltme kapali (oyunun kendi tablosu).";
                     if (st.Give > 1) note = "Ozel tarif: basarida esya numarasina +" + st.Give + " eklenir.";
-                    int i = gSteps.Rows.Add(st.Text, Pct(shown), "", Pct(st.OrigRate), st.Noah > 0 ? st.Noah.ToString("N0") : "-", note + "  (" + st.Count + " satir)");
+                    if (_myko.Contains(sc.Id)) note = st.Count == 0 ? "Ayarlanmamis: oyunun tarif orani / klasik oran kullanilir (yazarsaniz bu kagida ozel olur)." : "Bu kagida ozel oran.";
+                    int i = gSteps.Rows.Add(st.Text, Pct(shown), "", Pct(st.OrigRate), st.Noah > 0 ? st.Noah.ToString("N0") : "-", note + (_myko.Contains(sc.Id) ? "" : "  (" + st.Count + " satir)"));
                     gSteps.Rows[i].Tag = st;
                     if (pend != null && pend.ContainsKey(st.Key)) gSteps.Rows[i].Cells[1].Style.BackColor = PendingBg;
                 }
                 _filling = false;
-                lblScrollInfo.Text = sc.Name + "  [" + sc.Id + "]   tur: " + sc.Category + "\r\n" + CategoryHelp(sc.Category);
+                lblScrollInfo.Text = sc.Name + "  [" + sc.Id + "]   tur: " + sc.Category + "\r\n" +
+                    (sc.Id == TrinaId ? "Trina + Blessed Upgrade Scroll birlikte basilan tarifler. Oranlari normal Blessed Upgrade Scroll'dan ayridir." :
+                     _myko.Contains(sc.Id) ? "Oyunun tarif tablosunda olmayan kagit (ornegin Charon'un Low / Middle class kagidi). Buraya yazilan oran sadece bu kagitla yapilan denemelerde gecerli." :
+                     CategoryHelp(sc.Category));
             }
-            catch (Exception ex) { _filling = false; Status("Okunamadi: " + ex.Message, true); }
+        }
+
+        List<ScrollInfo> MykoScrolls(HashSet<int> have)
+        {
+            var l = new List<ScrollInfo>();
+            using (var c = new SqlConnection(_cs))
+            {
+                c.Open();
+                using (var cmd = new SqlCommand(MykoTable + @"
+SELECT i.Num, i.strName, (SELECT COUNT(*) FROM MYKO_KAGIT_ORAN o WHERE o.nKagit = i.Num) FROM ITEM i
+ WHERE (i.Kind = 98 OR i.strName LIKE '%croll%') ORDER BY i.Num", c))
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read())
+                    {
+                        int id = r.GetInt32(0);
+                        if (have.Contains(id)) continue;
+                        l.Add(new ScrollInfo { Id = id, Name = r.IsDBNull(1) ? "Esya " + id : r.GetString(1).TrimEnd(), Count = r.GetInt32(2) });
+                    }
+            }
+            return l.OrderBy(x => x.CategoryOrder).ThenBy(x => x.Name).ToList();
+        }
+
+        const string MykoTable = @"IF OBJECT_ID('dbo.MYKO_KAGIT_ORAN', 'U') IS NULL
+CREATE TABLE dbo.MYKO_KAGIT_ORAN (nKagit int NOT NULL, bSeviye tinyint NOT NULL, nOran smallint NOT NULL,
+ CONSTRAINT PK_MYKO_KAGIT_ORAN PRIMARY KEY (nKagit, bSeviye));";
+
+        List<Step> MykoSteps(int scroll)
+        {
+            var have = new Dictionary<int, int>();
+            using (var c = new SqlConnection(_cs))
+            {
+                c.Open();
+                using (var cmd = new SqlCommand(MykoTable + " SELECT bSeviye, nOran FROM MYKO_KAGIT_ORAN WHERE nKagit = @k", c))
+                {
+                    cmd.Parameters.AddWithValue("@k", scroll);
+                    using (var r = cmd.ExecuteReader()) while (r.Read()) have[r.GetByte(0)] = r.GetInt16(1);
+                }
+            }
+            var l = new List<Step>();
+            for (int lv = 0; lv < 10; lv++)
+            {
+                int v;
+                bool set = have.TryGetValue(lv, out v);
+                l.Add(new Step { Level = lv, Give = 1, Rate = set ? v : Classic[lv], OrigRate = Classic[lv], MinRate = set ? v : -1, MaxRate = set ? v : -2, Count = set ? 1 : 0 });
+            }
+            return l;
         }
 
         static int MostCommon(IEnumerable<int> v) { return v.GroupBy(x => x).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).First().Key; }
@@ -312,6 +382,7 @@ namespace KOUpgradeEditor
 
         List<Step> StepsOf(int scroll)
         {
+            if (_myko.Contains(scroll)) return MykoSteps(scroll);
             return _db.Load(scroll).GroupBy(r => new { r.Level, r.Give }).Select(g => new Step
             {
                 Level = g.Key.Level, Give = g.Key.Give, Rate = MostCommon(g.Select(r => (int)r.Rate)),
@@ -327,6 +398,23 @@ namespace KOUpgradeEditor
                 int n = 0;
                 foreach (var kv in _pending)
                 {
+                    if (_myko.Contains(kv.Key))
+                    {
+                        using (var c = new SqlConnection(_cs))
+                        {
+                            c.Open();
+                            foreach (var p in kv.Value)
+                                using (var cmd = new SqlCommand(MykoTable + @" DELETE FROM MYKO_KAGIT_ORAN WHERE nKagit = @k AND bSeviye = @l;
+INSERT INTO MYKO_KAGIT_ORAN (nKagit, bSeviye, nOran) VALUES (@k, @l, @o);", c))
+                                {
+                                    cmd.Parameters.AddWithValue("@k", kv.Key);
+                                    cmd.Parameters.AddWithValue("@l", (byte)int.Parse(p.Key.Split(':')[0]));
+                                    cmd.Parameters.AddWithValue("@o", (short)Math.Max(0, Math.Min(10000, p.Value)));
+                                    n += cmd.ExecuteNonQuery() > 0 ? 1 : 0;
+                                }
+                        }
+                        continue;
+                    }
                     var steps = StepsOf(kv.Key).ToDictionary(s => s.Key);
                     foreach (var p in kv.Value)
                     {
@@ -451,8 +539,10 @@ namespace KOUpgradeEditor
             bool sel = (e.State & DrawItemState.Selected) != 0;
             using (var b = new SolidBrush(sel ? Color.FromArgb(80, 70, 45) : GridBg)) e.Graphics.FillRectangle(b, e.Bounds);
             string pend = _pending.ContainsKey(sc.Id) ? "  *" : "";
+            if (sc.Id == TrinaId) using (var b = new SolidBrush(Color.FromArgb(70, 50, 90))) e.Graphics.FillRectangle(b, e.Bounds.X, e.Bounds.Y, 4, e.Bounds.Height);
+            if (_myko.Contains(sc.Id)) pend = "  (tarifsiz)" + pend;
             TextRenderer.DrawText(e.Graphics, "[" + sc.Category + "]", Font, new Rectangle(e.Bounds.X + 4, e.Bounds.Y, 130, e.Bounds.Height), Color.Gray, TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(e.Graphics, sc.Name + pend, Font, new Rectangle(e.Bounds.X + 130, e.Bounds.Y, e.Bounds.Width - 130, e.Bounds.Height), pend.Length > 0 ? Gold : Color.Gainsboro, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, sc.Name + pend, Font, new Rectangle(e.Bounds.X + 130, e.Bounds.Y, e.Bounds.Width - 130, e.Bounds.Height), _pending.ContainsKey(sc.Id) ? Gold : Color.Gainsboro, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
 
         static string CategoryHelp(string cat)
@@ -503,6 +593,8 @@ namespace KOUpgradeEditor
 2) Hangi oran kullanilir?
    a) Esyanin sinifi (Low / Middle / High) icin 2. sekmede o basamakta oran yazilmissa O ORAN.
    b) Yoksa 1. sekmedeki kagit turunun o basamaktaki orani.
+   0) Listede '(tarifsiz)' yazan kagitlar (Charon'un Low / Middle class kagitlari gibi) icin yazdiginiz
+      oran, o kagitla yapilan her denemede once gelir. Trina listenin en ustundedir.
    c) Tarifi olmayan Low / Middle class esyalar (Charon'un Low / Middle class kagitlari) icin
       2. sekme bossa klasik oranlar: +1/+2 %100, +3/+4 %70, +5 %60, +6 %30, +7 %5, +8 %2.
 
