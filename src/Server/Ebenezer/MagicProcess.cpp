@@ -110,6 +110,12 @@ void CMagicProcess::MagicPacket(char* pBuf)
 		pMon = m_pMain->m_NpcMap.GetData(sid);
 		if (pMon == nullptr || pMon->m_NpcState == NPC_DEAD)
 			return;
+
+		// Myko: Guard Tower isabetini AIServer dogrudan gonderir; istemcinin ayrica yolladigi
+		// isabet yok sayilir (yoksa iki kez vururdu).
+		if (m_pSrcUser != nullptr && command == MAGIC_EFFECTING
+			&& (pMon->m_tNpcType == NPC_GUARD_TOWER || pMon->m_tNpcType == NPC_GUARD_TOWER_NEW))
+			return;
 	}
 	else if (m_pMain->IsValidUserId(sid))
 	{

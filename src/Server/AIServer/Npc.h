@@ -457,6 +457,7 @@ public:
 
 	// Npc Thread체크 타임...
 	double m_fDelayTime;
+	double m_fMykoTaramaZamani = 0.0; // Myko: kule menzil taramasi (saniyede bir)
 
 	uint8_t m_byType;
 	// NPC 재생시간

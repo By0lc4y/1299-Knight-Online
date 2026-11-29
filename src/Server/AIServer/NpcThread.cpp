@@ -76,7 +76,16 @@ void CNpcThread::thread_loop()
 					pNpc->m_Delay = 0;
 
 				//적발견시... (2002. 04.23수정, 부하줄이기)
-				if (pNpc->m_NpcState == NPC_STANDING && pNpc->CheckFindEnemy())
+				// Myko: Guard Tower bolgede kimse yurumese de menzilini saniyede bir tarar
+				bool bMykoKule = (pNpc->m_tNpcType == NPC_GUARD_TOWER || pNpc->m_tNpcType == NPC_GUARD_TOWER_NEW);
+				bool bMykoTara = false;
+				if (bMykoKule && pNpc->m_NpcState == NPC_STANDING && fTime2 - pNpc->m_fMykoTaramaZamani >= 1.0)
+				{
+					pNpc->m_fMykoTaramaZamani = fTime2;
+					bMykoTara                 = true;
+				}
+
+				if (pNpc->m_NpcState == NPC_STANDING && (bMykoTara || (!bMykoKule && pNpc->CheckFindEnemy())))
 				{
 					if (pNpc->FindEnemy())
 					{
