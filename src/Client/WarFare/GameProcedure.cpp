@@ -46,6 +46,7 @@
 #include <cassert>
 
 CN3SndObj* CGameProcedure::s_pSnd_BGM                            = nullptr; // 메인 배경음악 포인터..
+uint32_t CGameProcedure::s_dwMykoMouseCaptured = 0;
 CLocalInput* CGameProcedure::s_pLocalInput                       = nullptr; // 마우스와 키보드 입력 객체 .. Direct Input 을 썼다.
 CAPISocket* CGameProcedure::s_pSocket                            = nullptr; // 메인 소켓 객체
 CAPISocket* CGameProcedure::s_pSocketSub                         = nullptr; // 서브 소켓 객체
@@ -364,11 +365,10 @@ void CGameProcedure::Tick()
 	}
 
 	// myko: drop paneli acikken uzerindeki tiklar alttaki pencerelere / oyuna gitmesin.
-	if (uint32_t dwCaptured = MykoCaptureMouse(dwMouseFlags, ptCur); dwCaptured != 0)
-	{
-		dwMouseFlags &= ~dwCaptured;
-		s_pLocalInput->MouseRemoveFlag(static_cast<int>(dwCaptured));
-	}
+	// Not: s_pLocalInput'taki bayraklara dokunulmaz; LBDOWN silinirse bir sonraki karede
+	// basma / birakma algilanamiyor, fare "basili kaliyor" ve her karede yeni tik uretiliyordu.
+	s_dwMykoMouseCaptured = MykoCaptureMouse(dwMouseFlags, ptCur);
+	dwMouseFlags &= ~s_dwMykoMouseCaptured;
 
 	uint32_t dwRet = s_pMsgBoxMgr->MouseProcAndTick(dwMouseFlags, ptCur, ptPrev);
 	if (dwRet == 0)

@@ -517,7 +517,7 @@ void CGameProcMain::Tick()
 	}
 #endif
 
-	uint32_t dwMouseFlags = s_pLocalInput->MouseGetFlag(); // 마우스 버튼 플래그 - LocalInput.h 참조
+	uint32_t dwMouseFlags = s_pLocalInput->MouseGetFlag() & ~s_dwMykoMouseCaptured; // myko: drop panelinin yuttugu tiklar
 	this->ProcessLocalInput(dwMouseFlags);                 // 키보드나 마우스 입력은 UI 다음에 처리...
 
 	MsgSend_Continous();                                   // 일정 시간마다 움직임과 회전값, 공격등을 체크해서 패킷 만들어 보냄..
