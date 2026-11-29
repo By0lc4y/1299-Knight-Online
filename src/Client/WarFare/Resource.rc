@@ -123,6 +123,19 @@ IDC_CURSOR_CLICK1       CURSOR                  "cursor_click1.cur"
 
 IDC_CURSOR_NORMAL1      CURSOR                  "cursor_normal1.cur"
 
+/////////////////////////////////////////////////////////////////////////////
+//
+// Myko drop paneli: gomulu gorseller ve Open Sans SemiBold (SIL OFL 1.1, myko_ui/OpenSans-OFL.txt)
+//
+
+IDR_MYKO_PANEL_MAIN     RCDATA                  "myko_ui\\panel_main.png"
+IDR_MYKO_PANEL_GROUP    RCDATA                  "myko_ui\\panel_group.png"
+IDR_MYKO_SLOT           RCDATA                  "myko_ui\\slot.png"
+IDR_MYKO_GROUP_ICON     RCDATA                  "myko_ui\\group_icon.png"
+IDR_MYKO_BTN_D          RCDATA                  "myko_ui\\btn_d.png"
+IDR_MYKO_BTN_BACK       RCDATA                  "myko_ui\\btn_back.png"
+IDR_MYKO_FONT           RCDATA                  "myko_ui\\OpenSans-SemiBold.ttf"
+
 #endif    // Neutral resources
 /////////////////////////////////////////////////////////////////////////////
 

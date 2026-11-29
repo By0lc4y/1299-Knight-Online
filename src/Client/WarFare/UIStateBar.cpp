@@ -14,6 +14,7 @@
 #include "UIManager.h"
 #include "UILevelGuide.h"
 #include "N3UIDBCLButton.h"
+#include "MykoDropPanel.h"
 
 #include <N3Base/N3UIButton.h>
 #include <N3Base/N3UIProgress.h>
@@ -44,6 +45,7 @@ CUIStateBar::CUIStateBar()
 	m_pBtn_ZoomOut         = nullptr;
 	m_pBtn_Quest           = nullptr;
 	m_pBtn_Power           = nullptr;
+	m_pBtn_MykoDrop        = nullptr;
 
 	for (int i = 0; i < 6; i++)
 		m_vArrows[i] = {};
@@ -112,6 +114,7 @@ void CUIStateBar::Release()
 	m_pBtn_ZoomIn          = nullptr;
 	m_pBtn_ZoomOut         = nullptr;
 	m_pBtn_Power           = nullptr;
+	m_pBtn_MykoDrop        = nullptr;
 	m_pBtn_Quest           = nullptr;
 
 	for (int i = 0; i < 6; i++)
@@ -202,6 +205,60 @@ bool CUIStateBar::Load(File& file)
 	m_pBtn_Quest = GetChildByID<CN3UIButton>("btn_quest");
 	m_pBtn_Power = GetChildByID<CN3UIButton>("btn_power");
 
+	MykoCreateDropButton();
+
+	return true;
+}
+
+// myko: Q ve P dugmelerinin yanina ayni boyda, ayni sesle ve ayni basma davranisiyla bir "D" dugmesi.
+// Q -> P arasindaki adim kadar P'nin otesine konur (Q / P / D ayni hizada, ayni aralikla).
+void CUIStateBar::MykoCreateDropButton()
+{
+	CN3UIButton* pRef = (m_pBtn_Power != nullptr) ? m_pBtn_Power : m_pBtn_Quest;
+
+	RECT rc {};
+	if (pRef != nullptr)
+	{
+		rc     = pRef->GetRegion();
+		int dx = rc.right - rc.left + 2;
+		int dy = 0;
+		if (m_pBtn_Quest != nullptr && m_pBtn_Power != nullptr)
+		{
+			RECT rcQ = m_pBtn_Quest->GetRegion();
+			dx       = rc.left - rcQ.left;
+			dy       = rc.top - rcQ.top;
+			if (dx == 0 && dy == 0)
+				dx = rc.right - rc.left + 2;
+		}
+
+		OffsetRect(&rc, dx, dy);
+	}
+	else
+	{
+		// Q / P bulunamadi: can barinin sag ust kosesine.
+		RECT rcBar = GetRegion();
+		rc         = { rcBar.right + 2, rcBar.top + 2, rcBar.right + 22, rcBar.top + 22 };
+	}
+
+	m_pBtn_MykoDrop = new CMykoDropButton();
+	m_pBtn_MykoDrop->Init(this);
+	m_pBtn_MykoDrop->SetID("btn_myko_drop");
+	m_pBtn_MykoDrop->SetStyle(UISTYLE_BTN_NORMAL);
+	m_pBtn_MykoDrop->SetRegion(rc);
+	m_pBtn_MykoDrop->SetTooltipText("Drop");
+	if (pRef != nullptr)
+	{
+		m_pBtn_MykoDrop->SetSndOn(pRef->GetSndFName_On());
+		m_pBtn_MykoDrop->SetSndClick(pRef->GetSndFName_Click());
+	}
+}
+
+bool CUIStateBar::MykoGetDropButtonRect(RECT& rc) const
+{
+	if (m_pBtn_MykoDrop == nullptr || !m_bVisible || !m_pBtn_MykoDrop->IsVisible())
+		return false;
+
+	rc = m_pBtn_MykoDrop->GetRegion();
 	return true;
 }
 
@@ -625,6 +682,11 @@ bool CUIStateBar::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 			if (CGameProcedure::s_pProcMain->m_pUILevelGuide != nullptr)
 				CGameProcedure::s_pProcMain->CommandToggleLevelGuide();
 
+			return true;
+		}
+		else if (pSender != nullptr && pSender == m_pBtn_MykoDrop)
+		{
+			CGameProcedure::s_pProcMain->MykoToggleDropPanel();
 			return true;
 		}
 		else if (pSender == m_pBtn_Power)

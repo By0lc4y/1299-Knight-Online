@@ -109,6 +109,8 @@ public:
 	std::string m_szMykoGmPrefill; // J ile kutuya konan metin
 	int m_iMykoGmFixFrames;        // J harfi kutuya dusmusse silmek icin
 	bool MykoDropPanelTargetOk() const;
+	void MykoToggleDropPanel();                                                 // can barindaki D dugmesi
+	uint32_t MykoCaptureMouse(uint32_t dwMouseFlags, const POINT& ptCur) override;
 
 protected:
 	bool ProcessPacket(Packet& pkt) override;

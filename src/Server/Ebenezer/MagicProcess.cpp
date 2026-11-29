@@ -1305,14 +1305,23 @@ void CMagicProcess::ExecuteType3(int magicid, int sid, int tid, int data1, int /
 		// If none of the members are in the region, return.
 		if (casted_member.empty())
 		{
+			// myko: alan saldiri skilleri (mage 45 / 60 / 70: Inferno, Blizzard, Meteor Fall...) alanda kimse
+			// yokken de efektini atilan noktada gostersin. Eskiden burada MAGIC_FAIL gidiyordu ve efekt
+			// sadece alanda mob varken (AIServer'in her mob icin gonderdigi EFFECTING ile) cikiyordu.
+			// Istemci alan efektini ayni atis icin 1 kez oynatir, mob da vurulursa iki kez cikmaz.
+			const bool bMykoAreaAttack = !bFlag && pType->FirstDamage < 0
+										 && (pMagic->Moral == MORAL_AREA_ENEMY
+											 || pMagic->Moral == MORAL_AREA_ALL
+											 || pMagic->Moral == MORAL_SELF_AREA);
+
 			SetByte(sendBuffer, WIZ_MAGIC_PROCESS, sendIndex);
-			SetByte(sendBuffer, MAGIC_FAIL, sendIndex);
+			SetByte(sendBuffer, bMykoAreaAttack ? MAGIC_EFFECTING : MAGIC_FAIL, sendIndex);
 			SetDWORD(sendBuffer, magicid, sendIndex);
 			SetShort(sendBuffer, sid, sendIndex);
 			SetShort(sendBuffer, tid, sendIndex);
+			SetShort(sendBuffer, bMykoAreaAttack ? data1 : 0, sendIndex);
 			SetShort(sendBuffer, 0, sendIndex);
-			SetShort(sendBuffer, 0, sendIndex);
-			SetShort(sendBuffer, 0, sendIndex);
+			SetShort(sendBuffer, bMykoAreaAttack ? data3 : 0, sendIndex);
 			SetShort(sendBuffer, 0, sendIndex);
 			SetShort(sendBuffer, 0, sendIndex);
 			SetShort(sendBuffer, 0, sendIndex);

@@ -51,6 +51,7 @@ protected:
 	CN3UIButton* m_pBtn_ZoomOut;
 	CN3UIButton* m_pBtn_Quest;
 	CN3UIButton* m_pBtn_Power;
+	class CMykoDropButton* m_pBtn_MykoDrop; // myko: Q / P yanindaki "D" (drop listesi) dugmesi
 
 	// NOTE(srmeier): new components
 	CN3UIString* m_pText_FPS;
@@ -81,6 +82,9 @@ public:
 
 	bool ToggleMiniMap();
 
+	/// myko: "D" dugmesinin ekrandaki yeri. Dugme gorunmuyorsa false.
+	bool MykoGetDropButtonRect(RECT& rc) const;
+
 	void UpdateExp(int64_t iExp, int64_t iExpNext, bool bUpdateImmediately);
 	void UpdateMSP(int iMSP, int iMSPMax, bool bUpdateImmediately);
 	void UpdateHP(int iHP, int iHPMax, bool bUpdateImmediately);
@@ -90,6 +94,7 @@ public:
 	void ZoomSet(float fZoom);
 	void PositionInfoAdd(int iID, const __Vector3& vPos, D3DCOLOR crID, bool bDrawTop);
 	void PositionInfoClear();
+	void MykoCreateDropButton();
 	bool LoadMap(const std::string& szMiniMapFN, float fMapSizeX, float fMapSizeZ); // 미니맵 비트맵 파일 이름, 매의 너비 길이..(Meter);
 
 	bool ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg) override;               // 메시지를 받는다.. 보낸놈, msg

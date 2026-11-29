@@ -130,6 +130,13 @@ public:
 	virtual void Render();
 	virtual void ProcessUIKeyInput(bool bEnable = true);
 
+	/// myko: UI'dan once fareyi yakalamak isteyen pencereler icin (drop paneli).
+	/// Silinmesi gereken fare bayraklarini doner.
+	virtual uint32_t MykoCaptureMouse(uint32_t /*dwMouseFlags*/, const POINT& /*ptCur*/)
+	{
+		return 0;
+	}
+
 	static bool IsUIKeyOperated();
 	static void StaticMemberInit(HINSTANCE hInstance, HWND hWndMain);
 	static void StaticMemberRelease();

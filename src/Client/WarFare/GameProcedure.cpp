@@ -363,6 +363,13 @@ void CGameProcedure::Tick()
 			SetGameCursor(((NATION_ELMORAD == eNation) ? s_hCursorNormal1 : s_hCursorNormal));
 	}
 
+	// myko: drop paneli acikken uzerindeki tiklar alttaki pencerelere / oyuna gitmesin.
+	if (uint32_t dwCaptured = MykoCaptureMouse(dwMouseFlags, ptCur); dwCaptured != 0)
+	{
+		dwMouseFlags &= ~dwCaptured;
+		s_pLocalInput->MouseRemoveFlag(static_cast<int>(dwCaptured));
+	}
+
 	uint32_t dwRet = s_pMsgBoxMgr->MouseProcAndTick(dwMouseFlags, ptCur, ptPrev);
 	if (dwRet == 0)
 		dwRet = s_pUIMgr->MouseProc(dwMouseFlags, ptCur, ptPrev);
