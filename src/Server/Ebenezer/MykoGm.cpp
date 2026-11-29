@@ -1693,6 +1693,25 @@ std::mutex s_sinifLock;
 std::map<int, int> s_esyaSinif;   // temel esya no (Num / 1000 * 1000) -> sinif 1..3
 std::map<int, int> s_sinifOran;   // sinif * 100 + seviye -> oran
 std::map<int, int> s_kagitSinif;  // upgrade kagidi no -> basabildigi sinif (0 = hepsi, 1 low, 2 middle, 3 high)
+// Tum kagitlar (Kind 98): no -> (sinifsiz ad anahtari, sinif). Low / Middle class bir kagit, ayni
+// adli High class (ya da sinifsiz) kagidin ITEM_UPGRADE tariflerini kullanabilsin diye.
+std::map<int, std::pair<std::string, int>> s_kagitAnahtar;
+
+std::string KagitAnahtari(const std::string& ad)
+{
+	std::string h;
+	for (char ch : ad)
+		if (std::isalpha(static_cast<unsigned char>(ch)))
+			h += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+
+	for (const char* c : { "lowclassitem", "middleclassitem", "highclassitem", "lowclass", "middleclass", "highclass" })
+	{
+		size_t p;
+		while ((p = h.find(c)) != std::string::npos)
+			h.erase(p, std::char_traits<char>::length(c));
+	}
+	return h;
+}
 
 // Kagidin adindan hangi sinif icin oldugunu cikarir ("Upgrade Scroll (Low Class item)" gibi).
 int KagitSinifi(std::string ad)
@@ -1731,6 +1750,7 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (
 		return;
 
 	std::map<int, int> esya, oran, kagit;
+	std::map<int, std::pair<std::string, int>> anahtar;
 	try
 	{
 		auto conn = Baglanti();
@@ -1765,6 +1785,13 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (
 
 			kagit[r3.get<int>(0, 0)] = KagitSinifi(ad);
 		}
+
+		nanodbc::result r4 = conn->CreateStatement("SELECT Num, strName FROM ITEM WHERE Kind = 98").execute();
+		while (r4.next())
+		{
+			std::string ad = r4.get<std::string>(1, std::string());
+			anahtar[r4.get<int>(0, 0)] = { KagitAnahtari(ad), KagitSinifi(ad) };
+		}
 	}
 	catch (const nanodbc::database_error& err)
 	{
@@ -1776,6 +1803,7 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (
 	s_esyaSinif = std::move(esya);
 	s_sinifOran = std::move(oran);
 	s_kagitSinif = std::move(kagit);
+	s_kagitAnahtar = std::move(anahtar);
 	s_kagitSinif.try_emplace(MYKO_UPGRADE_SCROLL, 0);
 	s_kagitSinif.try_emplace(MYKO_BLESSED_UPGRADE_SCROLL, 0);
 	spdlog::info("MykoGm: {} esya sinifi, {} sinif orani, {} upgrade kagidi yuklendi",
@@ -1870,6 +1898,31 @@ bool ScrollUpgradeRecipe(EbenezerApp* main, int originItemId, const int32_t (&re
 	recipe.GenRate         = VarsayilanOran[seviye];
 	recipe.GiveItem        = 1;
 	return true;
+}
+
+bool ScrollStandsFor(int givenScroll, int expectedScroll, int originItemId)
+{
+	if (givenScroll == expectedScroll)
+		return true;
+
+	int esyaSinif = ItemGrade(originItemId);
+
+	std::lock_guard<std::mutex> lock(s_sinifLock);
+	auto g = s_kagitAnahtar.find(givenScroll);
+	auto e = s_kagitAnahtar.find(expectedScroll);
+	if (g == s_kagitAnahtar.end() || e == s_kagitAnahtar.end())
+		return false;
+
+	// Verilen Low / Middle class kagit, tarifteki High class (ya da sinifsiz) kagidin ayni turu olmali
+	if (g->second.second != 1 && g->second.second != 2)
+		return false;
+	if (e->second.second != 0 && e->second.second != 3)
+		return false;
+	if (g->second.first.empty() || g->second.first != e->second.first)
+		return false;
+
+	// Low class kagit Low class esyaya, Middle class kagit Middle class esyaya (sinif bilinmiyorsa serbest)
+	return esyaSinif == 0 || esyaSinif == g->second.second;
 }
 
 bool IsKnownCommand(std::string_view text)

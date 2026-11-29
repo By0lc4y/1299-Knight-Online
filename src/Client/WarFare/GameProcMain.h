@@ -179,7 +179,8 @@ protected:
 	void MsgRecv_ClassChange(Packet& pkt);                  // 직업 변화..
 	void MsgRecv_ClassPromotion(Packet& pkt);
 
-	void MsgRecv_ObjectEvent(Packet& pkt);                  // 오브젝트 이벤트 신청에 대한 응답
+	void MsgRecv_ObjectEvent(Packet& pkt);
+	int MykoAnvilFX(bool bSuccess);                  // 오브젝트 이벤트 신청에 대한 응답
 
 	void MsgRecv_DurabilityChange(Packet& pkt);             // 내구력 변경..
 	void MsgRecv_NpcEvent(Packet& pkt);                     // Npc Event(Exchange, Repair both)..

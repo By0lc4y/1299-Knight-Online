@@ -749,7 +749,18 @@ void CGameProcMain::RenderTarget()
 	float fYScale = 1;
 	__Vector3 vPos(0, 0, 0);
 
-	if (pTarget)
+	if (pTarget && pTarget->m_pShapeExtraRef != nullptr)
+	{
+		// Myko: nesne seklindeki NPC (Magic Anvil gibi): halka nesnenin kendi kutusuna gore ortalanir
+		CN3ShapeExtra* pSE = pTarget->m_pShapeExtraRef;
+		__Vector3 vMin = pSE->Min(), vMax = pSE->Max();
+		__Vector3 vTmp = vMax - vMin;
+		fYScale        = vTmp.y;
+		vTmp.y         = 0;
+		fScale         = vTmp.Magnitude();
+		vPos.Set((vMin.x + vMax.x) * 0.5f, pSE->Pos().y, (vMin.z + vMax.z) * 0.5f);
+	}
+	else if (pTarget)
 	{
 		fYScale = pTarget->Height() * 1.3f;
 		fScale  = pTarget->Radius() * 2.0f;
@@ -2908,9 +2919,13 @@ bool CGameProcMain::MsgRecv_NPCIn(Packet& pkt)
 {
 	int iID      = pkt.read<int16_t>();        // Server에서 관리하는 고유 ID
 	int iIDResrc = pkt.read<int16_t>();        // 리소스 ID
-	/*int iType       =*/pkt.read<uint8_t>();  // NPC Type - 0x05 : 상인
+	int iNpcType = pkt.read<uint8_t>();        // NPC Type - 0x05 : 상인
 	/*int iItemTrdeID =*/pkt.read<uint32_t>(); // 아이템 거래할 그룹 ID 서버에 요청할 ID
 	int iScale   = pkt.read<int16_t>();        // 스케일 100 은 1.0
+	// Myko: Magic Anvil 1,5 kat buyuk gorunsun
+	const bool bMykoAnvil = (iNpcType == NPC_ANVIL);
+	if (bMykoAnvil)
+		iScale = iScale * 3 / 2;
 	int iItemID0 = pkt.read<uint32_t>();       // 리소스 ID
 	int iItemID1 = pkt.read<uint32_t>();       // 리소스 ID
 	int iNameLen = pkt.read<uint8_t>();
@@ -3049,6 +3064,14 @@ bool CGameProcMain::MsgRecv_NPCIn(Packet& pkt)
 		CN3ShapeExtra* pSE     = (CN3ShapeExtra*) pShape;
 		pNPC->m_pShapeExtraRef = pSE;  // 참조 오브젝트 세팅..
 		pSE->m_bVisible        = true; // 강제로 렌더링하지 않게 하는 플래그 해제..
+
+		// Myko: nesne seklindeki Magic Anvil'i bir kez 1,5 kat buyut
+		if (bMykoAnvil && pSE->Scale().x < 1.3f)
+		{
+			__Vector3 vSc = pSE->Scale() * 1.5f;
+			pSE->ScaleSet(vSc);
+			pSE->FindMinMax();
+		}
 
 		bool bShouldBeRotate   = true;
 		__Vector3 vAxis(0, 1, 0);
@@ -6019,6 +6042,45 @@ void CGameProcMain::MsgRecv_ClassChange(Packet& pkt) // 직업 변화..
 	}
 }
 
+// Oyunun efekt tablosunda (FX) Magic Anvil / upgrade basari ve basarisizlik efektini adindan bulur.
+// Bulunamazsa 0 doner (efekt oynatilmaz). Adaylar bir kez log'a yazilir.
+int CGameProcMain::MykoAnvilFX(bool bSuccess)
+{
+	static bool s_bSearched = false;
+	static int s_iSuccess = 0, s_iFail = 0;
+	if (!s_bSearched)
+	{
+		s_bSearched = true;
+		int iSize   = s_pTbl_FXSource.GetSize();
+		for (int i = 0; i < iSize; i++)
+		{
+			__TABLE_FX* pFX = s_pTbl_FXSource.GetIndexedData(i);
+			if (pFX == nullptr)
+				continue;
+
+			std::string sz = pFX->szName + " " + pFX->szFN;
+			for (char& ch : sz)
+				ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+
+			bool bAnvil = sz.find("anvil") != std::string::npos || sz.find("upgrade") != std::string::npos
+						  || sz.find("item_up") != std::string::npos || sz.find("itemup") != std::string::npos;
+			if (!bAnvil)
+				continue;
+
+			CLogWriter::Write("Myko anvil FX aday: {} [{}] [{}]", pFX->dwID, pFX->szName, pFX->szFN);
+			bool bFail = sz.find("fail") != std::string::npos || sz.find("red") != std::string::npos;
+			bool bSucc = sz.find("succ") != std::string::npos || sz.find("yellow") != std::string::npos
+						 || sz.find("sucess") != std::string::npos;
+			if (bFail && s_iFail == 0)
+				s_iFail = static_cast<int>(pFX->dwID);
+			else if (bSucc && s_iSuccess == 0)
+				s_iSuccess = static_cast<int>(pFX->dwID);
+		}
+		CLogWriter::Write("Myko anvil FX: basari={} basarisiz={}", s_iSuccess, s_iFail);
+	}
+	return bSuccess ? s_iSuccess : s_iFail;
+}
+
 void CGameProcMain::MsgRecv_ObjectEvent(Packet& pkt)
 {
 	int iType   = pkt.read<uint8_t>(); // Event Type
@@ -6139,10 +6201,20 @@ void CGameProcMain::MsgRecv_ObjectEvent(Packet& pkt)
 
 		case OBJECT_TYPE_ANVIL:
 		{
-			/*
-			if (iResult == 0) // anvil object failed animation	
-			if (iResult == 1) // anvil object succeeded animation
-			*/
+			// Myko: basari = sari, basarisizlik = kirmizi isik (oyunun efekt tablosunda varsa)
+			int iNpcID = pkt.read<int16_t>();
+			int iFX    = MykoAnvilFX(iResult == 1);
+			CPlayerNPC* pAnvil = s_pOPMgr->NPCGetByID(iNpcID, false);
+			if (iFX > 0 && pAnvil != nullptr)
+			{
+				__Vector3 vPos = pAnvil->Position();
+				if (pAnvil->m_pShapeExtraRef != nullptr)
+				{
+					__Vector3 vMin = pAnvil->m_pShapeExtraRef->Min(), vMax = pAnvil->m_pShapeExtraRef->Max();
+					vPos.Set((vMin.x + vMax.x) * 0.5f, vMin.y, (vMin.z + vMax.z) * 0.5f);
+				}
+				s_pFX->TriggerBundle(iNpcID, -1, iFX, vPos);
+			}
 		}
 		break;
 
