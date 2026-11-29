@@ -11,6 +11,13 @@
 #define IDC_CURSOR_PRE_REPAIR 7
 #define IDI_MAIN              101
 #define IDR_MAIN_ACCELATOR    201
+#define IDR_MYKO_PANEL_MAIN    301
+#define IDR_MYKO_PANEL_GROUP   302
+#define IDR_MYKO_SLOT          303
+#define IDR_MYKO_GROUP_ICON    304
+#define IDR_MYKO_BTN_D         305
+#define IDR_MYKO_BTN_BACK      306
+#define IDR_MYKO_FONT          307
 #define ID_DEBUG0             4901
 
 // Next default values for new objects

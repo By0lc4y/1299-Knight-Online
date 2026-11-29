@@ -718,8 +718,14 @@ void CGameProcMain::Render()
 	ACT_WORLD->RenderSkyWeather(); // 하늘 렌더링..
 
 	CGameProcedure::Render();      // UI 나 그밖의 기본적인 것들 렌더링..
-	if (m_pMykoDropPanel != nullptr && m_pUITargetBar != nullptr)
-		m_pMykoDropPanel->Render(m_pUITargetBar->GetRegion(), MykoDropPanelTargetOk(), s_pLocalInput->MouseGetPos());
+	if (m_pMykoDropPanel != nullptr && m_pMykoDropPanel->IsOpen() && m_pUIStateBarAndMiniMap != nullptr)
+	{
+		RECT rcD {};
+		if (m_pUIStateBarAndMiniMap->MykoGetDropButtonRect(rcD))
+			m_pMykoDropPanel->Render(rcD, s_pLocalInput->MouseGetPos());
+		else
+			m_pMykoDropPanel->Close();
+	}
 	if (m_pWarMessage)
 		m_pWarMessage->RenderMessage();
 	if (s_pGameCursor)
@@ -1143,15 +1149,6 @@ void CGameProcMain::ProcessLocalInput(uint32_t dwMouseFlags)
 
 	POINT ptPrev = s_pLocalInput->MouseGetPosOld();
 	POINT ptCur  = s_pLocalInput->MouseGetPos();
-
-	// Myko: "D" dugmesi / drop penceresi sol tiki yutar (karakter yurumesin).
-	if (m_pMykoDropPanel != nullptr && m_pUITargetBar != nullptr)
-	{
-		bool bShow = MykoDropPanelTargetOk();
-		if (m_pMykoDropPanel->HandleMouse(dwMouseFlags, ptCur, m_pUITargetBar->GetRegion(), bShow)
-			&& m_pMykoDropPanel->IsOpen() && !m_pMykoDropPanel->HasText())
-			this->MsgSend_RequestDropInfo(s_pPlayer->m_iIDTarget);
-	}
 
 	OnMouseMove(ptCur, ptPrev);
 
@@ -4431,6 +4428,31 @@ void CGameProcMain::MsgRecv_DropInfo(Packet& pkt)
 		return fmt::format("%{:.2f}", fPercent);
 	};
 
+	// myko: D penceresi icin ikon dosyasi (envanterdeki ile ayni)
+	auto itemIcon = [](int iItemID) -> std::string
+	{
+		__TABLE_ITEM_BASIC* pItem = s_pTbl_Items_Basic.Find(iItemID / 1000 * 1000);
+		if (pItem == nullptr)
+			return {};
+
+		__TABLE_ITEM_EXT* pItemExt = nullptr;
+		if (pItem->byExtIndex >= 0 && pItem->byExtIndex < MAX_ITEM_EXTENSION)
+			pItemExt = s_pTbl_Items_Exts[pItem->byExtIndex].Find(iItemID % 1000);
+
+		std::string szIconFN;
+		e_PartPosition ePart = PART_POS_UNKNOWN;
+		e_PlugPosition ePlug = PLUG_POS_UNKNOWN;
+		MakeResrcFileNameForUPC(pItem, pItemExt, nullptr, &szIconFN, ePart, ePlug, s_pPlayer->m_InfoBase.eRace);
+		return szIconFN;
+	};
+
+	__MykoDropData panelData;
+	panelData.iTargetID = iID;
+	panelData.iMoneyMin = iMoneyMin;
+	panelData.iMoneyMax = iMoneyMax;
+	if (CPlayerNPC* pMob = s_pOPMgr->CharacterGetByID(iID, false); pMob != nullptr)
+		panelData.szMobName = pMob->IDString();
+
 	std::string szText = "Bu mobun droplari:";
 	if (iMoneyMax > 0)
 		szText += fmt::format("\nPara: {} - {}", iMoneyMin, iMoneyMax);
@@ -4452,6 +4474,33 @@ void CGameProcMain::MsgRecv_DropInfo(Packet& pkt)
 		}
 
 		double fChance = iChance / 100.0; // chance is out of 10000
+
+		__MykoDropEntry entry;
+		entry.iKind   = iKind;
+		entry.iID     = iItemID;
+		entry.iCount  = std::max(1, iCount);
+		entry.fChance = fChance;
+		if (iKind == 0)
+		{
+			entry.szName   = itemName(iItemID);
+			entry.szIconFN = itemIcon(iItemID);
+		}
+		else if (iKind == 1)
+		{
+			entry.szName = fmt::format("Grup {}", iItemID);
+			std::vector<std::pair<int, int>> sorted = groupItems;
+			std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+			for (const auto& [iSlots, iGroupItemID] : sorted)
+			{
+				__MykoDropItem item;
+				item.iItemID  = iGroupItemID;
+				item.fChance  = fChance * iSlots / GroupSlotCount;
+				item.szName   = itemName(iGroupItemID);
+				item.szIconFN = itemIcon(iGroupItemID);
+				entry.GroupItems.push_back(std::move(item));
+			}
+		}
+		panelData.Entries.push_back(std::move(entry));
 
 		if (iKind == 0)
 		{
@@ -4496,7 +4545,38 @@ void CGameProcMain::MsgRecv_DropInfo(Packet& pkt)
 
 	m_pUITargetBar->SetDropInfo(szText);
 	if (m_pMykoDropPanel != nullptr)
-		m_pMykoDropPanel->SetText(szText);
+		m_pMykoDropPanel->SetData(panelData);
+}
+
+// myko: can barindaki "D" dugmesine basildi.
+void CGameProcMain::MykoToggleDropPanel()
+{
+	if (m_pMykoDropPanel == nullptr || !m_pMykoDropPanel->Toggle())
+		return;
+
+	// Acildi: secili mobun verisi yoksa iste.
+	if (!MykoDropPanelTargetOk())
+		return;
+
+	int iTarget = s_pPlayer->m_iIDTarget;
+	if (m_pMykoDropPanel->HasDataFor(iTarget) || m_pMykoDropPanel->IsLoadingFor(iTarget))
+		return;
+
+	CPlayerNPC* pTarget = s_pOPMgr->CharacterGetByID(iTarget, false);
+	m_pMykoDropPanel->SetLoading(iTarget, pTarget != nullptr ? pTarget->IDString() : std::string());
+	this->MsgSend_RequestDropInfo(static_cast<int16_t>(iTarget));
+}
+
+uint32_t CGameProcMain::MykoCaptureMouse(uint32_t dwMouseFlags, const POINT& ptCur)
+{
+	if (m_pMykoDropPanel == nullptr || !m_pMykoDropPanel->IsOpen() || m_pUIStateBarAndMiniMap == nullptr)
+		return 0;
+
+	RECT rcD {};
+	if (!m_pUIStateBarAndMiniMap->MykoGetDropButtonRect(rcD))
+		return 0;
+
+	return m_pMykoDropPanel->CaptureMouse(dwMouseFlags, ptCur, rcD);
 }
 
 bool CGameProcMain::MykoDropPanelTargetOk() const
@@ -5840,10 +5920,12 @@ void CGameProcMain::TargetSelect(CPlayerNPC* pTarget)
 
 				// myko: drop list tooltip for monsters (filled in by MsgRecv_DropInfo)
 				m_pUITargetBar->SetDropInfo("");
-				if (m_pMykoDropPanel != nullptr)
-					m_pMykoDropPanel->SetText("");
 				if (pTarget->PlayerType() == PLAYER_NPC)
+				{
+					if (m_pMykoDropPanel != nullptr)
+						m_pMykoDropPanel->SetLoading(s_pPlayer->m_iIDTarget, pTarget->IDString());
 					this->MsgSend_RequestDropInfo(s_pPlayer->m_iIDTarget);
+				}
 			}
 			else
 			{

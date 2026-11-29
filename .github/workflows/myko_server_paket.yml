@@ -41,6 +41,8 @@ jobs:
         Copy-Item db/* paket/db/
         New-Item -ItemType Directory -Force paket/client | Out-Null
         Copy-Item bin/Release-Win32/KnightOnLine.exe paket/client/
+        # Drop panelindeki Open Sans SemiBold exe'ye gomulu; OFL lisansi yaninda gider
+        Copy-Item src/Client/WarFare/myko_ui/OpenSans-OFL.txt paket/client/
         Copy-Item bin/Release-Win32/Option.exe paket/client/ -ErrorAction SilentlyContinue
         Get-ChildItem bin/Release-Win32 -Filter *.dll | Copy-Item -Destination paket/client/
         Get-ChildItem -Recurse bin/Release-Win32 -Include *.exe,*.dll | Select-Object FullName, Length
