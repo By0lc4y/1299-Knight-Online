@@ -1837,7 +1837,7 @@ bool ScrollUpgradeRecipe(EbenezerApp* main, int originItemId, const int32_t (&re
 {
 	// Varsayilan oranlar (simdiki arti seviyesi -> bir ustu). Editorde sinif orani
 	// girildiyse ItemUpgrade icinde UpgradeRateOverride onu kullanir.
-	static constexpr int VarsayilanOran[9] = { 10000, 9000, 8000, 7000, 5000, 3500, 2000, 1000, 500 };
+	static constexpr int VarsayilanOran[9] = { 10000, 10000, 10000, 7000, 7000, 6000, 3000, 500, 200 };
 
 	int seviye = originItemId % 10;
 	if (seviye >= 9)

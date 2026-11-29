@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net451</TargetFramework>
+    <AssemblyName>KOUpgradeEditor</AssemblyName>
+    <RootNamespace>KOUpgradeEditor</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <Nullable>disable</Nullable>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AssemblyTitle>Myko Upgrade Editoru</AssemblyTitle>
+    <Version>0.1.0</Version>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Data" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <!-- Karakter editorunun upgrade veritabani kodu ortak kullanilir -->
+    <Compile Include="..\KOEditor\UpgradeDb.cs" Link="Ortak\UpgradeDb.cs" />
+  </ItemGroup>
+</Project>
