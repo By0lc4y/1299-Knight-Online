@@ -248,7 +248,8 @@ namespace KOEditor
             if (d.Count > 0) up.SaveItemGrades(d);
             string diag;
             var added = up.AddMissingShopItems(org, out diag);
-            return added.Count > 0 ? added.Count + " dukkan esyasi sunucuya eklendi (" + diag + "). Sunucuyu yeniden baslat." : null;
+            if (added.Count > 0) return added.Count + " dukkan esyasi sunucuya eklendi (" + diag + "). Sunucuyu yeniden baslat.";
+            return diag.StartsWith("Charon dukkani (oyun tablosu): 0 ") ? "Oyunun tablosunda Charon dukkanina ait esya bulunamadi (" + diag + "). Bu pencerenin fotografini at." : null;
         }
 
         static ListView LV()
