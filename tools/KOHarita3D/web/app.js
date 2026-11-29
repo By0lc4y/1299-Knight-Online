@@ -18,6 +18,25 @@ controls.maxPolarAngle = Math.PI * 0.49;
 // Tekerlekle yaklasinca kamera hedef noktanin icine girip ters donmesin (aci aniden degisiyordu):
 // en az 15 m mesafe. Kamera arazinin altina da inmesin (asagida animasyon dongusunde).
 controls.minDistance = 15;
+// Tekerlek yaklastirmasi yumusak: her tik mesafenin %8'i kadar, birkac karede yavasca (ani ziplama yok).
+controls.enableZoom = false;
+let zoomGoal = null;
+renderer.domElement.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  let d = e.deltaY;
+  if (e.deltaMode === 1) d *= 33; else if (e.deltaMode === 2) d *= 400;
+  const notch = Math.max(-3, Math.min(3, d / 100));
+  const cur = zoomGoal ?? camera.position.distanceTo(controls.target);
+  zoomGoal = Math.max(controls.minDistance, Math.min(controls.maxDistance, cur * Math.pow(1.08, notch)));
+}, { passive: false });
+function stepZoom() {
+  if (zoomGoal === null) return;
+  const off = camera.position.clone().sub(controls.target);
+  const cur = off.length();
+  const next = cur + (zoomGoal - cur) * 0.2;
+  camera.position.copy(controls.target).addScaledVector(off.normalize(), next);
+  if (Math.abs(zoomGoal - next) < 0.05) zoomGoal = null;
+}
 scene.add(new THREE.HemisphereLight(0xffffff, 0x445533, 0.9));
 const sun = new THREE.DirectionalLight(0xffffff, 1.1);
 sun.position.set(1, 2, 0.6);
@@ -85,6 +104,7 @@ async function loadTerrain(zone) {
   const tex = await new Promise((res) => new THREE.TextureLoader().load('/api/minimap?zone=' + zone, res, undefined, () => res(null)));
   if (tex) { tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; mat.map = tex; mat.color.set(0xffffff); mat.needsUpdate = true; }
   const midH = heightAt(size / 2, size / 2);
+  zoomGoal = null;
   controls.target.set(size / 2, midH, -size / 2);
   camera.position.set(size / 2, midH + size * 0.55, -size / 2 + size * 0.6);
   camera.far = size * 6; camera.updateProjectionMatrix();
@@ -443,6 +463,7 @@ async function init() {
 // Uzaktaki yazilar gizlenir (kalabalik olmasin); secili olan hep gorunur
 const tmpV = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
+  stepZoom();
   controls.update();
   // Kamera araziye gomulmesin: zeminin en az 5 m ustunde kalsin
   const gy = heightAt(camera.position.x, -camera.position.z) + 5;

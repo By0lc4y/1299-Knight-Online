@@ -124,6 +124,7 @@ namespace KOEditor
             var btns = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 40, WrapContents = false, Padding = new Padding(0, 4, 0, 0) };
             var bSave = Btn("Sinif oranlarini KAYDET", 200); bSave.Click += (s, e) => SaveGrades(); btns.Controls.Add(bSave);
             var bImp = Btn("Esya siniflarini oyundan al (Item_Org)", 280); bImp.Click += (s, e) => ImportGrades(); btns.Controls.Add(bImp);
+            var bShop = Btn("Charon kagitlarini sunucuya ekle", 250); bShop.Click += (s, e) => AddShopItems(); btns.Controls.Add(bShop);
             var bClr = Btn("Hepsini bosalt", 130); bClr.BackColor = Color.FromArgb(110, 50, 40);
             bClr.Click += (s, e) => { foreach (DataGridViewRow r in gGrade.Rows) for (int l = 1; l <= 10; l++) r.Cells[l].Value = ""; };
             btns.Controls.Add(bClr);
@@ -204,6 +205,28 @@ namespace KOEditor
                                 ", High " + d.Count(x => x.Value == 3) + "). Simdi oranlari yazip KAYDET.";
             }
             catch (Exception ex) { MessageBox.Show("Siniflar alinamadi: " + ex.Message, "Upgrade"); }
+        }
+
+        // Dukkanda gorunup sunucuda olmayan esyalar (Low / Middle class kagitlar ...) satin alinamaz: sunucuya ekle
+        void AddShopItems()
+        {
+            if (_up == null) { lblInfo.Text = "Once ustten 'Baglan'."; return; }
+            var cd = ClientOf();
+            if (cd == null) { MessageBox.Show("Ustte 'Oyun klasoru' kutusuna KOVeri klasorunu sec (Data\\Item_Org_us.tbl okunacak).", "Upgrade"); return; }
+            try
+            {
+                var org = cd.ItemOrg();
+                if (org == null || org.Count == 0) { MessageBox.Show("Item_Org tablosu okunamadi." + (cd.LastError != null ? "\r\n" + cd.LastError : ""), "Upgrade"); return; }
+                var added = _up.AddMissingShopItems(org);
+                if (added.Count == 0)
+                    MessageBox.Show("Eksik esya yok: dukkanlarda gorunen tum kagit / iksirler sunucuda zaten var.", "Upgrade");
+                else
+                    MessageBox.Show(added.Count + " esya sunucuya eklendi:\r\n\r\n" + string.Join("\r\n", added.Take(40)) +
+                                    (added.Count > 40 ? "\r\n..." : "") +
+                                    "\r\n\r\nSunucu sekmesinden sunucuyu yeniden baslat; sonra Charon'dan alinabilir.", "Upgrade");
+                Reload();
+            }
+            catch (Exception ex) { MessageBox.Show("Esyalar eklenemedi: " + ex.Message, "Upgrade"); }
         }
 
         static ListView LV()

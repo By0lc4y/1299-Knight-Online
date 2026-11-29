@@ -252,5 +252,82 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (bSinif tinyint NOT NULL, bSeviye tinyint NO
                 " b ON b.nIndex = u.nIndex WHERE u.nGenRate <> b.nGenRate", c))
                 return cmd.ExecuteNonQuery();
         }
+        // Oyunun Item_Org tablosunda NPC dukkaninda gorunen ama sunucunun ITEM tablosunda olmayan
+        // esyalari (orn. Charon'un "Upgrade Scroll (Low / Middle class item)" kagitlari) sunucuya ekler.
+        // Sunucu bu esyalari tanimazsa satin alma reddedilir. Sadece kullanilan/yenilen esyalar
+        // (tur >= 90: kagit, iksir, tas ...) eklenir; silah / zirh eklenmez.
+        // Yeni satir ayni turdeki mevcut bir esyadan kopyalanir, ad / fiyat / agirlik / etki oyunun tablosundan alinir.
+        public List<string> AddMissingShopItems(Dictionary<uint, object[]> org)
+        {
+            var added = new List<string>();
+            using (var c = Open())
+            {
+                var groups = new HashSet<int>();
+                using (var cmd = new SqlCommand("SELECT DISTINCT iSellingGroup FROM K_NPC WHERE iSellingGroup > 0", c))
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read()) groups.Add(Convert.ToInt32(r.GetValue(0)));
+
+                var have = new HashSet<int>();
+                using (var cmd = new SqlCommand("SELECT Num FROM ITEM", c))
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read()) have.Add(r.GetInt32(0));
+
+                var tplByKind = new Dictionary<int, int>();
+                using (var cmd = new SqlCommand("SELECT Kind, MIN(Num) FROM ITEM GROUP BY Kind", c))
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read()) tplByKind[Convert.ToInt32(r.GetValue(0))] = r.GetInt32(1);
+                if (have.Contains(379016000)) tplByKind[98] = 379016000; // Upgrade Scroll
+
+                foreach (var kv in org)
+                {
+                    var row = kv.Value;
+                    if (row.Length < 37 || !(row[2] is string)) continue;
+                    int sg = Convert.ToInt32(row[35]);
+                    if (sg <= 0) continue;
+                    int kind = Convert.ToInt32(row[10]);
+                    if (kind < 90) continue;
+                    int tpl;
+                    if (!tplByKind.TryGetValue(kind, out tpl)) continue;
+                    int baseNum = (int)(Convert.ToInt64(row[0]) / 1000 * 1000);
+
+                    foreach (int g in groups)
+                    {
+                        if (g / 1000 != sg) continue;
+                        int num = baseNum + g % 1000;
+                        if (have.Contains(num)) continue;
+
+                        string name = ((string)row[2]).Trim();
+                        if (name.Length == 0) name = "Esya " + num;
+                        if (name.Length > 50) name = name.Substring(0, 50);
+                        Func<int, int, int, int> clamp = (v, lo, hi) => Math.Max(lo, Math.Min(hi, v));
+
+                        const string sql = @"SELECT * INTO #myko_yeni FROM ITEM WHERE Num = @tpl;
+UPDATE #myko_yeni SET Num = @num, strName = @name, BuyPrice = @price, SellPrice = @sale, Countable = @cnt,
+ Weight = @w, Duration = @dur, Effect1 = @e1, Effect2 = @e2, ReqLevel = @lv, SellingGroup = @sg;
+INSERT INTO ITEM SELECT * FROM #myko_yeni;
+DROP TABLE #myko_yeni;";
+                        using (var cmd = new SqlCommand(sql, c))
+                        {
+                            cmd.Parameters.AddWithValue("@tpl", tpl);
+                            cmd.Parameters.AddWithValue("@num", num);
+                            cmd.Parameters.AddWithValue("@name", name);
+                            cmd.Parameters.AddWithValue("@price", Math.Max(0, Convert.ToInt32(row[20])));
+                            cmd.Parameters.AddWithValue("@sale", Convert.ToInt32(row[21]));
+                            cmd.Parameters.AddWithValue("@cnt", clamp(Convert.ToInt32(row[23]), 0, 255));
+                            cmd.Parameters.AddWithValue("@w", clamp(Convert.ToInt32(row[18]), 0, short.MaxValue));
+                            cmd.Parameters.AddWithValue("@dur", clamp(Convert.ToInt32(row[19]), short.MinValue, short.MaxValue));
+                            cmd.Parameters.AddWithValue("@e1", (int)Convert.ToInt64(row[24]));
+                            cmd.Parameters.AddWithValue("@e2", (int)Convert.ToInt64(row[25]));
+                            cmd.Parameters.AddWithValue("@lv", clamp(Convert.ToInt32(row[26]), 0, 255));
+                            cmd.Parameters.AddWithValue("@sg", clamp(sg, 0, 255));
+                            cmd.ExecuteNonQuery();
+                        }
+                        have.Add(num);
+                        added.Add(num + "  " + name + "  (" + Convert.ToInt32(row[20]) + " noah)");
+                    }
+                }
+            }
+            return added;
+        }
     }
 }
