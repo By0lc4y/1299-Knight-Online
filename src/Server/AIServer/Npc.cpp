@@ -3605,7 +3605,7 @@ int CNpc::LongAndMagicAttack()
 
 		// Myko: kulenin hasari istemcinin cevabina bagli kalmasin (bazen vurmuyordu):
 		// isabeti sunucu hemen uygular; Ebenezer istemciden gelen kule isabetini yok sayar.
-		if (m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW))
+		if (m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW)
 		{
 			SendMagicAttackResult(MAGIC_EFFECTING, m_iMagic1, pUser->m_iUserId);
 			return std::clamp<int>(m_sAttackDelay, 1000, 2000);
