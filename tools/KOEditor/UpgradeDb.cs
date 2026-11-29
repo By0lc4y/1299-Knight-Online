@@ -259,7 +259,14 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (bSinif tinyint NOT NULL, bSeviye tinyint NO
         // Yeni satir ayni turdeki mevcut bir esyadan kopyalanir, ad / fiyat / agirlik / etki oyunun tablosundan alinir.
         public List<string> AddMissingShopItems(Dictionary<uint, object[]> org)
         {
+            string diag;
+            return AddMissingShopItems(org, out diag);
+        }
+
+        public List<string> AddMissingShopItems(Dictionary<uint, object[]> org, out string diag)
+        {
             var added = new List<string>();
+            int seen = 0, skipped = 0;
             using (var c = Open())
             {
                 var groups = new HashSet<int>();
@@ -285,15 +292,21 @@ CREATE TABLE dbo.MYKO_UPGRADE_SINIF (bSinif tinyint NOT NULL, bSeviye tinyint NO
                     int sg = Convert.ToInt32(row[35]);
                     if (sg <= 0) continue;
                     int kind = Convert.ToInt32(row[10]);
-                    if (kind < 90) continue;
+                    // Charon (254) dukkani her zaman; diger dukkanlarda sadece kagit / iksir gibi esyalar
+                    if (kind < 90 && sg != 254) continue;
                     int tpl;
-                    if (!tplByKind.TryGetValue(kind, out tpl)) continue;
+                    if (!tplByKind.TryGetValue(kind, out tpl))
+                    {
+                        if (!have.Contains(379016000)) { skipped++; continue; }
+                        tpl = 379016000;
+                    }
                     int baseNum = (int)(Convert.ToInt64(row[0]) / 1000 * 1000);
 
                     foreach (int g in groups)
                     {
                         if (g / 1000 != sg) continue;
                         int num = baseNum + g % 1000;
+                        if (sg == 254) seen++;
                         if (have.Contains(num)) continue;
 
                         string name = ((string)row[2]).Trim();
@@ -327,6 +340,8 @@ DROP TABLE #myko_yeni;";
                     }
                 }
             }
+            diag = "Charon dukkani (oyun tablosu): " + seen + " esya, sunucuya eklenen: " + added.Count +
+                   (skipped > 0 ? ", eklenemeyen: " + skipped : "");
             return added;
         }
     }
