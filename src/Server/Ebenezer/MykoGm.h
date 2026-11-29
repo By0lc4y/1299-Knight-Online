@@ -69,6 +69,10 @@ int ItemGrade(int originItemId);
 /// Low / Middle class bir kagit, ITEM_UPGRADE tarifindeki ayni turden High class kagidin yerine gecer mi.
 bool ScrollStandsFor(int givenScroll, int expectedScroll, int originItemId);
 
+// Anvil'de tarif bulunamadiginda oyuncuya gosterilen teshis satiri
+std::string UpgradeFailInfo(int originItemId, const int32_t (&reqItemId)[ANVIL_REQ_MAX],
+	const uint8_t (&reqItemPos)[ANVIL_REQ_MAX], int recipeCount);
+
 // Anvil'de hicbir tarif uymadiysa: tek gereken esya Upgrade Scroll (379016000) ya da
 // Blessed Upgrade Scroll (379021000) ve esya Low / Middle sinifsa (ya da sinifi bilinmiyorsa)
 // bir ust arti seviyesine basma tarifi uretir. Uretebildiyse true.

@@ -229,6 +229,11 @@ CN3Shape* CN3TerrainManager::ShapeGetByIDWithShape(int iID)
 		return nullptr;
 }
 
+CN3Shape* CN3TerrainManager::MykoShapeNear(const __Vector3& vPos, float fMaxDist, const char* szHint)
+{
+	return m_pShapes != nullptr ? m_pShapes->MykoShapeNear(vPos, fMaxDist, szHint) : nullptr;
+}
+
 CN3Shape* CN3TerrainManager::PickWithShape(int iXScreen, int iYScreen, bool bMustHaveEvent, __Vector3* pvPick)
 {
 	if (m_pShapes)

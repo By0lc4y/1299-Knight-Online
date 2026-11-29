@@ -130,6 +130,7 @@ void CPlayerBase::Release()
 
 	m_InfoBase.Init();                        // 첨엔 종족값을 모른다..
 
+	m_pMykoLookShape  = nullptr;
 	m_pShapeExtraRef  = nullptr;              // 이 NPC 가 성문이나 집등 오브젝트의 형태이면 이 포인터를 세팅해서 쓴,다..
 
 	m_fCastFreezeTime = 0.0f;

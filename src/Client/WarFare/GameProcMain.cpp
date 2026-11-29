@@ -66,6 +66,7 @@
 #include "LightMgr.h"
 #include "text_resources.h"
 
+#include <set>
 #include <N3Base/N3SkyMng.h>
 #include <N3Base/N3ShapeExtra.h>
 #include <N3Base/N3Camera.h>
@@ -749,10 +750,10 @@ void CGameProcMain::RenderTarget()
 	float fYScale = 1;
 	__Vector3 vPos(0, 0, 0);
 
-	if (pTarget && pTarget->m_pShapeExtraRef != nullptr)
+	if (pTarget && (pTarget->m_pMykoLookShape != nullptr || pTarget->m_pShapeExtraRef != nullptr))
 	{
 		// Myko: nesne seklindeki NPC (Magic Anvil gibi): halka nesnenin kendi kutusuna gore ortalanir
-		CN3ShapeExtra* pSE = pTarget->m_pShapeExtraRef;
+		CN3Shape* pSE = pTarget->m_pMykoLookShape != nullptr ? pTarget->m_pMykoLookShape : pTarget->m_pShapeExtraRef;
 		__Vector3 vMin = pSE->Min(), vMax = pSE->Max();
 		__Vector3 vTmp = vMax - vMin;
 		fYScale        = vTmp.y;
@@ -768,11 +769,13 @@ void CGameProcMain::RenderTarget()
 	}
 	else
 	{
-		__Vector3 vTmp = s_pPlayer->m_pObjectTarget->Max() - s_pPlayer->m_pObjectTarget->Min();
+		__Vector3 vMin = s_pPlayer->m_pObjectTarget->Min(), vMax = s_pPlayer->m_pObjectTarget->Max();
+		__Vector3 vTmp = vMax - vMin;
 		fYScale        = vTmp.y;
 		vTmp.y         = 0;
 		fScale         = vTmp.Magnitude();
-		vPos           = s_pPlayer->m_pObjectTarget->Pos();
+		// Myko: halka nesnenin ortasina (pivot noktasi kenarda olabiliyor)
+		vPos.Set((vMin.x + vMax.x) * 0.5f, s_pPlayer->m_pObjectTarget->Pos().y, (vMin.z + vMax.z) * 0.5f);
 	}
 
 	m_pTargetSymbol->ScaleSet(fScale, fYScale, fScale);
@@ -3065,14 +3068,6 @@ bool CGameProcMain::MsgRecv_NPCIn(Packet& pkt)
 		pNPC->m_pShapeExtraRef = pSE;  // 참조 오브젝트 세팅..
 		pSE->m_bVisible        = true; // 강제로 렌더링하지 않게 하는 플래그 해제..
 
-		// Myko: nesne seklindeki Magic Anvil'i bir kez 1,5 kat buyut
-		if (bMykoAnvil && pSE->Scale().x < 1.3f)
-		{
-			__Vector3 vSc = pSE->Scale() * 1.5f;
-			pSE->ScaleSet(vSc);
-			pSE->FindMinMax();
-		}
-
 		bool bShouldBeRotate   = true;
 		__Vector3 vAxis(0, 1, 0);
 		float fRadian = 0, fRadian2 = 0;
@@ -3136,6 +3131,33 @@ bool CGameProcMain::MsgRecv_NPCIn(Packet& pkt)
 	pNPC->RotateTo(DegreesToRadians(rand() % 360), false);
 	pNPC->Action(PSA_BASIC, true, nullptr, true);
 	pNPC->ActionMove(PSM_STOP);
+
+	// Myko: Magic Anvil. Ors ya NPC'nin kendi nesnesi ya da NPC'nin durdugu yerdeki harita nesnesidir.
+	// O nesne bir kez 1,5 kat buyutulur; secim halkasi ve isik efekti o nesneye gore yerlesir.
+	if (bMykoAnvil)
+	{
+		CN3Shape* pLook = pNPC->m_pShapeExtraRef;
+		if (pLook == nullptr)
+			pLook = ACT_WORLD->MykoShapeNear(__Vector3(fXPos, fYPos, fZPos), 6.0f, "anvil");
+
+		static std::set<CN3Shape*> s_MykoScaled;
+		if (pLook != nullptr && s_MykoScaled.insert(pLook).second)
+		{
+			__Vector3 vSc = pLook->Scale() * 1.5f;
+			pLook->ScaleSet(vSc);
+			pLook->FindMinMax();
+		}
+		pNPC->m_pMykoLookShape = pLook;
+
+		static bool s_bMykoAnvilMsg = false;
+		CLogWriter::Write("Myko anvil: tip={} kaynak={} nesne={}", dwType, iIDResrc,
+			pLook != nullptr ? pLook->FileName() : std::string("yok"));
+		if (!s_bMykoAnvilMsg)
+		{
+			s_bMykoAnvilMsg = true;
+			MsgOutput(pLook != nullptr ? "Magic Anvil 1,5 kat buyutuldu (Myko istemci 29.11)" : "Magic Anvil nesnesi bulunamadi (Myko istemci 29.11)", 0xff00ff00);
+		}
+	}
 
 	return true;
 }
@@ -6208,9 +6230,10 @@ void CGameProcMain::MsgRecv_ObjectEvent(Packet& pkt)
 			if (iFX > 0 && pAnvil != nullptr)
 			{
 				__Vector3 vPos = pAnvil->Position();
-				if (pAnvil->m_pShapeExtraRef != nullptr)
+				CN3Shape* pLook = pAnvil->m_pMykoLookShape != nullptr ? pAnvil->m_pMykoLookShape : pAnvil->m_pShapeExtraRef;
+				if (pLook != nullptr)
 				{
-					__Vector3 vMin = pAnvil->m_pShapeExtraRef->Min(), vMax = pAnvil->m_pShapeExtraRef->Max();
+					__Vector3 vMin = pLook->Min(), vMax = pLook->Max();
 					vPos.Set((vMin.x + vMax.x) * 0.5f, vMin.y, (vMin.z + vMax.z) * 0.5f);
 				}
 				s_pFX->TriggerBundle(iNpcID, -1, iFX, vPos);

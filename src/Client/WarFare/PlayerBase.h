@@ -74,6 +74,7 @@ struct __InfoPlayerBase
 	}
 };
 
+class CN3Shape;
 class CN3ShapeExtra;
 class CPlayerBase : public CGameBase
 {
@@ -126,6 +127,7 @@ protected:
 	float m_fScalePrev       = 1.0f;
 
 public:
+	CN3Shape* m_pMykoLookShape      = nullptr;     // Myko: bu NPC'yi haritada gosteren nesne (Magic Anvil gibi)
 	CN3ShapeExtra* m_pShapeExtraRef = nullptr;     // 이 NPC 가 성문이나 집등 오브젝트의 형태이면 이 포인터를 세팅해서 쓴,다..
 
 	int m_iMagicAni                 = 0;
