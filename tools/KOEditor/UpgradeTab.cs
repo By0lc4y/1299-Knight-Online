@@ -217,9 +217,10 @@ namespace KOEditor
             {
                 var org = cd.ItemOrg();
                 if (org == null || org.Count == 0) { MessageBox.Show("Item_Org tablosu okunamadi." + (cd.LastError != null ? "\r\n" + cd.LastError : ""), "Upgrade"); return; }
-                var added = _up.AddMissingShopItems(org);
+                string diag;
+                var added = _up.AddMissingShopItems(org, out diag);
                 if (added.Count == 0)
-                    MessageBox.Show("Eksik esya yok: dukkanlarda gorunen tum kagit / iksirler sunucuda zaten var.", "Upgrade");
+                    MessageBox.Show("Eksik esya yok: dukkanlarda gorunen tum kagit / iksirler sunucuda zaten var.\r\n\r\n" + diag, "Upgrade");
                 else
                     MessageBox.Show(added.Count + " esya sunucuya eklendi:\r\n\r\n" + string.Join("\r\n", added.Take(40)) +
                                     (added.Count > 40 ? "\r\n..." : "") +
@@ -227,6 +228,28 @@ namespace KOEditor
                 Reload();
             }
             catch (Exception ex) { MessageBox.Show("Esyalar eklenemedi: " + ex.Message, "Upgrade"); }
+        }
+
+        // Editor veritabanina baglaninca kendiliginden calisir: oyun klasoru seciliyse esya siniflarini
+        // ve dukkanda olup sunucuda olmayan esyalari (Charon Low / Middle class kagitlari) sunucuya yazar.
+        public static string AutoSync(Db db, ClientData cd)
+        {
+            if (db == null || cd == null) return null;
+            var org = cd.ItemOrg();
+            if (org == null || org.Count == 0) return "Oyun tablosu (Item_Org) okunamadi, Charon kagitlari eklenemedi.";
+            var up = new UpgradeDb(db.ConnectionString);
+            var d = new Dictionary<int, byte>();
+            foreach (var kv in org)
+                if (kv.Value.Length > 36)
+                {
+                    int g = Convert.ToInt32(kv.Value[36]);
+                    if (g >= 1 && g <= 3) d[(int)(kv.Key / 1000 * 1000)] = (byte)g;
+                }
+            if (d.Count > 0) up.SaveItemGrades(d);
+            string diag;
+            var added = up.AddMissingShopItems(org, out diag);
+            if (added.Count > 0) return added.Count + " dukkan esyasi sunucuya eklendi (" + diag + "). Sunucuyu yeniden baslat.";
+            return diag.StartsWith("Charon dukkani (oyun tablosu): 0 ") ? "Oyunun tablosunda Charon dukkanina ait esya bulunamadi (" + diag + "). Bu pencerenin fotografini at." : null;
         }
 
         static ListView LV()

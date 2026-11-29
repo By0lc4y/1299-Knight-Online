@@ -596,6 +596,9 @@ namespace KOEditor
                 Cursor = Cursors.WaitCursor;
                 _db = cbSqlLogin.Checked ? new Db(tbServer.Text.Trim(), "knight", "knight") : new Db(tbServer.Text.Trim(), null, null);
                 _db.Test();
+                string sync = null;
+                try { sync = UpgradeTab.AutoSync(_db, _cd); } catch (Exception ex) { sync = "Charon kagitlari eklenemedi: " + ex.Message; }
+                if (sync != null) MessageBox.Show(sync, "Myko editor");
                 cbZone.Items.Clear();
                 foreach (var z in _db.GetZones()) cbZone.Items.Add(new ZoneOpt { Z = z });
                 RefreshChars();
