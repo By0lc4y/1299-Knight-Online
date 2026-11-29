@@ -58,6 +58,7 @@ public:
 	//recast time...
 	//float					m_fRecastTime;
 	float m_fDelay;
+	float m_fMykoReleaseLeft = -1.0f; // myko: skill cikinca birakma animasyonunun kalan suresi (sn), -1 = yok
 
 	//related region magic...
 	uint32_t m_dwRegionMagicState;     //0:마침..1:지역선택중..2:지역선택했음.
