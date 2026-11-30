@@ -60,7 +60,9 @@ public:
 	float m_fDelay;
 	float m_fMykoReleaseLeft = -1.0f; // myko: skill cikinca birakma animasyonunun kalan suresi (sn), -1 = yok
 	float m_fMykoSkillGateLeft = 0.0f; // myko: skill arasi gizli beklemenin kalani (sn)
-	float m_fMykoSkillAnimLeft = 0.0f; // myko: yakin dovus (type 1) skill kombo animasyonunun kalani (sn)
+	bool m_bMykoSkillAnim      = false; // myko: skill animasyonu (kombo / birakma) gercekten oynuyor, bitene kadar sonraki skill yok
+	float m_fMykoSkillAnimTime = 0.0f;  // o animasyon baslayali gecen sure
+	int m_iMykoPrevAniCount    = 1;     // onceki karede siradaki hareket sayisi (son hareketin bittigini anlamak icin)
 	float m_fMykoFailMsgTime   = -10.0f;
 	bool m_bMykoOwnDelay       = false; // son skillin editorde ozel beklemesi var: animasyon beklenmez, sadece o sure (okcu kombo)
 	bool m_bMykoReleaseGated   = false; // birakma animasyonu gizli beklemeli bir skillin mi (otomatik ok atisi degil)
@@ -149,6 +151,7 @@ public:
 	bool MykoSkillGateBlocked() const;
 	// myko: R (normal vurus) / W / S ile skill animasyonunu kesip kombo yapma. Gizli bekleme devam eder.
 	void MykoComboCancel();
+	bool MykoSkillAnimPlaying() const { return m_bMykoSkillAnim && !m_bMykoOwnDelay; }
 	static float MykoSkillSpeed(const __TABLE_UPC_SKILL* pSkill);
 	static float MykoCastMul(const __TABLE_UPC_SKILL* pSkill);
 	void MsgRecv_Casting(Packet& pkt);
