@@ -574,7 +574,7 @@ namespace KOSkillEditor
                         using (var cmd = new SqlCommand(sql, c, tr)) rows += cmd.ExecuteNonQuery();
                     }
                     // skille ozel skill arasi bekleme de silinir (genel ayara doner); genel ayar (nSkill 0) kalir
-                    using (var cmd = new SqlCommand("IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NOT NULL DELETE FROM MYKO_SKILL_GECIKME WHERE nSkill <> 0" +
+                    using (var cmd = new SqlCommand("IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NOT NULL DELETE FROM MYKO_SKILL_GECIKME WHERE nSkill > 0" +
                         (ids != null ? " AND nSkill IN (" + (ids.Count == 0 ? "-1" : string.Join(",", ids)) + ")" : ""), c, tr))
                         rows += cmd.ExecuteNonQuery();
                     tr.Commit();
