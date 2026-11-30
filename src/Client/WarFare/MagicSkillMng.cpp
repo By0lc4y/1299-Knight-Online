@@ -1081,7 +1081,11 @@ float CMagicSkillMng::MykoSkillDelaySec(const __TABLE_UPC_SKILL* pSkill)
 bool CMagicSkillMng::MykoSkillGateBlocked() const
 {
 	// gizli bekleme bitmedi ya da skill animasyonu hala oynuyor (R / W / S ile kesilmedi)
-	return m_fMykoSkillGateLeft > 0.0f || m_fMykoSkillAnimLeft > 0.0f || (m_fMykoReleaseLeft >= 0.0f && m_bMykoReleaseGated);
+	if (m_fMykoSkillGateLeft > 0.0f)
+		return true;
+	if (m_bMykoOwnDelay)
+		return false; // editorde ozel sure verilmis skill (or. okcu Multiple Shot / Arrow Shower): animasyon beklenmez
+	return m_fMykoSkillAnimLeft > 0.0f || (m_fMykoReleaseLeft >= 0.0f && m_bMykoReleaseGated);
 }
 
 void CMagicSkillMng::MykoComboCancel()
@@ -1105,6 +1109,8 @@ void CMagicSkillMng::SetSkillCooldown(__TABLE_UPC_SKILL* pSkill)
 	if (MykoIsGatedSkill(pSkill))
 	{
 		m_fMykoSkillGateLeft = MykoSkillDelaySec(pSkill);
+		auto itOwn           = s_MykoSkillDelayMs.find(pSkill->dwID);
+		m_bMykoOwnDelay      = itOwn != s_MykoSkillDelayMs.end() && itOwn->second > 0;
 		m_fMykoSkillAnimLeft = 0.0f;
 		if (pSkill->dw1stTableType == 1 || pSkill->dw2ndTableType == 1)
 		{

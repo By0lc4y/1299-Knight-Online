@@ -62,6 +62,7 @@ public:
 	float m_fMykoSkillGateLeft = 0.0f; // myko: skill arasi gizli beklemenin kalani (sn)
 	float m_fMykoSkillAnimLeft = 0.0f; // myko: yakin dovus (type 1) skill kombo animasyonunun kalani (sn)
 	float m_fMykoFailMsgTime   = -10.0f;
+	bool m_bMykoOwnDelay       = false; // son skillin editorde ozel beklemesi var: animasyon beklenmez, sadece o sure (okcu kombo)
 	bool m_bMykoReleaseGated   = false; // birakma animasyonu gizli beklemeli bir skillin mi (otomatik ok atisi degil)
 
 	// myko: skill arasi gizli bekleme (ms), sunucudan (WIZ_MYKO_SETTINGS type 4 / 5, skill editorunden)

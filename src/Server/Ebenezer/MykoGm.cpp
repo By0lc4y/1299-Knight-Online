@@ -2224,6 +2224,20 @@ CREATE TABLE dbo.MYKO_SKILL_GECIKME (
 	if (!DbCalistir(tablo, {}))
 		return;
 
+	// Bir kerelik varsayilan: okcu Multiple Shot (x515) ve Arrow Shower (x555) birbirine 0.3 sn'de kombolanir.
+	// nSkill -1 satiri "eklendi" isaretidir; kullanici editorde degistirirse / silerse tekrar eklenmez.
+	const std::string okcu = R"SQL(
+IF NOT EXISTS (SELECT 1 FROM dbo.MYKO_SKILL_GECIKME WHERE nSkill = -1)
+BEGIN
+	INSERT INTO dbo.MYKO_SKILL_GECIKME (nSkill, nGecikme)
+	SELECT MagicNum, 300 FROM MAGIC
+	WHERE MagicNum % 1000 IN (515, 555) AND (MagicNum / 1000) % 100 IN (2, 7, 8)
+		AND MagicNum NOT IN (SELECT nSkill FROM dbo.MYKO_SKILL_GECIKME);
+	INSERT INTO dbo.MYKO_SKILL_GECIKME (nSkill, nGecikme) VALUES (-1, 1);
+END
+)SQL";
+	DbCalistir(okcu, {});
+
 	int genel = MYKO_SKILL_GECIKME_VARSAYILAN;
 	std::vector<std::pair<int, int>> liste;
 	try
