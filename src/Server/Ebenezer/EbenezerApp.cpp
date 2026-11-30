@@ -1225,6 +1225,7 @@ bool EbenezerApp::ReloadMykoSettings()
 
 	LoadMykoSettings(iniFile);
 	MykoGm::LoadUpgradeGrades();
+	MykoGm::LoadSkillDelays();
 
 	int socketCount = GetUserSocketCount();
 	for (int i = 0; i < socketCount; i++)

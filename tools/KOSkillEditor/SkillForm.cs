@@ -22,7 +22,8 @@ namespace KOSkillEditor
         static readonly View[] Views =
         {
             new View { Name = "Hasar dengesi", Chart = "t3dmg", Dps = true, Keys = new[] { "lvl", "mp", "cast", "cd", "range", "t1hit", "t2dmg", "t3dmg", "t3dot", "t3dur", "t3rad", "t3attr" } },
-            new View { Name = "Hiz ve sureler", Chart = "cast", Keys = new[] { "lvl", "mp", "hp", "cast", "cd", "succ", "range", "t1rate", "t1combo", "t1delay", "t2rate", "t2arrow", "t2range", "t3dur", "t4dur" } },
+            new View { Name = "Animasyon ve kombo", Chart = "gecikme", Keys = new[] { "lvl", "cast", "cd", "gecikme", "anim1", "anim2", "t1combo", "t1act1", "t1act2", "t1act3" } },
+            new View { Name = "Hiz ve sureler", Chart = "cast", Keys = new[] { "lvl", "mp", "hp", "cast", "cd", "gecikme", "succ", "range", "t1rate", "t1combo", "t1delay", "t2rate", "t2arrow", "t2range", "t3dur", "t4dur" } },
             new View { Name = "Buff / debuff degerleri", Chart = "t4dur", Keys = new[] { "lvl", "mp", "cd", "t4dur", "t4rad", "t4as", "t4ms", "t4ac", "t4acp", "t4atk", "t4mat", "t4hp", "t4hpp", "t4mp", "t4mpp", "t4hit", "t4avo", "t4str", "t4sta", "t4dex", "t4int", "t4cha", "t4exp" } },
             new View { Name = "Direnc bufflari", Chart = "t4fr", Keys = new[] { "lvl", "mp", "t4dur", "t4fr", "t4cr", "t4lr", "t4mr", "t4dr", "t4pr" } },
             new View { Name = "Hepsi", Chart = "t3dmg", Dps = true, Keys = SkillModel.Fields.Select(f => f.Key).ToArray() },
@@ -33,7 +34,7 @@ namespace KOSkillEditor
         TextBox tbServer, tbGame, tbSearch;
         CheckBox chkSql, chkCopies, chkOneCopy, chkChanged;
         ComboBox cbClass, cbNation, cbStage, cbTree, cbView, cbBulkField, cbBulkOp, cbChart;
-        NumericUpDown nBulk;
+        NumericUpDown nBulk, nGlobalDelay;
         DataGridView grid;
         DataTable _dt;
         FlowLayoutPanel detail;
@@ -137,6 +138,19 @@ namespace KOSkillEditor
             chkOneCopy = new CheckBox { Text = "Her skilli bir kez goster (Karus / Elmorad ve meslek / usta kopyalarini gizle)", AutoSize = true, Checked = true, Margin = new Padding(0, 3, 16, 0) };
             chkCopies = new CheckBox { Text = "Degisikligi skillin tum kopyalarina uygula", AutoSize = true, Checked = true, Margin = new Padding(0, 3, 0, 0), ForeColor = Gold };
             opt.Controls.Add(chkOneCopy); opt.Controls.Add(chkCopies);
+            // myko: tum skillerin skill arasi gizli beklemesi (skille ozel deger yoksa bu kullanilir)
+            opt.Controls.Add(new Label { Text = "Genel skill arasi bekleme:", AutoSize = true, ForeColor = Gold, Margin = new Padding(24, 5, 3, 0) });
+            nGlobalDelay = new NumericUpDown { Width = 60, Minimum = 0, Maximum = 10, DecimalPlaces = 1, Increment = 0.1m, Value = 1.0m };
+            opt.Controls.Add(nGlobalDelay);
+            opt.Controls.Add(new Label { Text = "sn", AutoSize = true, Margin = new Padding(2, 5, 3, 0) });
+            var bDelay = Btn("Kaydet", 70);
+            bDelay.Click += (s, e) =>
+            {
+                try { var r = _m.SaveGlobalDelay((int)Math.Round(nGlobalDelay.Value * 1000)); Status(r, r.StartsWith("Bunun") || r.StartsWith("Genel bekleme 0")); }
+                catch (Exception ex) { Status("Kaydedilemedi: " + ex.Message, true); }
+            };
+            opt.Controls.Add(bDelay);
+            new ToolTip { AutoPopDelay = 20000 }.SetToolTip(nGlobalDelay, "Bir skill ciktiktan sonra sonraki skill icin beklenen gizli sure (normal 1 sn). Dolmadan basilirsa oyunda 'Skill failed' yazar.\nOkcu kombolari gibi farkli sure isteyen skillere sagdaki 'Skill arasi bekleme' alanindan ayri sure verin.");
 
             foreach (var c in new Control[] { cbClass, cbNation, cbStage, cbTree, cbView })
                 ((ComboBox)c).SelectedIndexChanged += (s, e) => { if (s == cbClass) FillTrees(); if (s == cbView) BuildTable(); else Filter(); };
@@ -249,6 +263,7 @@ namespace KOSkillEditor
                 if (_m.DataDir == null && tbGame.Text.Trim().Length > 0) notes.Add("Oyun klasorunde Data bulunamadi");
                 if (_m.ConnectionString == null && _m.DataDir == null) { Status(string.Join(". ", notes) + ". Hicbir sey yuklenemedi.", true); return; }
                 _m.Load();
+                nGlobalDelay.Value = Math.Min(10m, Math.Max(0m, _m.GlobalDelayMs / 1000m));
                 SaveSettings();
                 Status("Yuklendi: " + _m.LoadReport + (notes.Count > 0 ? "   (" + string.Join(". ", notes) + ")" : ""), notes.Count > 0);
                 BuildTable();
@@ -422,7 +437,7 @@ namespace KOSkillEditor
             var s = RowSkill(e.RowIndex);
             if (s == null) return;
             if (!s.Available(f)) { e.CellStyle.BackColor = NaBg; e.Value = ""; e.FormattingApplied = true; return; }
-            if (f.Names && e.Value is double) { e.Value = SkillModel.ElementName((int)(double)e.Value); e.FormattingApplied = true; }
+            if (f.Names && e.Value is double) { e.Value = SkillModel.NameOf(f, (int)(double)e.Value); e.FormattingApplied = true; }
             var cell = grid.Rows[e.RowIndex].Cells[e.ColumnIndex];
             if (s.Pending.ContainsKey(f.Key))
             {
@@ -526,7 +541,18 @@ namespace KOSkillEditor
             p.Controls.Add(lab);
             long cur = s.Value(f) ?? 0;
             Control ed;
-            if (f.Names)
+            if (f.Anim)
+            {
+                var vals = new List<int> { -1 };
+                vals.AddRange(SkillModel.AnimNames.Keys.OrderBy(x => x));
+                if (!vals.Contains((int)cur)) vals.Add((int)cur);
+                var cb = new ComboBox { Left = 172, Top = 1, Width = 122, DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 230 };
+                foreach (var v in vals) cb.Items.Add(SkillModel.AnimName(v));
+                cb.SelectedIndex = vals.IndexOf((int)cur);
+                cb.SelectedIndexChanged += (o, e) => SetValue(s, f, vals[cb.SelectedIndex]);
+                ed = cb;
+            }
+            else if (f.Names)
             {
                 var cb = new ComboBox { Left = 172, Top = 1, Width = 110, DropDownStyle = ComboBoxStyle.DropDownList };
                 for (int i = 0; i <= 6; i++) cb.Items.Add(SkillModel.ElementName(i));
@@ -771,6 +797,14 @@ namespace KOSkillEditor
 
         const string HelpText =
 @"MYKO SKILL VE TBL EDITORU
+
+0) SKILL ARASI BEKLEME VE KOMBO (yeni)
+   - Bir skill ciktiktan sonra sonraki skill icin gizli bir sure beklenir (normal 1 sn). Dolmadan basilirsa oyunda 'Skill failed' yazar.
+   - Genel sure: ustteki 'Genel skill arasi bekleme' kutusu + Kaydet (hemen yazar).
+   - Skille ozel sure: skill secin, sagda Zamanlama > 'Skill arasi bekleme' (0 = genel sure). Okcu kombolari icin buradan ayri sure verin, sonra KAYDET.
+   - Skill animasyonu bitmeden sonraki skill cikmaz. R (normal vurus) ya da W / S (yurume) animasyonu keser: kombo. Gizli sure yine beklenir.
+   - Karakter animasyonu: sagda 'Karakter animasyonu' grubu (hazirlama / birakma hareketi, yakin dovus kombo hareketleri). Gorunum: 'Animasyon ve kombo'.
+   - Bekleme sureleri sunucu yeniden baslayinca (ya da oyunda +ayar_yenile) gecerli olur; animasyonlar oyun yeniden acilinca.
 
 1) BAGLANMA
    - SQL sunucu: karakter editorunde yazdiginiz ad (orn. .\SQLEXPRESS). 'SQL kullanicisi' kutusu da karakter editorundeki gibi.

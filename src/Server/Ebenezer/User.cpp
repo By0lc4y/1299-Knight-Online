@@ -15208,6 +15208,40 @@ void CUser::SendMykoSettings()
 	SetByte(sendBuffer, 3, sendIndex);
 	SetShort(sendBuffer, std::clamp(m_pMain->m_nMykoCastTime, 25, 400), sendIndex);
 	Send(sendBuffer, sendIndex);
+
+	// type 4: skill arasi genel gizli bekleme (ms)
+	// type 5: skille ozel bekleme listesi, parca parca: uint8 ilk parca mi (1 = listeyi sifirla),
+	//         uint8 adet, adet x (uint32 skill no, int16 ms)
+	int genel = MykoGm::MYKO_SKILL_GECIKME_VARSAYILAN;
+	std::vector<std::pair<int, int>> liste;
+	MykoGm::SkillDelays(genel, liste);
+
+	sendIndex = 0;
+	SetByte(sendBuffer, WIZ_MYKO_SETTINGS, sendIndex);
+	SetByte(sendBuffer, 4, sendIndex);
+	SetShort(sendBuffer, std::clamp(genel, 0, 10000), sendIndex);
+	Send(sendBuffer, sendIndex);
+
+	constexpr size_t ParcaAdet = 100;
+	size_t i                   = 0;
+	do
+	{
+		char listBuffer[16 + ParcaAdet * 6] {};
+		size_t adet = std::min(ParcaAdet, liste.size() - i);
+		sendIndex   = 0;
+		SetByte(listBuffer, WIZ_MYKO_SETTINGS, sendIndex);
+		SetByte(listBuffer, 5, sendIndex);
+		SetByte(listBuffer, i == 0 ? 1 : 0, sendIndex);
+		SetByte(listBuffer, static_cast<uint8_t>(adet), sendIndex);
+		for (size_t k = 0; k < adet; k++)
+		{
+			SetDWORD(listBuffer, static_cast<uint32_t>(liste[i + k].first), sendIndex);
+			SetShort(listBuffer, std::clamp(liste[i + k].second, 0, 10000), sendIndex);
+		}
+		Send(listBuffer, sendIndex);
+		i += adet;
+	}
+	while (i < liste.size());
 }
 
 } // namespace Ebenezer

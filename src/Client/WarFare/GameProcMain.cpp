@@ -4432,6 +4432,25 @@ void CGameProcMain::MsgRecv_MykoSettings(Packet& pkt)
 			s_pPlayer->m_fCastTimeServer = iPct / 100.0f;
 		CLogWriter::Write("myko: cast suresi %{}", iPct);
 	}
+	else if (iType == 4)
+	{
+		int iMs = pkt.read<int16_t>();
+		CMagicSkillMng::s_iMykoSkillDelayMs = std::clamp(iMs, 0, 10000);
+		CLogWriter::Write("myko: skill arasi bekleme {} ms", CMagicSkillMng::s_iMykoSkillDelayMs);
+	}
+	else if (iType == 5)
+	{
+		const bool bFirst = pkt.read<uint8_t>() != 0;
+		const int iCount  = pkt.read<uint8_t>();
+		if (bFirst)
+			CMagicSkillMng::s_MykoSkillDelayMs.clear();
+		for (int i = 0; i < iCount; i++)
+		{
+			uint32_t dwID = pkt.read<uint32_t>();
+			int iMs       = pkt.read<int16_t>();
+			CMagicSkillMng::s_MykoSkillDelayMs[dwID] = std::clamp(iMs, 0, 10000);
+		}
+	}
 }
 
 // myko: what the targeted monster can drop, shown as a tooltip on the target bar.
@@ -4989,6 +5008,9 @@ void CGameProcMain::CommandMove(e_MoveDirection eMD, bool bStartOrEnd)
 
 	if (MD_FORWARD == eMD || MD_BACKWARD == eMD)
 	{
+		// myko: W / S kombo. Yurumeye baslamak skill animasyonunu keser (skill arasi gizli bekleme devam eder).
+		if (m_pMagicSkillMng != nullptr && !s_pPlayer->m_bStun)
+			m_pMagicSkillMng->MykoComboCancel();
 		s_pUIMgr->UserMoveHideUIs();
 		this->CommandSitDown(false, false, true); // 일으켜 세우고..
 		if (s_pPlayer->m_bStun)
