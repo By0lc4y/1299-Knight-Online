@@ -1695,10 +1695,12 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 		std::string szMsg = fmt::format_text_resource(IDS_SKILL_USE, pSkill->szName);
 		m_pGameProcMain->MsgOutput(szMsg, 0xffffff00);
 
+		// myko: paket basligi (WIZ_MAGIC_PROCESS + EFFECTING) eksikti. Hazirlama suresi verilmis yakin dovus
+		// skillerinde (or. mage fire blade'e editorde sure yazilinca) sunucuya bozuk paket gidiyor, oyuncu DC oluyordu.
 		uint8_t byBuff[32];
 		int iOffset = 0;
-		//CAPISocket::MP_AddByte(byBuff, iOffset, (uint8_t)WIZ_MAGIC_PROCESS);
-		//CAPISocket::MP_AddByte(byBuff, iOffset, (uint8_t)N3_SP_MAGIC_EFFECTING);
+		CAPISocket::MP_AddByte(byBuff, iOffset, (uint8_t) WIZ_MAGIC_PROCESS);
+		CAPISocket::MP_AddByte(byBuff, iOffset, (uint8_t) N3_SP_MAGIC_EFFECTING);
 		CAPISocket::MP_AddDword(byBuff, iOffset, (int) pSkill->dwID);
 		CAPISocket::MP_AddShort(byBuff, iOffset, (int16_t) s_pPlayer->IDNumber());
 		CAPISocket::MP_AddShort(byBuff, iOffset, (int16_t) m_iTarget);
