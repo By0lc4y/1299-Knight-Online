@@ -573,9 +573,11 @@ namespace KOSkillEditor
                         if (ids != null) sql += " WHERE a.[" + key + "] IN (" + (ids.Count == 0 ? "-1" : string.Join(",", ids)) + ")";
                         using (var cmd = new SqlCommand(sql, c, tr)) rows += cmd.ExecuteNonQuery();
                     }
-                    // skille ozel skill arasi bekleme de silinir (genel ayara doner); genel ayar (nSkill 0) kalir
-                    using (var cmd = new SqlCommand("IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NOT NULL DELETE FROM MYKO_SKILL_GECIKME WHERE nSkill > 0" +
-                        (ids != null ? " AND nSkill IN (" + (ids.Count == 0 ? "-1" : string.Join(",", ids)) + ")" : ""), c, tr))
+                    // skill arasi bekleme: secili skillerde ozel sure silinir (genel sureye doner).
+                    // TUM skillerde tablo tamamen bosaltilir: genel sure 1 sn'ye, okcu Multiple Shot / Arrow Shower
+                    // 0.3 sn'ye doner (sunucu bir sonraki acilista varsayilanlari yeniden yazar).
+                    using (var cmd = new SqlCommand("IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NOT NULL DELETE FROM MYKO_SKILL_GECIKME" +
+                        (ids != null ? " WHERE nSkill > 0 AND nSkill IN (" + (ids.Count == 0 ? "-1" : string.Join(",", ids)) + ")" : ""), c, tr))
                         rows += cmd.ExecuteNonQuery();
                     tr.Commit();
                     parts.Add(any ? "sunucu: " + rows + " satir geri alindi" : "sunucuda yedek yok (hic kaydedilmemis, zaten orijinal)");
