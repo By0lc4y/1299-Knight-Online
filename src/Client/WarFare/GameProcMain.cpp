@@ -4966,6 +4966,10 @@ bool CGameProcMain::CommandToggleWalkRun()
 
 bool CGameProcMain::CommandToggleAttackContinous()
 {
+	// myko: R kombo. R'ye basmak skill animasyonunu keser (skill arasi gizli bekleme devam eder).
+	if (m_pMagicSkillMng != nullptr)
+		m_pMagicSkillMng->MykoComboCancel();
+
 	CPlayerBase* pTarget = s_pPlayer->TargetPointerCheck(false);
 	this->CommandEnableAttackContinous(!s_pPlayer->m_bAttackContinous, pTarget);
 

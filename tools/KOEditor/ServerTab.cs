@@ -99,7 +99,16 @@ namespace KOEditor
             bSave.FlatAppearance.BorderColor = Gold;
             bSave.Click += (s, e) => SaveIni();
             Controls.Add(bSave);
-            Controls.Add(new Label { Left = 244, Top = y + 2, Width = 520, Height = 34, ForeColor = Color.Silver,
+            var bDefault = Btn("Varsayilana dondur", 150); bDefault.Left = 244; bDefault.Top = y + 4;
+            bDefault.Click += (s, e) =>
+            {
+                for (int i = 0; i < 5; i++) nSpeed[i].Value = 100;
+                nArrow.Value = 180; nCast.Value = 200;
+                UpdateResult();
+                Info("Varsayilan degerler yazildi (hiz 100, ok 180, hazirlama 200). Kalici olmasi icin AYARLARI KAYDET'e bas.");
+            };
+            Controls.Add(bDefault);
+            Controls.Add(new Label { Left = 404, Top = y + 2, Width = 360, Height = 34, ForeColor = Color.Silver,
                 Text = "Kaydettikten sonra oyunda GM karakterle \"+ayar_yenile\" yaz: sunucu kapanmadan herkese hemen uygulanir." });
             y += 56;
 

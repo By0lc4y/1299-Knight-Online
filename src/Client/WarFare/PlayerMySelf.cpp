@@ -235,14 +235,14 @@ void CPlayerMySelf::Tick()
 				if (fTime > m_fAttackTimeRecent + fInterval)
 				{
 					// cannot auto-attack while casting
-					bool bCastingNow = CGameProcedure::s_pProcMain->m_pMagicSkillMng->IsCasting();
+					// myko: skill animasyonu oynarken otomatik vurus araya girip animasyonu kesmesin (R'ye basmak keser)
+					bool bCastingNow = CGameProcedure::s_pProcMain->m_pMagicSkillMng->IsCasting()
+									   || CGameProcedure::s_pProcMain->m_pMagicSkillMng->MykoSkillAnimPlaying();
 					if (!bCastingNow)
 					{
 						if (IsAttackableTarget(pTarget))
 						{
 							float fDistance = s_pPlayer->DistanceExceptRadius(pTarget);
-							// myko: R kombo. Normal vurus skill animasyonunu keser (skill arasi gizli bekleme devam eder).
-							CGameProcedure::s_pProcMain->m_pMagicSkillMng->MykoComboCancel();
 							CGameProcedure::s_pProcMain->MsgSend_Attack(pTarget->IDNumber(), fIntervalTable, fDistance);
 
 							// start the auto-attack animation loop if it isn't already playing
