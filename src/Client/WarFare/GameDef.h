@@ -1310,6 +1310,9 @@ enum e_Behavior : int8_t
 
 	BEHAVIOR_EXECUTE_OPTION,            // Exit game and open options.
 
+	BEHAVIOR_MYKO_PAZAR_KAPAT,          // Myko: acik pazari kapat (evet / hayir)
+	BEHAVIOR_MYKO_PARTI_AYRIL,          // Myko: parti penceresindeki X -> partiden ayril / partiyi dagit
+
 	BEHAVIOR_UNKNOWN = -1
 };
 

@@ -21,6 +21,10 @@
 #include <N3Base/N3UIEdit.h>
 #include <N3Base/N3UIString.h>
 #include <N3Base/N3SndObj.h>
+#include <N3Base/DFont.h>
+#include <algorithm>
+#include <N3Base/LogWriter.h>
+#include "PlayerOtherMgr.h"
 
 CUIPerTradeDlg::CUIPerTradeDlg()
 {
@@ -54,6 +58,13 @@ CUIPerTradeDlg::~CUIPerTradeDlg()
 
 void CUIPerTradeDlg::Release()
 {
+	delete m_pMykoYaziBen;
+	m_pMykoYaziBen = nullptr;
+	delete m_pMykoYaziO;
+	m_pMykoYaziO = nullptr;
+	m_szMykoBen.clear();
+	m_szMykoO.clear();
+
 	CN3UIBase::Release();
 
 	for (int i = 0; i < MAX_ITEM_PER_TRADE; i++)
@@ -197,11 +208,118 @@ void CUIPerTradeDlg::Render()
 		}
 	}
 
+	MykoNickCiz();
+
 	if ((GetState() == UI_STATE_ICON_MOVING) && (CN3UIWndBase::s_sSelectedIconInfo.pItemSelect))
 		CN3UIWndBase::s_sSelectedIconInfo.pItemSelect->pUIIcon->Render();
 
 	if (bTooltipRender && spItem)
 		m_pUITooltipDlg->DisplayTooltipsEnable(ptCur.x, ptCur.y, spItem);
+}
+
+// myko: bir taraftaki (benim / karsi) esya karelerinin toplam kutusu
+bool CUIPerTradeDlg::MykoAlanKutusu(int eTip, RECT& rc)
+{
+	bool bVar = false;
+	for (int i = 0; i < MAX_ITEM_PER_TRADE; i++)
+	{
+		CN3UIArea* pArea = GetChildAreaByiOrder(static_cast<eUI_AREA_TYPE>(eTip), i);
+		if (pArea == nullptr)
+			continue;
+		const RECT r = pArea->GetRegion();
+		if (!bVar)
+			rc = r;
+		else
+		{
+			rc.left   = std::min(rc.left, r.left);
+			rc.top    = std::min(rc.top, r.top);
+			rc.right  = std::max(rc.right, r.right);
+			rc.bottom = std::max(rc.bottom, r.bottom);
+		}
+		bVar = true;
+	}
+	return bVar;
+}
+
+// myko: 1299 penceresinde kendi esyalarin sagda kaliyorsa iki tarafin yerini degistir (kareler, adet
+// yazilari, para yazilari, onay dugmeleri). Bir kez yapilir.
+void CUIPerTradeDlg::MykoYanlariDuzenle()
+{
+	if (m_bMykoYanlarHazir)
+		return;
+	m_bMykoYanlarHazir = true;
+
+	RECT rcBen {}, rcO {};
+	if (!MykoAlanKutusu(UI_AREA_TYPE_PER_TRADE_MY, rcBen) || !MykoAlanKutusu(UI_AREA_TYPE_PER_TRADE_OTHER, rcO))
+		return;
+
+	CLogWriter::Write("myko ticaret penceresi: ben ({},{})-({},{}) karsi ({},{})-({},{})", rcBen.left, rcBen.top,
+		rcBen.right, rcBen.bottom, rcO.left, rcO.top, rcO.right, rcO.bottom);
+
+	if ((rcBen.left + rcBen.right) / 2 <= (rcO.left + rcO.right) / 2 + 10)
+		return; // zaten solda (ya da ust / alt dizilim)
+
+	auto takas = [](CN3UIBase* a, CN3UIBase* b)
+	{
+		if (a == nullptr || b == nullptr || a == b)
+			return;
+		const RECT ra = a->GetRegion();
+		const RECT rb = b->GetRegion();
+		a->MoveOffset(rb.left - ra.left, rb.top - ra.top);
+		b->MoveOffset(ra.left - rb.left, ra.top - rb.top);
+	};
+
+	for (int i = 0; i < MAX_ITEM_PER_TRADE; i++)
+	{
+		takas(GetChildAreaByiOrder(UI_AREA_TYPE_PER_TRADE_MY, i), GetChildAreaByiOrder(UI_AREA_TYPE_PER_TRADE_OTHER, i));
+		takas(GetChildStringByiOrder(i), GetChildStringByiOrder(i + 100));
+	}
+	takas(GetChildByID("string_money_my"), GetChildByID("string_money_other"));
+	takas(GetChildByID("btn_trade_my"), GetChildByID("btn_trade_other"));
+	CLogWriter::Write("myko ticaret penceresi: kendi esyalarin sola alindi");
+}
+
+void CUIPerTradeDlg::MykoNickCiz()
+{
+	if (CN3Base::s_lpD3DDev == nullptr)
+		return;
+
+	std::string szBen = CGameBase::s_pPlayer != nullptr ? CGameBase::s_pPlayer->IDString() : std::string();
+	std::string szO;
+	if (m_pSubProcPerTrade != nullptr && CGameProcedure::s_pOPMgr != nullptr)
+	{
+		CPlayerOther* pO = CGameProcedure::s_pOPMgr->UPCGetByID(m_pSubProcPerTrade->m_iOtherID, false);
+		if (pO != nullptr)
+			szO = pO->IDString();
+	}
+
+	auto ciz = [](CDFont*& pFont, std::string& szEski, const std::string& szYeni, const RECT& rc, D3DCOLOR c)
+	{
+		if (szYeni.empty())
+			return;
+		if (pFont == nullptr)
+		{
+			pFont = new CDFont("Open Sans SemiBold", 10);
+			pFont->InitDeviceObjects(CN3Base::s_lpD3DDev);
+			pFont->RestoreDeviceObjects();
+		}
+		if (szEski != szYeni)
+		{
+			pFont->SetText(szYeni);
+			szEski = szYeni;
+		}
+		const SIZE sz = pFont->GetSize();
+		const float x = static_cast<float>((rc.left + rc.right) / 2 - sz.cx / 2);
+		const float y = static_cast<float>(rc.top - sz.cy - 3);
+		pFont->DrawText(x + 1, y + 1, 0xc0000000, 0);
+		pFont->DrawText(x, y, c, 0);
+	};
+
+	RECT rc {};
+	if (MykoAlanKutusu(UI_AREA_TYPE_PER_TRADE_MY, rc))
+		ciz(m_pMykoYaziBen, m_szMykoBen, szBen, rc, 0xff80ff80);
+	if (MykoAlanKutusu(UI_AREA_TYPE_PER_TRADE_OTHER, rc))
+		ciz(m_pMykoYaziO, m_szMykoO, szO, rc, 0xffffd27a);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -280,6 +398,8 @@ void CUIPerTradeDlg::LeavePerTradeState()
 
 void CUIPerTradeDlg::EnterPerTradeState()
 {
+	MykoYanlariDuzenle();
+
 	// 변수 초기화..
 	for (int i = 0; i < MAX_ITEM_PER_TRADE; i++)
 		m_iBackupiOrder[i] = -1;
@@ -346,7 +466,7 @@ void CUIPerTradeDlg::EnterPerTradeState()
 void CUIPerTradeDlg::GoldUpdate()
 {
 	if (m_pStrMyGold != nullptr)
-		m_pStrMyGold->SetStringAsInt(CGameBase::s_pPlayer->m_InfoExt.iGold);
+		m_pStrMyGold->SetString(CGameBase::FormatNumber(CGameBase::s_pPlayer->m_InfoExt.iGold));
 }
 
 void CUIPerTradeDlg::ItemMoveFromInvToThis()

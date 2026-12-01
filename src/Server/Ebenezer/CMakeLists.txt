@@ -41,6 +41,7 @@ add_library(Ebenezer.Core
   Npc.cpp
   Npc.h
   MykoGm.cpp
+  MykoPazar.cpp
   MykoGm.h
   OperationMessage.cpp
   OperationMessage.h

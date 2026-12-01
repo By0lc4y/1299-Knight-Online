@@ -270,6 +270,8 @@ set(WARFARE_POPUP_NOTICE_TEXT_SOURCES
   WarMessage.h
   MykoDropPanel.cpp
   MykoDropPanel.h
+  MykoPazar.cpp
+  MykoPazar.h
 )
 
 add_library(WarFare.Core

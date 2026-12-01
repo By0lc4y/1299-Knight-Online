@@ -30,6 +30,15 @@ public:
 
 	CN3UIString* m_pStrMyGold;
 
+	// myko: kendi esyalarin solda, karsi oyuncunun sagda + iki tarafin nicki
+	bool m_bMykoYanlarHazir = false;
+	class CDFont* m_pMykoYaziBen = nullptr;
+	class CDFont* m_pMykoYaziO   = nullptr;
+	std::string m_szMykoBen, m_szMykoO;
+	bool MykoAlanKutusu(int eTip, RECT& rc);
+	void MykoYanlariDuzenle();
+	void MykoNickCiz();
+
 protected:
 	int GetItemiOrder(__IconItemSkill* spItem, e_UIWND_DISTRICT eWndDist);
 	RECT GetSampleRect();

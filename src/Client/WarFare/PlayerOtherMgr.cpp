@@ -4,6 +4,8 @@
 #include "StdAfx.h"
 #include "PlayerOtherMgr.h"
 #include "PlayerMySelf.h"
+#include "GameProcMain.h"
+#include "MykoPazar.h"
 
 #include <N3Base/DFont.h>
 #include <N3Base/N3ShapeExtra.h>
@@ -269,7 +271,13 @@ void CPlayerOtherMgr::Render(float fSunAngle)
 
 void CPlayerOtherMgr::RenderItemBoxes()
 {
-	if (m_ItemBoxes.empty())
+	// Myko: pazari acik oyuncularin onune tezgah olarak ayni kutu modeli (biraz buyuk) konur.
+	static std::vector<std::pair<__Vector3, float>> s_Tezgahlar;
+	s_Tezgahlar.clear();
+	if (CGameProcedure::s_pProcMain != nullptr && CGameProcedure::s_pProcMain->m_pMykoPazar != nullptr)
+		CGameProcedure::s_pProcMain->m_pMykoPazar->TezgahKonumlari(s_Tezgahlar);
+
+	if (m_ItemBoxes.empty() && s_Tezgahlar.empty())
 		return;
 
 	if (!m_bItemBoxLoadTried)
@@ -293,6 +301,24 @@ void CPlayerOtherMgr::RenderItemBoxes()
 		m_pItemBox->PosSet(box.vPos);
 		m_pItemBox->Tick();
 		m_pItemBox->Render();
+	}
+
+	if (!s_Tezgahlar.empty())
+	{
+		const float fTezgah = ITEMBOX_SCALE * 1.6f;
+		m_pItemBox->ScaleSet(fTezgah, fTezgah, fTezgah);
+		for (const auto& [vPos, fYaw] : s_Tezgahlar)
+		{
+			__Quaternion qRot;
+			qRot.RotationYawPitchRoll(fYaw, 0, 0);
+			m_pItemBox->RotSet(qRot);
+			m_pItemBox->PosSet(vPos);
+			m_pItemBox->Tick();
+			m_pItemBox->Render();
+		}
+		__Quaternion qSifir;
+		qSifir.RotationYawPitchRoll(0, 0, 0);
+		m_pItemBox->RotSet(qSifir);
 	}
 }
 

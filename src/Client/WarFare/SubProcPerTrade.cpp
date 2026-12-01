@@ -24,6 +24,18 @@
 #include <N3Base/N3UIEdit.h>
 #include <N3Base/N3UIButton.h>
 
+#include <algorithm>
+
+// Myko: para yazisi "1,234,567" gibi virgullu gosterilir; okurken rakam disindakiler atlanir.
+static int MykoParaOku(const std::string& sz)
+{
+	long long v = 0;
+	for (char c : sz)
+		if (c >= '0' && c <= '9')
+			v = v * 10 + (c - '0');
+	return static_cast<int>(std::min<long long>(v, 0x7fffffff));
+}
+
 CSubProcPerTrade::CSubProcPerTrade()
 {
 	m_pUIPerTradeDlg          = nullptr;
@@ -124,6 +136,7 @@ void CSubProcPerTrade::EnterWaitMsgFromServerStatePerTradeReq()
 	if (pTarget == nullptr)
 		return;
 
+	m_iOtherID        = pTarget->IDNumber(); // myko: ticaret penceresinde karsi tarafin nicki
 	m_ePerTradeState  = PER_TRADE_STATE_WAIT_FOR_REQ;
 
 	// 메시지 박스 텍스트 표시..
@@ -274,7 +287,7 @@ void CSubProcPerTrade::PerTradeCompleteCancel() // 개인 거래 취소..
 		CN3UIString* pStrMy = nullptr;
 		N3_VERIFY_UI_COMPONENT(pStrMy, m_pUIPerTradeDlg->GetChildByID<CN3UIString>("string_money_my"));
 		str                         = pStrMy->GetString();
-		iGold                       = atoi(str.c_str());
+		iGold                       = MykoParaOku(str);
 
 		// 현재 내가 가진 돈을 얻어 온다..
 		iMyMoney                    = s_pPlayer->m_InfoExt.iGold;
@@ -457,11 +470,11 @@ void CSubProcPerTrade::PerTradeCoreStart()
 {
 	m_ePerTradeState = PER_TRADE_STATE_NORMAL;
 
+	// myko: ticaret bitene kadar envanter, komut listesi, skill ve stat pencereleri kapali
+	CGameProcedure::s_pProcMain->MykoPencereleriKapat();
+
 	m_pUIPerTradeDlg->SetVisible(true);
 	m_pUIPerTradeDlg->EnterPerTradeState();
-
-	if (CGameProcedure::s_pProcMain->m_pUISkillTreeDlg->IsVisible())
-		CGameProcedure::s_pProcMain->m_pUISkillTreeDlg->Close();
 }
 
 void CSubProcPerTrade::PerTradeCoreInvDisable()
@@ -498,7 +511,7 @@ void CSubProcPerTrade::ItemCountEditOK()
 	CN3UIString* pStrMy = nullptr;
 	N3_VERIFY_UI_COMPONENT(pStrMy, m_pUIPerTradeDlg->GetChildByID<CN3UIString>("string_money_my"));
 	str                 = pStrMy->GetString();
-	iGold               = atoi(str.c_str());
+	iGold               = MykoParaOku(str);
 
 	//  입력 창의 값을 얻어서
 	iGoldOffset         = m_pUITradeEditDlg->GetQuantity();
@@ -521,11 +534,11 @@ void CSubProcPerTrade::ItemCountEditOK()
 	// 돈 표시.. 인벤토리..
 	CGameProcedure::s_pProcMain->m_pUIInventory->GoldUpdate();
 	if (m_pUIPerTradeDlg->m_pStrMyGold)
-		m_pUIPerTradeDlg->m_pStrMyGold->SetStringAsInt(iMyMoney);
+		m_pUIPerTradeDlg->m_pStrMyGold->SetString(CGameBase::FormatNumber(iMyMoney));
 
 	// 돈 표시.. 개인 거래 창..
 	iGold += iGoldOffset;
-	pStrMy->SetStringAsInt(iGold);
+	pStrMy->SetString(CGameBase::FormatNumber(iGold));
 
 	// 서버에게 전송한다..
 	uint8_t byBuff[16]; // 패킷 버퍼..
@@ -649,7 +662,7 @@ void CSubProcPerTrade::ReceiveMsgPerTradeAdd(uint8_t bResult)
 					CN3UIString* pStrMy = nullptr;
 					N3_VERIFY_UI_COMPONENT(pStrMy, m_pUIPerTradeDlg->GetChildByID<CN3UIString>("string_money_my"));
 					str                         = pStrMy->GetString();
-					iGold                       = atoi(str.c_str());
+					iGold                       = MykoParaOku(str);
 
 					// 현재 내가 가진 돈을 얻어 온다..
 					iMyMoney                    = s_pPlayer->m_InfoExt.iGold;
@@ -660,11 +673,11 @@ void CSubProcPerTrade::ReceiveMsgPerTradeAdd(uint8_t bResult)
 					// 돈 표시.. 인벤토리..
 					CGameProcedure::s_pProcMain->m_pUIInventory->GoldUpdate();
 					if (m_pUIPerTradeDlg->m_pStrMyGold)
-						m_pUIPerTradeDlg->m_pStrMyGold->SetStringAsInt(iMyMoney);
+						m_pUIPerTradeDlg->m_pStrMyGold->SetString(CGameBase::FormatNumber(iMyMoney));
 
 					// 돈 표시.. 개인 거래 창..
 					iGold -= m_iGoldOffsetBackup;
-					pStrMy->SetStringAsInt(iGold);
+					pStrMy->SetString(CGameBase::FormatNumber(iGold));
 				}
 				break;
 
@@ -804,13 +817,13 @@ void CSubProcPerTrade::ReceiveMsgPerTradeOtherAdd(int iItemID, int iCount, int i
 		CN3UIString* pStrOther = nullptr;
 		N3_VERIFY_UI_COMPONENT(pStrOther, m_pUIPerTradeDlg->GetChildByID<CN3UIString>("string_money_other"));
 		str    = pStrOther->GetString();
-		iGold  = atoi(str.c_str());
+		iGold  = MykoParaOku(str);
 
 		// 돈을 더한 다음..
 		iGold += iCount;
 
 		// 돈 표시.. 개인 거래 창..
-		pStrOther->SetStringAsInt(iGold);
+		pStrOther->SetString(CGameBase::FormatNumber(iGold));
 	}
 	else
 	{

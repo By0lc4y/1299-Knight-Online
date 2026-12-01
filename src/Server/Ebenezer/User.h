@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include "Define.h"
 #include "GameDefine.h"
 #include "MagicProcess.h"
@@ -98,6 +99,18 @@ public:
 	int16_t m_sExchangeUser              = -1; // 교환중인 유저
 	int m_iMykoTargetId                  = -1; // Myko: istemcide secili hedef (+dd icin)
 	uint8_t m_bExchangeOK                = 0;
+	// Myko pazar (merchant): MykoPazar.cpp
+	struct MykoPazarKare
+	{
+		uint8_t InvPos  = 0;
+		int32_t ItemId  = 0; // 0 = bos
+		int16_t Count   = 0;
+		uint32_t Price  = 0; // birim fiyat
+	};
+	static constexpr int MYKO_PAZAR_KARE                       = 12;
+	bool m_bMykoPazar                                          = false;
+	std::array<MykoPazarKare, MYKO_PAZAR_KARE> m_MykoPazar     = {};
+
 	bool m_bMykoTicaretBasladi           = false; // Myko: iki taraf ticareti kabul etti (pencere acik)
 	double m_dMykoTicaretIstekZamani     = 0.0;   // Myko: son ticaret isteginin zamani (30 sn cevapsiz -> iptal)
 
@@ -543,6 +556,15 @@ public:
 	void InitExchange(bool bStart);
 	void ExchangeCancel();
 	void MykoTicaretKaydiTemizle();
+
+	void MykoPazarPaket(char* pBuf);
+	void MykoPazarAc(char* pBuf);
+	void MykoPazarKapat(bool bBildir);
+	void MykoPazarGorunumPaketi(char* buf, int& idx) const;
+	void MykoPazarBolgeyeGoster(CUser* pViewer);
+	void MykoPazarListeGonder(int saticiId);
+	void MykoPazarListeGonderKime(CUser* pAlici);
+	void MykoPazarSatinAl(char* pBuf);
 	void ExchangeDecide();
 	void ExchangeAdd(char* pBuf);
 	void ExchangeAgree(char* pBuf);

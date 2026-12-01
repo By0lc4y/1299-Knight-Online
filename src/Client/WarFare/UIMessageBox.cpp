@@ -128,6 +128,12 @@ bool CUIMessageBox::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 				case BEHAVIOR_PARTY_DISBAND:
 					pProcMain->MsgSend_PartyOrForceLeave();
 					break;
+				case BEHAVIOR_MYKO_PAZAR_KAPAT:
+					pProcMain->MykoPazarKapatCevap(true);
+					break;
+				case BEHAVIOR_MYKO_PARTI_AYRIL:
+					pProcMain->MykoPartidenAyril();
+					break;
 				case BEHAVIOR_REQUEST_BINDPOINT:
 					if (pShape)
 						pProcMain->MsgSend_ObjectEvent(pShape->m_iEventID, 0);
@@ -188,6 +194,10 @@ bool CUIMessageBox::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 			{
 				case BEHAVIOR_PARTY_PERMIT:
 					pProcMain->MsgSend_PartyOrForcePermit(false);
+					break;
+
+				case BEHAVIOR_MYKO_PAZAR_KAPAT:
+					pProcMain->MykoPazarKapatCevap(false);
 					break;
 
 				case BEHAVIOR_PERSONAL_TRADE_PERMIT:

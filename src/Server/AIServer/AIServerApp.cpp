@@ -808,6 +808,17 @@ bool AIServerApp::LoadNpcPosTable(std::vector<model::NpcPos*>& rows)
 					pNpc->m_fCurY = 0;
 					pNpc->m_fCurZ = fRandom_Z;
 
+					// Myko: Moradon'daki Charon (12301 / 22301) her zaman ayni yerde ve sabit durur.
+					if (row->ZoneId == ZONE_MORADON && (row->NpcId == 12301 || row->NpcId == 22301))
+					{
+						pNpc->m_fCurX          = 341.1f;
+						pNpc->m_fCurZ          = 385.8f;
+						pNpc->m_byMoveType     = 0;
+						pNpc->m_byInitMoveType = 100;
+						fRandom_X              = pNpc->m_fCurX;
+						fRandom_Z              = pNpc->m_fCurZ;
+					}
+
 					if (row->RespawnTime < 15)
 					{
 						spdlog::warn("AIServerApp::LoadNpcPosTable: RegTime below minimum value of "
