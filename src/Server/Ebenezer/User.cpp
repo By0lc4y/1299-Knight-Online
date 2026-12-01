@@ -6198,7 +6198,10 @@ void CUser::PartyRequest(int memberid, bool bCreate)
 	if (pUser->m_sPartyIndex != -1)
 		goto fail_return;
 
-	if (m_pUserData->m_bNation != pUser->m_pUserData->m_bNation)
+	// myko: Moradon'da iki ulke parti kurabilir (denge editoru: MORADON_KARSI_PARTI)
+	if (m_pUserData->m_bNation != pUser->m_pUserData->m_bNation
+		&& !(MykoDenge::Al(MykoDenge::MORADON_KARSI_PARTI) >= 0.5 && m_pUserData->m_bZone == ZONE_MORADON
+			 && pUser->m_pUserData->m_bZone == ZONE_MORADON))
 	{
 		result = -3;
 		goto fail_return;
@@ -6634,8 +6637,13 @@ void CUser::ExchangeReq(char* pBuf)
 	}
 
 	if (pUser->m_pUserData->m_bNation != m_pUserData->m_bNation
-		&& MykoDenge::Al(MykoDenge::TICARET_KARSI_ULKE) < 0.5)
+		&& MykoDenge::Al(MykoDenge::TICARET_KARSI_ULKE) < 0.5
+		&& !(MykoDenge::Al(MykoDenge::MORADON_KARSI_TICARET) >= 0.5 && m_pUserData->m_bZone == ZONE_MORADON
+			 && pUser->m_pUserData->m_bZone == ZONE_MORADON))
+	{
+		SendGmFeedback("Farkli ulkeyle ticaret sadece Moradon'da yapilabilir.");
 		goto fail_return;
+	}
 
 	m_dMykoTicaretIstekZamani        = TimeGet();
 	pUser->m_dMykoTicaretIstekZamani = m_dMykoTicaretIstekZamani;

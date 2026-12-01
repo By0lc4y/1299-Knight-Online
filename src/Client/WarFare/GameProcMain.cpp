@@ -8651,10 +8651,12 @@ void CGameProcMain::MykoTicaretIste(CPlayerOther* pOPC, bool bMesajVer)
 		return;
 
 	if (s_pPlayer->Nation() != pOPC->Nation() && !s_pPlayer->m_InfoExt.bCanTradeWithOtherNation
-		&& CMagicSkillMng::MykoDengeAl(MykoDenge::TICARET_KARSI_ULKE) < 0.5)
+		&& CMagicSkillMng::MykoDengeAl(MykoDenge::TICARET_KARSI_ULKE) < 0.5
+		&& !(CMagicSkillMng::MykoDengeAl(MykoDenge::MORADON_KARSI_TICARET) >= 0.5
+			 && s_pPlayer->m_InfoExt.iZoneCur == ZONE_MORADON))
 	{
 		if (bMesajVer)
-			MsgOutput("Sadece kendi ulkenden oyuncularla ticaret yapabilirsin.", 0xffff8080);
+			MsgOutput("Farkli ulkeden oyuncuyla ticaret sadece Moradon'da yapilabilir.", 0xffff8080);
 		return;
 	}
 

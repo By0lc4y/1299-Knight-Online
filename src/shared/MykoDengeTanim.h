@@ -228,7 +228,11 @@
 	X(LEVELUP_FX_ELMORAD, "09 Level up", "El Morad level up efekt no (fx.tbl)", "Orijinal 10018.", 10018, 1, 999999, \
 		1)                                                                                                           \
 	X(LEVELUP_MESAJ, "09 Level up", "Level up sohbet mesaji (1 / 0)", "Seviye atlayinca sohbette sari yazi.", 1, 0, \
-		1, 1)
+		1, 1)                                                                                                        \
+	X(MORADON_KARSI_PARTI, "08 Ticaret ve pazar", "Moradon'da Karus + El Morad parti kurabilir (1 / 0)",           \
+		"Iki oyuncu da Moradon'dayken farkli ulkeden parti daveti gecer.", 1, 0, 1, 1)                             \
+	X(MORADON_KARSI_TICARET, "08 Ticaret ve pazar", "Moradon'da Karus + El Morad ticaret yapabilir (1 / 0)",       \
+		"Iki oyuncu da Moradon'dayken farkli ulkeden ticaret (trade) gecer.", 1, 0, 1, 1)
 
 namespace MykoDenge
 {
