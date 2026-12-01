@@ -199,7 +199,40 @@
 	X(C_OK_UCUS_HIZI, "07 Zamanlama (oyun)", "Ok ucus hizi (%)",                                                     \
 		"Ok skillerinde okun hedefe ucus hizi. 100 = orijinal, Myko 85.", 85, 10, 500, 1)                             \
 	X(C_IGNITION_HIZ, "07 Zamanlama (oyun)", "Ignition hizi (%)", "Mage Ignition diger skillerden bu kadar hizli. "  \
-		"Myko 130.", 130, 25, 400, 1)
+		"Myko 130.", 130, 25, 400, 1)                                                                                    \
+	/* ---------------- 08 Ticaret ve pazar ---------------- */                                                    \
+	X(TICARET_ACIK, "08 Ticaret ve pazar", "Oyuncular arasi ticaret (trade) acik (1 / 0)",                         \
+		"0 yapilirsa kimse kimseye ticaret istegi gonderemez.", 1, 0, 1, 1)                                         \
+	X(TICARET_SAG_TIK, "08 Ticaret ve pazar", "Secili oyuncuya sag tik = ticaret istegi (1 / 0)",                 \
+		"Once oyuncuyu sol tikla secin, sonra uzerine sag tiklayin. Komut listesindeki Trade de calisir.", 1, 0, 1, \
+		1)                                                                                                           \
+	X(TICARET_MESAFE, "08 Ticaret ve pazar", "Ticaret icin en fazla mesafe (metre)",                               \
+		"Yakindan ticaret isteginde iki oyuncu arasi en fazla bu kadar olabilir. Orijinal yaklasik 7.", 10, 2, 100,  \
+		1)                                                                                                           \
+	X(TICARET_KARSI_ULKE, "08 Ticaret ve pazar", "Karus ile El Morad ticaret yapabilir (1 / 0)",                   \
+		"Orijinal 0: sadece ayni ulke.", 0, 0, 1, 1)                                                                 \
+	X(PAZAR_ACIK, "08 Ticaret ve pazar", "Pazar (merchant) panosu acik (1 / 0)",                                   \
+		"Satis / alis panosu: esyani fiyatiyla ilana koyarsin, alici panodan ticaret istegi gonderir.", 1, 0, 1, 1) \
+	X(PAZAR_HER_YERDE, "08 Ticaret ve pazar", "Pazar panosu her yerden acilir (1 / 0)",                             \
+		"1: komut listesi > Trade > Merchant veya Y tusu ile her yerden. 0: sadece Inn Hostess > Sale.", 1, 0, 1,    \
+		1)                                                                                                           \
+	X(PAZAR_UZAK_UCRET, "08 Ticaret ve pazar", "Panodan uzaktan ticaret ucreti (gold)",                             \
+		"Panodaki ilana uzaktan ticaret istegi gonderen bu kadar gold oder. Orijinal 5000.", 5000, 0, 10000000, 0)  \
+	X(PAZAR_TUS_Y, "08 Ticaret ve pazar", "Y tusu pazar panosunu acar (1 / 0)", "", 1, 0, 1, 1)                     \
+	/* ---------------- 09 Level up ---------------- */                                                            \
+	X(LEVELUP_EFEKT, "09 Level up", "Level up efekti (1 / 0)", "Seviye atlayinca karakterin uzerinde efekt.", 1, 0, \
+		1, 1)                                                                                                        \
+	X(LEVELUP_FX_KARUS, "09 Level up", "Karus level up efekt no (fx.tbl)",                                         \
+		"Data\\fx.tbl icindeki efekt numarasi. Orijinal 10012. Bulunamazsa diger ulkenin efekti denenir.", 10012, 1, \
+		999999, 1)                                                                                                   \
+	X(LEVELUP_FX_ELMORAD, "09 Level up", "El Morad level up efekt no (fx.tbl)", "Orijinal 10018.", 10018, 1, 999999, \
+		1)                                                                                                           \
+	X(LEVELUP_MESAJ, "09 Level up", "Level up sohbet mesaji (1 / 0)", "Seviye atlayinca sohbette sari yazi.", 1, 0, \
+		1, 1)                                                                                                        \
+	X(MORADON_KARSI_PARTI, "08 Ticaret ve pazar", "Moradon'da Karus + El Morad parti kurabilir (1 / 0)",           \
+		"Iki oyuncu da Moradon'dayken farkli ulkeden parti daveti gecer.", 1, 0, 1, 1)                             \
+	X(MORADON_KARSI_TICARET, "08 Ticaret ve pazar", "Moradon'da Karus + El Morad ticaret yapabilir (1 / 0)",       \
+		"Iki oyuncu da Moradon'dayken farkli ulkeden ticaret (trade) gecer.", 1, 0, 1, 1)
 
 namespace MykoDenge
 {

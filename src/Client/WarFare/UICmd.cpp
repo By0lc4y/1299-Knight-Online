@@ -10,6 +10,7 @@
 #include "UITransactionDlg.h"
 #include "UIManager.h"
 #include "text_resources.h"
+#include "MagicSkillMng.h"
 
 #include <N3Base/N3UIButton.h>
 
@@ -125,7 +126,10 @@ bool CUICmd::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 			CPlayerOther* pUPC = CGameProcedure::s_pOPMgr->UPCGetByID(CGameBase::s_pPlayer->m_iIDTarget, true);
 
 			// 국가 체크
-			if (pUPC != nullptr && !CGameBase::s_pPlayer->IsHostileTarget(pUPC))
+			// myko: Moradon'da diger ulke de davet edilebilir (denge editoru: MORADON_KARSI_PARTI)
+			const bool bMoradon = CGameBase::s_pPlayer->m_InfoExt.iZoneCur == ZONE_MORADON
+								  && CMagicSkillMng::MykoDengeAl(MykoDenge::MORADON_KARSI_PARTI) >= 0.5;
+			if (pUPC != nullptr && (bMoradon || !CGameBase::s_pPlayer->IsHostileTarget(pUPC)))
 				CGameProcedure::s_pProcMain->MsgSend_PartyOrForceCreate(pUPC->IDString()); // 파티 초대하기..
 		}
 

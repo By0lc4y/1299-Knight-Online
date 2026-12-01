@@ -6198,7 +6198,10 @@ void CUser::PartyRequest(int memberid, bool bCreate)
 	if (pUser->m_sPartyIndex != -1)
 		goto fail_return;
 
-	if (m_pUserData->m_bNation != pUser->m_pUserData->m_bNation)
+	// myko: Moradon'da iki ulke parti kurabilir (denge editoru: MORADON_KARSI_PARTI)
+	if (m_pUserData->m_bNation != pUser->m_pUserData->m_bNation
+		&& !(MykoDenge::Al(MykoDenge::MORADON_KARSI_PARTI) >= 0.5 && m_pUserData->m_bZone == ZONE_MORADON
+			 && pUser->m_pUserData->m_bZone == ZONE_MORADON))
 	{
 		result = -3;
 		goto fail_return;
@@ -6608,15 +6611,44 @@ void CUser::ExchangeReq(char* pBuf)
 		goto fail_return;
 	}
 
+	// myko: denge editoru > 08 Ticaret ve pazar
+	if (MykoDenge::Al(MykoDenge::TICARET_ACIK) < 0.5)
+	{
+		SendGmFeedback("Ticaret bu sunucuda kapali.");
+		goto fail_return;
+	}
+
 	pUser = m_pMain->GetUserPtr(destid);
-	if (pUser == nullptr)
+	if (pUser == nullptr || pUser.get() == this)
 		goto fail_return;
 
-	if (pUser->m_sExchangeUser != -1)
-		goto fail_return;
+	// myko: yarim kalmis (cevapsiz / karsisi cikmis) ticaret kaydi ticareti sonsuza kadar kilitlemesin
+	MykoTicaretKaydiTemizle();
+	pUser->MykoTicaretKaydiTemizle();
 
-	if (pUser->m_pUserData->m_bNation != m_pUserData->m_bNation)
+	// Kendi eski cevapsiz istegimiz duruyorsa iptal et, yenisini gonder.
+	if (m_sExchangeUser != -1 && !m_bMykoTicaretBasladi)
+		ExchangeCancel();
+
+	if (m_sExchangeUser != -1 || pUser->m_sExchangeUser != -1)
+	{
+		SendGmFeedback(fmt::format("{} su an baska biriyle ticaret yapiyor.", pUser->m_pUserData->m_id));
 		goto fail_return;
+	}
+
+	if (pUser->m_pUserData->m_bNation != m_pUserData->m_bNation
+		&& MykoDenge::Al(MykoDenge::TICARET_KARSI_ULKE) < 0.5
+		&& !(MykoDenge::Al(MykoDenge::MORADON_KARSI_TICARET) >= 0.5 && m_pUserData->m_bZone == ZONE_MORADON
+			 && pUser->m_pUserData->m_bZone == ZONE_MORADON))
+	{
+		SendGmFeedback("Farkli ulkeyle ticaret sadece Moradon'da yapilabilir.");
+		goto fail_return;
+	}
+
+	m_dMykoTicaretIstekZamani        = TimeGet();
+	pUser->m_dMykoTicaretIstekZamani = m_dMykoTicaretIstekZamani;
+	m_bMykoTicaretBasladi            = false;
+	pUser->m_bMykoTicaretBasladi     = false;
 
 	m_sExchangeUser        = destid;
 	pUser->m_sExchangeUser = _socketId;
@@ -6659,6 +6691,8 @@ void CUser::ExchangeAgree(char* pBuf)
 	{
 		InitExchange(true);
 		pUser->InitExchange(true);
+		m_bMykoTicaretBasladi        = true;
+		pUser->m_bMykoTicaretBasladi = true;
 	}
 
 	SetByte(sendBuffer, WIZ_EXCHANGE, sendIndex);
@@ -6963,6 +6997,9 @@ void CUser::ExchangeCancel()
 
 void CUser::InitExchange(bool bStart)
 {
+	if (!bStart)
+		m_bMykoTicaretBasladi = false;
+
 	while (!m_ExchangeItemList.empty())
 	{
 		delete m_ExchangeItemList.front();
@@ -10791,6 +10828,13 @@ void CUser::MarketBBS(char* pBuf)
 	int index          = 0;
 	uint8_t subcommand = GetByte(pBuf, index);
 
+	// myko: denge editoru > 08 Ticaret ve pazar > Pazar panosu acik
+	if (MykoDenge::Al(MykoDenge::PAZAR_ACIK) < 0.5)
+	{
+		SendGmFeedback("Pazar panosu bu sunucuda kapali.");
+		return;
+	}
+
 	MarketBBSBuyPostFilter(); // Get rid of empty slots.
 	MarketBBSSellPostFilter();
 
@@ -11218,13 +11262,15 @@ void CUser::MarketBBSRemotePurchase(char* pBuf)
 	}
 
 	// Check if user has gold.
-	if (m_pUserData->m_iGold >= REMOTE_PURCHASE_PRICE)
+	// myko: ucret denge editorunden (PAZAR_UZAK_UCRET, orijinal REMOTE_PURCHASE_PRICE = 5000)
+	if (const int iUcret = static_cast<int>(std::lround(MykoDenge::Al(MykoDenge::PAZAR_UZAK_UCRET)));
+		m_pUserData->m_iGold >= iUcret)
 	{
-		CurrencyChange(m_pUserData->m_iGold, -REMOTE_PURCHASE_PRICE);
+		CurrencyChange(m_pUserData->m_iGold, -iUcret);
 
 		SetByte(sendBuffer, WIZ_GOLD_CHANGE, sendIndex);
 		SetByte(sendBuffer, GOLD_CHANGE_LOSE, sendIndex);
-		SetDWORD(sendBuffer, REMOTE_PURCHASE_PRICE, sendIndex);
+		SetDWORD(sendBuffer, iUcret, sendIndex);
 		SetDWORD(sendBuffer, m_pUserData->m_iGold, sendIndex);
 		Send(sendBuffer, sendIndex);
 
@@ -15232,6 +15278,31 @@ void CUser::SendMykoDenge()
 
 	SetByte(sendBuffer, static_cast<uint8_t>(adet), adetIndex);
 	Send(sendBuffer, sendIndex);
+}
+
+} // namespace Ebenezer
+
+namespace Ebenezer
+{
+
+// myko: m_sExchangeUser yarim kalmissa (karsi oyuncu cikmis, baska biriyle eslesmis ya da istege
+// 30 sn cevap gelmemis) kaydi sifirlar. Ticaret basladiysa (iki taraf kabul ettiyse) dokunmaz.
+void CUser::MykoTicaretKaydiTemizle()
+{
+	if (m_sExchangeUser == -1)
+		return;
+
+	auto pDiger = m_pMain->GetUserPtr(m_sExchangeUser);
+	if (pDiger == nullptr || pDiger->m_sExchangeUser != _socketId)
+	{
+		// karsi taraf yok: masaya konan gold geri verilir, kayit sifirlanir
+		m_sExchangeUser = -1;
+		ExchangeCancel();
+		return;
+	}
+
+	if (!m_bMykoTicaretBasladi && TimeGet() - m_dMykoTicaretIstekZamani > 30.0)
+		ExchangeCancel(); // iki tarafi da iptal eder ve istemcilere EXCHANGE_CANCEL gider
 }
 
 } // namespace Ebenezer

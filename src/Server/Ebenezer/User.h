@@ -98,6 +98,8 @@ public:
 	int16_t m_sExchangeUser              = -1; // 교환중인 유저
 	int m_iMykoTargetId                  = -1; // Myko: istemcide secili hedef (+dd icin)
 	uint8_t m_bExchangeOK                = 0;
+	bool m_bMykoTicaretBasladi           = false; // Myko: iki taraf ticareti kabul etti (pencere acik)
+	double m_dMykoTicaretIstekZamani     = 0.0;   // Myko: son ticaret isteginin zamani (30 sn cevapsiz -> iptal)
 
 	ItemList m_ExchangeItemList;
 	_ITEM_DATA m_MirrorItem[HAVE_MAX]       = {}; // 교환시 백업 아이템 리스트를 쓴다.
@@ -540,6 +542,7 @@ public:
 	bool ExecuteExchange();
 	void InitExchange(bool bStart);
 	void ExchangeCancel();
+	void MykoTicaretKaydiTemizle();
 	void ExchangeDecide();
 	void ExchangeAdd(char* pBuf);
 	void ExchangeAgree(char* pBuf);

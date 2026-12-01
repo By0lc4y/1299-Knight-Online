@@ -637,6 +637,10 @@ bozmaz; her satir tek bir seyi degistirir ve her satirin 'varsayilan' (orijinal 
                          satici / muhafiz / kapi hasar alir mi, kendi ulkenin NPC'sine vurulur mu.
    07 Zamanlama (oyun) : Okcu R otomatik oku, skill animasyon kilidi, birakma animasyonu, ok ucus hizi,
                          Ignition hizi. Bunlar oyun istemcisinde calisir (yeni KnightOnLine.exe gerekir).
+   08 Ticaret ve pazar : Oyuncular arasi ticaret (trade) ac / kapat, sag tik ile ticaret istegi, ticaret
+                         mesafesi, Karus - El Morad ticareti, pazar (merchant) panosu ac / kapat, panonun
+                         her yerden (Y tusu) acilmasi, panodan uzaktan ticaret ucreti.
+   09 Level up         : Level up efekti ac / kapat, efekt numaralari (fx.tbl), sohbet mesaji.
 
 5) Hesap makinesi (2. sekme)
    Saldiri, hedef AC ve skill % yazin: normal vurus / skill / ok icin en az - ortalama - en cok hasari
