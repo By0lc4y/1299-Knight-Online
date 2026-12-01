@@ -9,6 +9,7 @@
 #include "Extern.h"
 
 #include <shared/StringUtils.h>
+#include <shared-server/MykoDenge.h>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -2439,7 +2440,7 @@ float CNpc::FindEnemyExpand(int nRX, int nRZ, float fCompDis, int nType)
 				continue;
 
 			// 운영자 무시 (Myko: kule GM'ye de vurur)
-			if (pUser->m_byIsOP == AUTHORITY_MANAGER && m_tNpcType != NPC_GUARD_TOWER && m_tNpcType != NPC_GUARD_TOWER_NEW)
+			if (pUser->m_byIsOP == AUTHORITY_MANAGER && (!MykoDenge::Acik(MykoDenge::KULE_GM_VURUR) || (m_tNpcType != NPC_GUARD_TOWER && m_tNpcType != NPC_GUARD_TOWER_NEW)))
 				continue;
 
 			__Vector3 vUser;
@@ -3572,7 +3573,7 @@ int CNpc::LongAndMagicAttack()
 		}
 
 		// 운영자는 공격을 안하게..
-		if (pUser->m_byIsOP == AUTHORITY_MANAGER && m_tNpcType != NPC_GUARD_TOWER && m_tNpcType != NPC_GUARD_TOWER_NEW)
+		if (pUser->m_byIsOP == AUTHORITY_MANAGER && (!MykoDenge::Acik(MykoDenge::KULE_GM_VURUR) || (m_tNpcType != NPC_GUARD_TOWER && m_tNpcType != NPC_GUARD_TOWER_NEW)))
 		{
 			InitTarget();
 			m_NpcState = NPC_MOVING;
@@ -3608,6 +3609,10 @@ int CNpc::LongAndMagicAttack()
 		if (m_tNpcType == NPC_GUARD_TOWER || m_tNpcType == NPC_GUARD_TOWER_NEW)
 		{
 			SendMagicAttackResult(MAGIC_EFFECTING, m_iMagic1, pUser->m_iUserId);
+			// Myko: denge editorunde kule vurus araligi verildiyse o (ms)
+			const int iMykoAralik = MykoDenge::AlInt(MykoDenge::KULE_VURUS_ARALIGI_MS);
+			if (iMykoAralik > 0)
+				return std::clamp(iMykoAralik, 200, 10000);
 			return std::clamp<int>(m_sAttackDelay, 1000, 2000);
 		}
 
@@ -3940,6 +3945,12 @@ int CNpc::GetNFinalDamage(CNpc* pNpc)
 			break;
 	}
 
+	// Myko: mob > mob (kule, muhafiz) hasar carpani + kim kime vurur kurallari
+	if (pNpc->MykoHasarAlamaz(m_sNid + NPC_BAND, false))
+		return 0;
+	if (damage > 0)
+		damage = (int16_t) std::clamp<double>(damage * MykoDenge::Carpan(MykoDenge::NPC_NPC_CARPAN) + 0.5, 0, 30000);
+
 	return damage;
 }
 
@@ -4067,9 +4078,14 @@ int CNpc::GetFinalDamage(CUser* pUser, int /*type*/)
 	//	int16_t tt = (int16_t) pUser->m_byLevel;
 	//	Ac = kk + tt;
 
-	HitB           = (int) ((Hit * 200) / (Ac + 240));
+	// Myko: katsayilar denge editorunden (orijinal 200 / 240 / 2.6)
+	HitB           = (int16_t) std::clamp<double>(Hit * MykoDenge::Al(MykoDenge::NPC_SALDIRI_KATSAYI)
+													 / std::max(1.0, Ac + MykoDenge::Al(MykoDenge::NPC_AC_EK)),
+				  0.0, 30000.0);
 
-	int nMaxDamage = (int) (2.6 * m_sDamage);
+	int nMaxDamage = (int) (MykoDenge::Al(MykoDenge::NPC_MAX_KAT) * m_sDamage);
+	const float fMykoTaban    = static_cast<float>(MykoDenge::Al(MykoDenge::NPC_TABAN));
+	const float fMykoRastgele = static_cast<float>(MykoDenge::Al(MykoDenge::NPC_RASTGELE));
 
 	// 타격비 구하기
 	result         = GetHitRate(Attack / Avoid);
@@ -4099,10 +4115,10 @@ int CNpc::GetFinalDamage(CUser* pUser, int /*type*/)
 				break;
 			}
 
-			damage  = (int) (0.3f * myrand(0, damage));
-			damage += (int16_t) (0.85f * (float) HitB);
+			damage  = (int) (fMykoRastgele * myrand(0, damage));
+			damage += (int16_t) (fMykoTaban * (float) HitB);
 			//		damage = damage * 2;
-			damage  = (damage * 3) / 2;
+			damage  = (int16_t) std::min(30000.0, damage * MykoDenge::Al(MykoDenge::NPC_KRITIK_CARPAN));
 			break;
 
 		case SUCCESS:
@@ -4180,8 +4196,8 @@ int CNpc::GetFinalDamage(CUser* pUser, int /*type*/)
 				break;
 			}
 
-			damage  = (int) (0.3f * myrand(0, damage));
-			damage += (int16_t) (0.85f * (float) HitB);
+			damage  = (int) (fMykoRastgele * myrand(0, damage));
+			damage += (int16_t) (fMykoTaban * (float) HitB);
 			break;
 
 		default:
@@ -4197,6 +4213,15 @@ int CNpc::GetFinalDamage(CUser* pUser, int /*type*/)
 					  "npcId={} npcName={} damage={} maxDamage={}]",
 			m_sNid + NPC_BAND, m_sSid, m_strName, damage, nMaxDamage);
 		damage = nMaxDamage;
+	}
+
+	// Myko: mob vurus carpani (boss icin ek carpan)
+	if (damage > 0)
+	{
+		double carpan = MykoDenge::Carpan(MykoDenge::NPC_HASAR_CARPAN);
+		if (m_tNpcType == NPC_BOSS)
+			carpan *= MykoDenge::Carpan(MykoDenge::NPC_BOSS_HASAR_CARPAN);
+		damage = (int16_t) std::clamp<double>(damage * carpan + 0.5, 0, 30000);
 	}
 
 	// sungyong test
@@ -4490,6 +4515,10 @@ bool CNpc::SetDamage(int nAttackType, int nDamage, const char* sourceName, int u
 		return true;
 
 	if (nDamage < 0)
+		return true;
+
+	// Myko: denge editorunde hasar almaz denen NPC (kule, satici ...): hic hasar yazilmaz
+	if (MykoHasarAlamaz(uid, false))
 		return true;
 
 	// Npc의 포인터가 잘못된 경우에는 리턴..
@@ -5703,92 +5732,9 @@ void CNpc::IsUserInSight()
 
 uint8_t CNpc::GetHitRate(float rate)
 {
-	uint8_t result = FAIL;
-	int random     = myrand(1, 10000);
-
-	if (rate >= 5.0f)
-	{
-		if (random >= 1 && random <= 3500)
-			result = GREAT_SUCCESS;
-		else if (random >= 3501 && random <= 7500)
-			result = SUCCESS;
-		else if (random >= 7501 && random <= 9800)
-			result = NORMAL;
-	}
-	else if (rate >= 3.0f)
-	{
-		if (random >= 1 && random <= 2500)
-			result = GREAT_SUCCESS;
-		else if (random >= 2501 && random <= 6000)
-			result = SUCCESS;
-		else if (random >= 6001 && random <= 9600)
-			result = NORMAL;
-	}
-	else if (rate >= 2.0f)
-	{
-		if (random >= 1 && random <= 2000)
-			result = GREAT_SUCCESS;
-		else if (random >= 2001 && random <= 5000)
-			result = SUCCESS;
-		else if (random >= 5001 && random <= 9400)
-			result = NORMAL;
-	}
-	else if (rate >= 1.25f)
-	{
-		if (random >= 1 && random <= 1500)
-			result = GREAT_SUCCESS;
-		else if (random >= 1501 && random <= 4000)
-			result = SUCCESS;
-		else if (random >= 4001 && random <= 9200)
-			result = NORMAL;
-	}
-	else if (rate >= 0.8f)
-	{
-		if (random >= 1 && random <= 1000)
-			result = GREAT_SUCCESS;
-		else if (random >= 1001 && random <= 3000)
-			result = SUCCESS;
-		else if (random >= 3001 && random <= 9000)
-			result = NORMAL;
-	}
-	else if (rate >= 0.5f)
-	{
-		if (random >= 1 && random <= 800)
-			result = GREAT_SUCCESS;
-		else if (random >= 801 && random <= 2500)
-			result = SUCCESS;
-		else if (random >= 2501 && random <= 8000)
-			result = NORMAL;
-	}
-	else if (rate >= 0.33f)
-	{
-		if (random >= 1 && random <= 600)
-			result = GREAT_SUCCESS;
-		else if (random >= 601 && random <= 2000)
-			result = SUCCESS;
-		else if (random >= 2001 && random <= 7000)
-			result = NORMAL;
-	}
-	else if (rate >= 0.2f)
-	{
-		if (random >= 1 && random <= 400)
-			result = GREAT_SUCCESS;
-		else if (random >= 401 && random <= 1500)
-			result = SUCCESS;
-		else if (random >= 1501 && random <= 6000)
-			result = NORMAL;
-	}
-	else
-	{
-		if (random >= 1 && random <= 200)
-			result = GREAT_SUCCESS;
-		else if (random >= 201 && random <= 1000)
-			result = SUCCESS;
-		else if (random >= 1001 && random <= 5000)
-			result = NORMAL;
-	}
-
-	return result;
+	// Myko: isabet tablosu denge editorunden (MYKO_DENGE, kategori "01 Isabet tablosu").
+	// Varsayilan degerler orijinal tablonun aynisi.
+	return static_cast<uint8_t>(MykoDenge::Isabet(rate, myrand(1, 10000)));
 }
 
 bool CNpc::IsLevelCheck(int iLevel)
@@ -7429,6 +7375,43 @@ bool CNpc::Teleport()
 	SetUid(m_fCurX, m_fCurZ, m_sNid + NPC_BAND);
 
 	return true;
+}
+
+
+// Myko: denge editoru "06 Kim kime vurur" + "05 Guard Tower" kurallari.
+// attackerId: USER_BAND.. oyuncu, NPC_BAND.. NPC. alan = alan buyusu (Inferno, Blizzard ...).
+bool CNpc::MykoHasarAlamaz(int attackerId, bool alan) const
+{
+	const int tip       = m_tNpcType;
+	// canavar: K_MONSTER tipleri 0 (mob), 2 (etkinlik mobu, kardan adam), 3 (boss), 4 (zindan), 5 (tuzak), 6 (orc mage vb.)
+	const bool canavar  = tip == NPC_MONSTER || tip == NPC_EVENT || tip == NPC_BOSS || tip == NPC_DUNGEON_MONSTER
+						 || tip == NPC_TRAP_MONSTER || tip == NPC_UNK_6;
+	const bool kule     = tip == NPC_GUARD_TOWER || tip == NPC_GUARD_TOWER_NEW;
+	const bool muhafiz  = tip >= NPC_GUARD && tip <= NPC_GUARD_SUMMON;
+	// kapi / kristal / savas yapilari (anitlar 121-122, kamp kapisi 150)
+	const bool kapi     = (tip >= NPC_GATE && tip <= NPC_DESTROYED_ARTIFACT && !kule) || (tip >= NPC_ARTIFACT1 && tip <= NPC_ARTIFACT4)
+					  || tip == 121 || tip == 122 || tip == 150;
+
+	if (kule && !MykoDenge::Acik(MykoDenge::KULE_HASAR_ALIR))
+		return true;
+	if (muhafiz && !MykoDenge::Acik(MykoDenge::KURAL_MUHAFIZ_HASAR_ALIR))
+		return true;
+	if (kapi && !MykoDenge::Acik(MykoDenge::KURAL_KAPI_HASAR_ALIR))
+		return true;
+	if (!canavar && !kule && !muhafiz && !kapi && !MykoDenge::Acik(MykoDenge::KURAL_SERVIS_NPC_HASAR_ALIR))
+		return true;
+	if (alan && !canavar && MykoDenge::Acik(MykoDenge::KURAL_ALAN_SADECE_CANAVAR))
+		return true;
+
+	if (attackerId >= USER_BAND && attackerId < NPC_BAND && m_byGroup != 0
+		&& !MykoDenge::Acik(MykoDenge::KURAL_AYNI_ULKE_NPC))
+	{
+		CUser* pUser = m_pMain->GetUserPtr(attackerId - USER_BAND);
+		if (pUser != nullptr && pUser->m_bNation == m_byGroup)
+			return true;
+	}
+
+	return false;
 }
 
 } // namespace AIServer

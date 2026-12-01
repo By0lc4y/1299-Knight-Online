@@ -19,6 +19,7 @@ namespace KOSkillEditor
         public bool Names;                 // deger yerine ad goster (element / animasyon)
         public bool Anim;                  // deger = karakter animasyonu numarasi (e_Ani)
         public string ExtraTable, ExtraKey; // MAGIC disi myko tablosu (or. MYKO_SKILL_GECIKME)
+        public string[] Choices;           // secmeli deger (0, 1, ...) -> ad
         public bool Extra { get { return ExtraTable != null; } }
         public string DbTable { get { return Extra ? ExtraTable : TypeNo == 0 ? "MAGIC" : "MAGIC_TYPE" + TypeNo; } }
         public string DbKey { get { return Extra ? ExtraKey : TypeNo == 0 ? "MagicNum" : "iNum"; } }
@@ -27,7 +28,7 @@ namespace KOSkillEditor
         public long Raw(double shown) { return (long)Math.Round(shown * Scale) * Sign; }
         public string ShowText(long raw)
         {
-            if (Names) return SkillModel.NameOf(this, (int)raw);
+            if (Names || Choices != null) return SkillModel.NameOf(this, (int)raw);
             double v = Show(raw);
             return Scale == 1 ? v.ToString("0") : v.ToString("0.0");
         }
@@ -110,6 +111,9 @@ namespace KOSkillEditor
             // ---- animasyon (karakter) ----
             new Field { Key = "anim1", Label = "Hazirlama animasyonu", Group = "Karakter animasyonu", TypeNo = 0, TblCol = "iSelfAnimID1", Names = true, Anim = true,
                 Help = "Skill hazirlanirken (cast) karakterin oynadigi hareket. 'yok' = hareketsiz (aninda) skill: bu skiller hazirlama beklemez." },
+            new Field { Key = "animmod", Label = "Animasyon modu", Group = "Karakter animasyonu", TypeNo = 0, DbCol = "nMod", ExtraTable = "MYKO_SKILL_ANIM", ExtraKey = "nSkill",
+                Choices = new[] { "Otomatik (sureye gore)", "Sure 0 da olsa animasyon" },
+                Help = "Hazirlama suresi ile animasyonu birbirinden ayirir. 'Otomatik' = oyunun eski davranisi: hazirlama suresi 0 olunca hazirlama animasyonu hic oynamaz (or. mage 42 Fire Blade'de sadece kilic sallar). 'Sure 0 da olsa animasyon' = hazirlama suresi 0 iken de hazirlama animasyonu kendi hizinda oynar, hasar beklemeden gider; yani sureyi degistirmek skillin gorunusunu DEGISTIRMEZ. Hazirlama suresini 0 yaptiginizda editor bunu kendisi secer. Oyuna yeni KnightOnLine.exe ve sunucuyu yeniden baslatma (ya da +ayar_yenile) ile gecer." },
             new Field { Key = "anim2", Label = "Birakma animasyonu", Group = "Karakter animasyonu", TypeNo = 0, TblCol = "iSelfAnimID2", Names = true, Anim = true,
                 Help = "Skill ciktigi anda oynayan hareket. Bu hareket bitmeden sonraki skill cikmaz (R / W / S ile kesilebilir)." },
             new Field { Key = "t1act1", Label = "Kombo hareketi 1", Group = "Karakter animasyonu", TypeNo = 1, TblCol = "iAct1", Names = true, Anim = true, Help = "Yakin dovus skillinin 1. vurus hareketi." },
@@ -172,7 +176,11 @@ namespace KOSkillEditor
 
         public static Field Get(string key) { return Fields.First(f => f.Key == key); }
 
-        public static string NameOf(Field f, int v) { return f.Anim ? AnimName(v) : ElementName(v); }
+        public static string NameOf(Field f, int v)
+        {
+            if (f.Choices != null) return v >= 0 && v < f.Choices.Length ? f.Choices[v] : v.ToString();
+            return f.Anim ? AnimName(v) : ElementName(v);
+        }
 
         // Karakter animasyonlari (istemci GameDef.h e_Ani)
         public static readonly Dictionary<int, string> AnimNames = BuildAnimNames();
@@ -329,6 +337,17 @@ namespace KOSkillEditor
                         else if (ById.TryGetValue(id, out s)) s.Db["gecikme"] = ms;
                     }
 
+                // myko: skill animasyon modu (0 = otomatik). Sunucu da acilirken bu tabloyu olusturur.
+                using (var cmd = new SqlCommand(AnimTableSql, c)) cmd.ExecuteNonQuery();
+                foreach (var s in Skills) s.Db["animmod"] = 0;
+                using (var cmd = new SqlCommand("SELECT nSkill, nMod FROM MYKO_SKILL_ANIM", c))
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read())
+                    {
+                        Skill s;
+                        if (ById.TryGetValue((int)ToLong(r[0]), out s)) s.Db["animmod"] = ToLong(r[1]);
+                    }
+
                 for (int t = 1; t <= 4; t++)
                 {
                     var fs = Fields.Where(f => f.TypeNo == t && f.DbCol != null).ToList();
@@ -405,6 +424,7 @@ namespace KOSkillEditor
 
         public const int DefaultDelayMs = 1000;
         public int GlobalDelayMs = DefaultDelayMs;
+        const string AnimTableSql = "IF OBJECT_ID('dbo.MYKO_SKILL_ANIM', 'U') IS NULL CREATE TABLE dbo.MYKO_SKILL_ANIM (nSkill int NOT NULL PRIMARY KEY, nMod int NOT NULL)";
         const string DelayTableSql = "IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NULL CREATE TABLE dbo.MYKO_SKILL_GECIKME (nSkill int NOT NULL PRIMARY KEY, nGecikme int NOT NULL)";
 
         // Genel skill arasi bekleme (ms), hemen yazar.
@@ -428,7 +448,8 @@ namespace KOSkillEditor
         // ---------------- kontrol ----------------
         public string Check(Field f, long raw)
         {
-            if (f.Extra && (raw < 0 || raw > 10000)) return f.Label + ": 0 ile 10 sn arasinda olmali";
+            if (f.Choices != null && (raw < 0 || raw >= f.Choices.Length)) return f.Label + ": gecersiz secim";
+            if (f.Extra && f.Choices == null && (raw < 0 || raw > 10000)) return f.Label + ": 0 ile 10 sn arasinda olmali";
             if (f.DbCol != null && ConnectionString != null)
             {
                 Dictionary<string, string> d; string ty;
@@ -578,6 +599,10 @@ namespace KOSkillEditor
                     // 0.3 sn'ye doner (sunucu bir sonraki acilista varsayilanlari yeniden yazar).
                     using (var cmd = new SqlCommand("IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NOT NULL DELETE FROM MYKO_SKILL_GECIKME" +
                         (ids != null ? " WHERE nSkill > 0 AND nSkill IN (" + (ids.Count == 0 ? "-1" : string.Join(",", ids)) + ")" : ""), c, tr))
+                        rows += cmd.ExecuteNonQuery();
+                    // animasyon modu: otomatige doner
+                    using (var cmd = new SqlCommand("IF OBJECT_ID('dbo.MYKO_SKILL_ANIM', 'U') IS NOT NULL DELETE FROM MYKO_SKILL_ANIM" +
+                        (ids != null ? " WHERE nSkill IN (" + (ids.Count == 0 ? "-1" : string.Join(",", ids)) + ")" : ""), c, tr))
                         rows += cmd.ExecuteNonQuery();
                     tr.Commit();
                     parts.Add(any ? "sunucu: " + rows + " satir geri alindi" : "sunucuda yedek yok (hic kaydedilmemis, zaten orijinal)");

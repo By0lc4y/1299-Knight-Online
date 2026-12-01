@@ -557,6 +557,8 @@ public:
 	void ChangeTarget(int nAttackType, CUser* pUser);
 	void ChangeNTarget(CNpc* pNpc);
 	int GetFinalDamage(CUser* pUser, int type = 1);
+	// Myko: denge editorundeki kurallara gore bu NPC bu saldirgandan hasar alamaz mi
+	bool MykoHasarAlamaz(int attackerId, bool alan) const;
 	int GetNFinalDamage(CNpc* pNpc);
 	uint8_t GetHitRate(float rate);
 	bool ResetPath();

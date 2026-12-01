@@ -6,6 +6,7 @@
 #include "AIServerApp.h"
 #include "User.h"
 
+#include <shared-server/MykoDenge.h>
 #include <spdlog/spdlog.h>
 
 namespace AIServer
@@ -596,6 +597,10 @@ int16_t CMagicProcess::GetMagicDamage(
 		|| pNpc->m_tNpcType == NPC_GATE_LEVER || pNpc->m_tNpcType == NPC_SPECIAL_GATE)
 		return 0;
 
+	// Myko: denge editoru "kim kime vurur"
+	if (m_pSrcUser != nullptr && pNpc->MykoHasarAlamaz(m_pSrcUser->m_iUserId + USER_BAND, false))
+		return 0;
+
 	//result = m_pSrcUser->GetHitRate(m_pSrcUser->m_fHitrate / pNpc->m_sEvadeRate );
 	result = SUCCESS;
 
@@ -637,13 +642,16 @@ int16_t CMagicProcess::GetMagicDamage(
 				break;
 		}
 
-		total_hit = (total_hit * (dexpoint + 20)) / 170;
+		// Myko: katsayilar denge editorunden (orijinal zeka + 20 / 170)
+		total_hit = static_cast<int>(total_hit * (dexpoint + MykoDenge::Al(MykoDenge::PVE_BUYU_ZEKA_EK))
+									 / std::max(1.0, MykoDenge::Al(MykoDenge::PVE_BUYU_ZEKA_BOLEN)));
 
 		// Myko: yuksek direnc hasari eksiye cevirip mobu iyilestirmesin (bosslar).
+		const int iMykoDirencSiniri = MykoDenge::AlInt(MykoDenge::PVE_BUYU_DIREN_SINIRI);
 		if (total_r < 0)
 			total_r = 0;
-		else if (total_r > MYKO_NPC_RESIST_CAP)
-			total_r = MYKO_NPC_RESIST_CAP;
+		else if (total_r > iMykoDirencSiniri)
+			total_r = iMykoDirencSiniri;
 
 		if (total_hit < 0)
 		{
@@ -651,12 +659,20 @@ int16_t CMagicProcess::GetMagicDamage(
 			bSign     = false;
 		}
 
-		damage = static_cast<int16_t>(total_hit - (0.7f * total_hit * total_r / 200));
+		const double dTaban  = MykoDenge::Al(MykoDenge::PVE_BUYU_TABAN);
+		const double dDiren  = MykoDenge::Al(MykoDenge::PVE_BUYU_DIREN_ETKI);
+		const double dRastge = MykoDenge::Al(MykoDenge::PVE_BUYU_RASTGELE);
+		damage = static_cast<int16_t>(std::clamp<double>(total_hit - (dTaban * total_hit * total_r / 200), 0, 30000));
 		random = myrand(0, damage);
-		damage = static_cast<int16_t>(
-			(0.7f * (total_hit - (0.9f * total_hit * total_r / 200))) + 0.2f * random);
+		damage = static_cast<int16_t>(std::clamp<double>(
+			(dTaban * (total_hit - (dDiren * total_hit * total_r / 200))) + dRastge * random, 0, 30000));
 		//		damage = damage + (3 * righthand_damage);
 		damage = damage + righthand_damage;
+
+		// Myko: buyu carpani + en az / en cok (hasar buyusu ise)
+		if (!bSign)
+			damage = static_cast<int16_t>(MykoDenge::Uygula(damage, MykoDenge::Carpan(MykoDenge::PVE_BUYU_CARPAN),
+				MykoDenge::PVE_MIN_HASAR, MykoDenge::PVE_MAX_HASAR));
 	}
 	else
 	{
@@ -879,6 +895,10 @@ void CMagicProcess::AreaAttackDamage(int magictype, int rx, int rz, int magicid,
 			continue;
 
 		if (m_pSrcUser->m_bNation == pNpc->m_byGroup)
+			continue;
+
+		// Myko: denge editoru "alan skilleri sadece canavara" + hasar almayan NPC'ler (kule, satici ...)
+		if (magictype != 4 && pNpc->MykoHasarAlamaz(m_pSrcUser->m_iUserId + USER_BAND, true))
 			continue;
 
 		vEnd.Set(pNpc->m_fCurX, pNpc->m_fCurY, pNpc->m_fCurZ);

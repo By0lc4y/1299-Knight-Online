@@ -31,6 +31,7 @@ jobs:
         dotnet build tools/KOHarita3D/KOHarita3D.csproj -c Release
         dotnet build tools/KOSkillEditor/KOSkillEditor.csproj -c Release
         dotnet build tools/KOUpgradeEditor/KOUpgradeEditor.csproj -c Release
+        dotnet build tools/KODengeEditor/KODengeEditor.csproj -c Release
 
     - name: Paketle
       shell: pwsh
@@ -63,7 +64,7 @@ jobs:
     - name: Zip dosyalarini hazirla
       shell: pwsh
       run: |
-        New-Item -ItemType Directory -Force surum, editor, harita3d, skilleditor, upgradeeditor | Out-Null
+        New-Item -ItemType Directory -Force surum, editor, harita3d, skilleditor, upgradeeditor, dengeeditor | Out-Null
         Compress-Archive -Path paket/sunucu, paket/db -DestinationPath surum/myko-sunucu.zip
         Compress-Archive -Path paket/client/* -DestinationPath surum/myko-oyun-exe.zip
         Copy-Item tools/KOEditor/bin/Release/net451/KOEditor.exe editor/
@@ -84,9 +85,14 @@ jobs:
         Copy-Item tools/KOUpgradeEditor/bin/Release/net451/KOUpgradeEditor.exe.config upgradeeditor/ -ErrorAction SilentlyContinue
         Copy-Item tools/KOUpgradeEditor/BENIOKU.txt upgradeeditor/
         Compress-Archive -Path upgradeeditor/* -DestinationPath surum/myko-upgrade-editoru.zip
+        # Denge editoru ayri zip (hasar formulleri, isabet, kule, kim kime vurur, zamanlama)
+        Copy-Item tools/KODengeEditor/bin/Release/net451/KODengeEditor.exe dengeeditor/
+        Copy-Item tools/KODengeEditor/bin/Release/net451/KODengeEditor.exe.config dengeeditor/ -ErrorAction SilentlyContinue
+        Copy-Item tools/KODengeEditor/BENIOKU.txt dengeeditor/
+        Compress-Archive -Path dengeeditor/* -DestinationPath surum/myko-denge-editoru.zip
         Copy-Item docs/GM_Komutlari.txt surum/
         # Indirilen dosyalarin bu derlemeden geldigini kontrol etmek icin SHA256 ozetleri
-        Get-ChildItem paket/client/*.exe, paket/sunucu/*.exe, editor/*.exe, harita3d/*.exe, skilleditor/*.exe, upgradeeditor/*.exe, surum/*.zip |
+        Get-ChildItem paket/client/*.exe, paket/sunucu/*.exe, editor/*.exe, harita3d/*.exe, skilleditor/*.exe, upgradeeditor/*.exe, dengeeditor/*.exe, surum/*.zip |
           ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
           Set-Content -Encoding ascii surum/SHA256.txt
         Get-Content surum/SHA256.txt
@@ -102,4 +108,4 @@ jobs:
         git push origin :refs/tags/son-surum || true
         gh release create son-surum surum/* --target "$GITHUB_SHA" --latest \
           --title "Myko son surum (${GITHUB_SHA::7})" \
-          --notes "Her main guncellemesinde otomatik yenilenir. myko-sunucu.zip: sunucu exe'leri + MAP/QUESTS + db scriptleri. myko-oyun-exe.zip: temiz KnightOnLine.exe (oyun verisi icermez). myko-editor.zip: karakter/drop editoru. myko-harita3d.zip: 3D harita editoru (exe + web klasoru). myko-skill-editoru.zip: skill hasar / sure / TBL editoru. myko-upgrade-editoru.zip: upgrade oran editoru. GM_Komutlari.txt: GM komut listesi."
+          --notes "Her main guncellemesinde otomatik yenilenir. myko-sunucu.zip: sunucu exe'leri + MAP/QUESTS + db scriptleri. myko-oyun-exe.zip: temiz KnightOnLine.exe (oyun verisi icermez). myko-editor.zip: karakter/drop editoru. myko-harita3d.zip: 3D harita editoru (exe + web klasoru). myko-skill-editoru.zip: skill hasar / sure / TBL editoru. myko-upgrade-editoru.zip: upgrade oran editoru. myko-denge-editoru.zip: hasar / isabet / kule / kim kime vurur / zamanlama editoru. GM_Komutlari.txt: GM komut listesi."

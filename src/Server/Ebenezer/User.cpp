@@ -12,6 +12,7 @@
 #include <shared/packets.h>
 #include <shared/StringUtils.h>
 
+#include <shared-server/MykoDenge.h>
 #include <spdlog/spdlog.h>
 #include <spdlog/fmt/ranges.h>
 
@@ -3196,92 +3197,8 @@ void CUser::RequestNpcIn(char* pBuf)
 
 uint8_t CUser::GetHitRate(float rate)
 {
-	uint8_t result = FAIL;
-	int random     = myrand(1, 10000);
-
-	if (rate >= 5.0f)
-	{
-		if (random >= 1 && random <= 3500)
-			result = GREAT_SUCCESS;
-		else if (random >= 3501 && random <= 7500)
-			result = SUCCESS;
-		else if (random >= 7501 && random <= 9800)
-			result = NORMAL;
-	}
-	else if (rate >= 3.0f)
-	{
-		if (random >= 1 && random <= 2500)
-			result = GREAT_SUCCESS;
-		else if (random >= 2501 && random <= 6000)
-			result = SUCCESS;
-		else if (random >= 6001 && random <= 9600)
-			result = NORMAL;
-	}
-	else if (rate >= 2.0f)
-	{
-		if (random >= 1 && random <= 2000)
-			result = GREAT_SUCCESS;
-		else if (random >= 2001 && random <= 5000)
-			result = SUCCESS;
-		else if (random >= 5001 && random <= 9400)
-			result = NORMAL;
-	}
-	else if (rate >= 1.25f)
-	{
-		if (random >= 1 && random <= 1500)
-			result = GREAT_SUCCESS;
-		else if (random >= 1501 && random <= 4000)
-			result = SUCCESS;
-		else if (random >= 4001 && random <= 9200)
-			result = NORMAL;
-	}
-	else if (rate >= 0.8f)
-	{
-		if (random >= 1 && random <= 1000)
-			result = GREAT_SUCCESS;
-		else if (random >= 1001 && random <= 3000)
-			result = SUCCESS;
-		else if (random >= 3001 && random <= 9000)
-			result = NORMAL;
-	}
-	else if (rate >= 0.5f)
-	{
-		if (random >= 1 && random <= 800)
-			result = GREAT_SUCCESS;
-		else if (random >= 801 && random <= 2500)
-			result = SUCCESS;
-		else if (random >= 2501 && random <= 8000)
-			result = NORMAL;
-	}
-	else if (rate >= 0.33f)
-	{
-		if (random >= 1 && random <= 600)
-			result = GREAT_SUCCESS;
-		else if (random >= 601 && random <= 2000)
-			result = SUCCESS;
-		else if (random >= 2001 && random <= 7000)
-			result = NORMAL;
-	}
-	else if (rate >= 0.2f)
-	{
-		if (random >= 1 && random <= 400)
-			result = GREAT_SUCCESS;
-		else if (random >= 401 && random <= 1500)
-			result = SUCCESS;
-		else if (random >= 1501 && random <= 6000)
-			result = NORMAL;
-	}
-	else
-	{
-		if (random >= 1 && random <= 200)
-			result = GREAT_SUCCESS;
-		else if (random >= 201 && random <= 1000)
-			result = SUCCESS;
-		else if (random >= 1001 && random <= 5000)
-			result = NORMAL;
-	}
-
-	return result;
+	// Myko: isabet tablosu denge editorunden (MYKO_DENGE, "01 Isabet tablosu"). Varsayilan = orijinal tablo.
+	return static_cast<uint8_t>(MykoDenge::Isabet(rate, myrand(1, 10000)));
 }
 
 // 착용한 아이템의 값(타격률, 회피율, 데미지)을 구한다.
@@ -3504,8 +3421,12 @@ int16_t CUser::GetDamage(int tid, int magicid)
 	if (pTUser == nullptr || pTUser->m_bResHpType == USER_DEAD)
 		return -1;
 
-	temp_ac    = pTUser->m_sTotalAc + pTUser->m_sACAmount;                      // 표시
-	temp_hit_B = (m_sTotalHit * m_bAttackAmount * 200 / 100) / (temp_ac + 240); // 표시
+	temp_ac    = pTUser->m_sTotalAc + pTUser->m_sACAmount; // 표시
+	// Myko: katsayilar denge editorunden (orijinal 200 / 240)
+	temp_hit_B = static_cast<int16_t>(std::clamp<double>(
+		(m_sTotalHit * m_bAttackAmount * MykoDenge::Al(MykoDenge::PVP_SALDIRI_KATSAYI) / 100)
+			/ std::max(1.0, temp_ac + MykoDenge::Al(MykoDenge::PVP_AC_EK)),
+		0.0, 30000.0)); // 표시
 
 	// Skill/Arrow hit.
 	if (magicid > 0)
@@ -3592,15 +3513,19 @@ int16_t CUser::GetDamage(int tid, int magicid)
 			{
 				random = myrand(0, temp_hit);
 				if (pTable->Type1 == 1)
-					damage = static_cast<int16_t>((temp_hit + 0.3f * random) + 0.99f);
+					damage = static_cast<int16_t>(std::min(30000.0,
+						(temp_hit + MykoDenge::Al(MykoDenge::PVP_SKILL_RASTGELE) * random) + 0.99));
 				else
-					damage = static_cast<int16_t>(((temp_hit * 0.6f) + 1.0f * random) + 0.99f);
+					damage = static_cast<int16_t>(std::min(30000.0, ((temp_hit * MykoDenge::Al(MykoDenge::PVP_OK_TABAN))
+																	+ MykoDenge::Al(MykoDenge::PVP_OK_RASTGELE) * random)
+																	+ 0.99));
 			}
 			// Normal Hit.
 			else
 			{
 				random = myrand(0, temp_hit_B);
-				damage = static_cast<int16_t>((0.85f * temp_hit_B) + 0.3f * random);
+				damage = static_cast<int16_t>(std::min(30000.0, (MykoDenge::Al(MykoDenge::PVP_NORMAL_TABAN) * temp_hit_B)
+																+ MykoDenge::Al(MykoDenge::PVP_NORMAL_RASTGELE) * random));
 			}
 
 			break;
@@ -3613,7 +3538,15 @@ int16_t CUser::GetDamage(int tid, int magicid)
 	damage = GetMagicDamage(damage, tid); // 2. Magical item damage....
 	damage = GetACDamage(damage, tid);    // 3. Additional AC calculation....
 										  //	damage = damage / 2;	// 성래씨 추가 요청!!!!
-	damage = damage / 3;                  // 성래씨 추가 요청!!!!
+	// Myko: son bolen (orijinal 3) + PvP carpanlari, en az / en cok (denge editoru)
+	damage = static_cast<int16_t>(damage / std::max(0.1, MykoDenge::Al(MykoDenge::PVP_BOLEN)));
+	{
+		MykoDenge::Anahtar carpan = MykoDenge::PVP_NORMAL_CARPAN;
+		if (magicid > 0 && pTable != nullptr)
+			carpan = pTable->Type1 == 1 ? MykoDenge::PVP_SKILL_CARPAN : MykoDenge::PVP_OK_CARPAN;
+		damage = static_cast<int16_t>(MykoDenge::Uygula(
+			damage, MykoDenge::Carpan(carpan), MykoDenge::PVP_MIN_HASAR, MykoDenge::PVP_MAX_HASAR));
+	}
 
 	return damage;
 }
@@ -3681,8 +3614,9 @@ int16_t CUser::GetMagicDamage(int damage, int tid)
 
 	if (m_bMagicTypeRightHand > 0 && m_bMagicTypeRightHand < 5)
 	{
-		if (total_r > 200)
-			total_r = 200;
+		const int iMykoSinir = MykoDenge::AlInt(MykoDenge::PVP_ELEMENT_DIREN_SINIRI);
+		if (total_r > iMykoSinir)
+			total_r = iMykoSinir;
 
 		temp_damage = m_sMagicAmountRightHand - m_sMagicAmountRightHand * total_r / 200;
 		damage      = damage + temp_damage;
@@ -3747,8 +3681,9 @@ int16_t CUser::GetMagicDamage(int damage, int tid)
 
 	if (m_bMagicTypeLeftHand > 0 && m_bMagicTypeLeftHand < 5)
 	{
-		if (total_r > 200)
-			total_r = 200;
+		const int iMykoSinir = MykoDenge::AlInt(MykoDenge::PVP_ELEMENT_DIREN_SINIRI);
+		if (total_r > iMykoSinir)
+			total_r = iMykoSinir;
 
 		temp_damage = m_sMagicAmountLeftHand - m_sMagicAmountLeftHand * total_r / 200;
 		damage      = damage + temp_damage;
@@ -3772,6 +3707,9 @@ int16_t CUser::GetACDamage(int damage, int tid)
 	if (pTUser == nullptr || pTUser->m_bResHpType == USER_DEAD)
 		return damage;
 
+	// Myko: silah direnci boleni denge editorunden (orijinal 200)
+	const int iMykoSilahBolen = std::max(1, MykoDenge::AlInt(MykoDenge::PVP_SILAH_DIREN_BOLEN));
+
 	if (m_pUserData->m_sItemArray[RIGHTHAND].nNum != 0)
 	{
 		pRightHand = m_pMain->m_ItemTableMap.GetData(m_pUserData->m_sItemArray[RIGHTHAND].nNum);
@@ -3781,27 +3719,27 @@ int16_t CUser::GetACDamage(int damage, int tid)
 			switch (pRightHand->Kind / 10)
 			{
 				case WEAPON_DAGGER:
-					damage -= damage * pTUser->m_sDaggerR / 200;
+					damage -= damage * pTUser->m_sDaggerR / iMykoSilahBolen;
 					break;
 
 				case WEAPON_SWORD:
-					damage -= damage * pTUser->m_sSwordR / 200;
+					damage -= damage * pTUser->m_sSwordR / iMykoSilahBolen;
 					break;
 
 				case WEAPON_AXE:
-					damage -= damage * pTUser->m_sAxeR / 200;
+					damage -= damage * pTUser->m_sAxeR / iMykoSilahBolen;
 					break;
 
 				case WEAPON_MACE:
-					damage -= damage * pTUser->m_sMaceR / 200;
+					damage -= damage * pTUser->m_sMaceR / iMykoSilahBolen;
 					break;
 
 				case WEAPON_SPEAR:
-					damage -= damage * pTUser->m_sSpearR / 200;
+					damage -= damage * pTUser->m_sSpearR / iMykoSilahBolen;
 					break;
 
 				case WEAPON_BOW:
-					damage -= damage * pTUser->m_sBowR / 200;
+					damage -= damage * pTUser->m_sBowR / iMykoSilahBolen;
 					break;
 
 				default:
@@ -3822,27 +3760,27 @@ int16_t CUser::GetACDamage(int damage, int tid)
 			switch (pLeftHand->Kind / 10)
 			{
 				case WEAPON_DAGGER:
-					damage -= damage * pTUser->m_sDaggerR / 200;
+					damage -= damage * pTUser->m_sDaggerR / iMykoSilahBolen;
 					break;
 
 				case WEAPON_SWORD:
-					damage -= damage * pTUser->m_sSwordR / 200;
+					damage -= damage * pTUser->m_sSwordR / iMykoSilahBolen;
 					break;
 
 				case WEAPON_AXE:
-					damage -= damage * pTUser->m_sAxeR / 200;
+					damage -= damage * pTUser->m_sAxeR / iMykoSilahBolen;
 					break;
 
 				case WEAPON_MACE:
-					damage -= damage * pTUser->m_sMaceR / 200;
+					damage -= damage * pTUser->m_sMaceR / iMykoSilahBolen;
 					break;
 
 				case WEAPON_SPEAR:
-					damage -= damage * pTUser->m_sSpearR / 200;
+					damage -= damage * pTUser->m_sSpearR / iMykoSilahBolen;
 					break;
 
 				case WEAPON_BOW:
-					damage -= damage * pTUser->m_sBowR / 200;
+					damage -= damage * pTUser->m_sBowR / iMykoSilahBolen;
 					break;
 
 				default:
@@ -15242,6 +15180,58 @@ void CUser::SendMykoSettings()
 		i += adet;
 	}
 	while (i < liste.size());
+
+	// type 7: skill animasyon modu listesi, parca parca: uint8 ilk parca mi, uint8 adet, adet x (uint32 skill, uint8 mod)
+	std::vector<std::pair<int, int>> animListe;
+	MykoGm::SkillAnimModes(animListe);
+	i = 0;
+	do
+	{
+		char listBuffer[16 + ParcaAdet * 5] {};
+		size_t adet = std::min(ParcaAdet, animListe.size() - i);
+		sendIndex   = 0;
+		SetByte(listBuffer, WIZ_MYKO_SETTINGS, sendIndex);
+		SetByte(listBuffer, 7, sendIndex);
+		SetByte(listBuffer, i == 0 ? 1 : 0, sendIndex);
+		SetByte(listBuffer, static_cast<uint8_t>(adet), sendIndex);
+		for (size_t k = 0; k < adet; k++)
+		{
+			SetDWORD(listBuffer, static_cast<uint32_t>(animListe[i + k].first), sendIndex);
+			SetByte(listBuffer, static_cast<uint8_t>(animListe[i + k].second), sendIndex);
+		}
+		Send(listBuffer, sendIndex);
+		i += adet;
+	}
+	while (i < animListe.size());
+
+	SendMykoDenge();
+}
+
+// myko: WIZ_MYKO_SETTINGS type 6 = denge editorunun istemciye giden degerleri (07 Zamanlama).
+//   uint8 adet, adet x (uint16 sira no (shared/MykoDengeTanim.h), int32 deger x 100)
+void CUser::SendMykoDenge()
+{
+	char sendBuffer[16 + MykoDenge::ADET * 6] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, WIZ_MYKO_SETTINGS, sendIndex);
+	SetByte(sendBuffer, 6, sendIndex);
+	int adetIndex = sendIndex;
+	SetByte(sendBuffer, 0, sendIndex);
+
+	int adet = 0;
+	for (int k = 0; k < MykoDenge::ADET; k++)
+	{
+		if (!MykoDenge::TanimAl(k).Istemci)
+			continue;
+		SetShort(sendBuffer, k, sendIndex);
+		SetDWORD(sendBuffer,
+			static_cast<uint32_t>(static_cast<int32_t>(std::lround(MykoDenge::Al(static_cast<MykoDenge::Anahtar>(k)) * 100.0))),
+			sendIndex);
+		adet++;
+	}
+
+	SetByte(sendBuffer, static_cast<uint8_t>(adet), adetIndex);
+	Send(sendBuffer, sendIndex);
 }
 
 } // namespace Ebenezer

@@ -8,6 +8,7 @@ on:
       - 'tools/KOHarita3D/**'
       - 'tools/KOSkillEditor/**'
       - 'tools/KOUpgradeEditor/**'
+      - 'tools/KODengeEditor/**'
       - 'docs/GM_Komutlari.txt'
       - '.github/workflows/myko_editor.yml'
   workflow_dispatch:
@@ -23,6 +24,7 @@ jobs:
           dotnet build tools/KOHarita3D/KOHarita3D.csproj -c Release
           dotnet build tools/KOSkillEditor/KOSkillEditor.csproj -c Release
           dotnet build tools/KOUpgradeEditor/KOUpgradeEditor.csproj -c Release
+          dotnet build tools/KODengeEditor/KODengeEditor.csproj -c Release
       - name: Paketle
         shell: pwsh
         run: |
@@ -34,6 +36,7 @@ jobs:
           Copy-Item -Recurse tools/KOHarita3D/bin/Release/net451/web paket/web
           Copy-Item tools/KOSkillEditor/bin/Release/net451/KOSkillEditor.exe paket/
           Copy-Item tools/KOUpgradeEditor/bin/Release/net451/KOUpgradeEditor.exe paket/
+          Copy-Item tools/KODengeEditor/bin/Release/net451/KODengeEditor.exe paket/
       - uses: actions/upload-artifact@v4
         with:
           name: myko-editor

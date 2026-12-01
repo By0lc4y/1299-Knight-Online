@@ -22,7 +22,7 @@ namespace KOSkillEditor
         static readonly View[] Views =
         {
             new View { Name = "Hasar dengesi", Chart = "t3dmg", Dps = true, Keys = new[] { "lvl", "mp", "cast", "cd", "range", "t1hit", "t2dmg", "t3dmg", "t3dot", "t3dur", "t3rad", "t3attr" } },
-            new View { Name = "Animasyon ve kombo", Chart = "gecikme", Keys = new[] { "lvl", "cast", "cd", "gecikme", "anim1", "anim2", "t1combo", "t1act1", "t1act2", "t1act3" } },
+            new View { Name = "Animasyon ve kombo", Chart = "gecikme", Keys = new[] { "lvl", "cast", "cd", "gecikme", "anim1", "animmod", "anim2", "t1combo", "t1act1", "t1act2", "t1act3" } },
             new View { Name = "Hiz ve sureler", Chart = "cast", Keys = new[] { "lvl", "mp", "hp", "cast", "cd", "gecikme", "succ", "range", "t1rate", "t1combo", "t1delay", "t2rate", "t2arrow", "t2range", "t3dur", "t4dur" } },
             new View { Name = "Buff / debuff degerleri", Chart = "t4dur", Keys = new[] { "lvl", "mp", "cd", "t4dur", "t4rad", "t4as", "t4ms", "t4ac", "t4acp", "t4atk", "t4mat", "t4hp", "t4hpp", "t4mp", "t4mpp", "t4hit", "t4avo", "t4str", "t4sta", "t4dex", "t4int", "t4cha", "t4exp" } },
             new View { Name = "Direnc bufflari", Chart = "t4fr", Keys = new[] { "lvl", "mp", "t4dur", "t4fr", "t4cr", "t4lr", "t4mr", "t4dr", "t4pr" } },
@@ -223,7 +223,7 @@ namespace KOSkillEditor
             {
                 var f = ColField(e.ColumnIndex);
                 var sk = RowSkill(e.RowIndex);
-                if (f == null || f.Names || sk == null || !sk.Available(f)) e.Cancel = true;
+                if (f == null || f.Names || f.Choices != null || sk == null || !sk.Available(f)) e.Cancel = true;
             };
             grid.CellValueChanged += GridEdited;
             grid.DataError += (s, e) => { e.Cancel = true; Status("Gecersiz sayi.", true); };
@@ -322,7 +322,7 @@ namespace KOSkillEditor
                 col.Width = 70;
                 col.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
                 col.DefaultCellStyle.Format = f.Scale == 1 ? "0" : "0.0";
-                if (f.Names) col.ReadOnly = true;
+                if (f.Names || f.Choices != null) col.ReadOnly = true;
             }
             if (v.Dps)
             {
@@ -334,11 +334,11 @@ namespace KOSkillEditor
             }
 
             cbBulkField.Items.Clear();
-            foreach (var k in v.Keys) { var f = SkillModel.Get(k); if (!f.Names) cbBulkField.Items.Add(new FieldOpt { F = f }); }
+            foreach (var k in v.Keys) { var f = SkillModel.Get(k); if (!f.Names && f.Choices == null) cbBulkField.Items.Add(new FieldOpt { F = f }); }
             if (cbBulkField.Items.Count > 0) cbBulkField.SelectedIndex = Math.Max(0, cbBulkField.Items.Cast<FieldOpt>().ToList().FindIndex(o => o.F.Key == v.Chart));
             cbChart.Items.Clear();
             if (v.Dps) cbChart.Items.Add(new FieldOpt { F = null });
-            foreach (var k in v.Keys) { var f = SkillModel.Get(k); if (!f.Names) cbChart.Items.Add(new FieldOpt { F = f }); }
+            foreach (var k in v.Keys) { var f = SkillModel.Get(k); if (!f.Names && f.Choices == null) cbChart.Items.Add(new FieldOpt { F = f }); }
             int pre = cbChart.Items.Cast<FieldOpt>().ToList().FindIndex(o => o.F != null && o.F.Key == v.Chart);
             cbChart.SelectedIndex = Math.Max(0, pre);
             _building = false;
@@ -437,7 +437,7 @@ namespace KOSkillEditor
             var s = RowSkill(e.RowIndex);
             if (s == null) return;
             if (!s.Available(f)) { e.CellStyle.BackColor = NaBg; e.Value = ""; e.FormattingApplied = true; return; }
-            if (f.Names && e.Value is double) { e.Value = SkillModel.NameOf(f, (int)(double)e.Value); e.FormattingApplied = true; }
+            if ((f.Names || f.Choices != null) && e.Value is double) { e.Value = SkillModel.NameOf(f, (int)(double)e.Value); e.FormattingApplied = true; }
             var cell = grid.Rows[e.RowIndex].Cells[e.ColumnIndex];
             if (s.Pending.ContainsKey(f.Key))
             {
@@ -469,13 +469,26 @@ namespace KOSkillEditor
             var err = _m.Check(f, raw);
             if (err != null) { Status(err, true); if (refresh) RefreshValues(); return false; }
             var targets = chkCopies.Checked ? _m.Skills.Where(x => x.Family == s.Family) : new[] { s };
+            var animMod = SkillModel.Get("animmod");
+            var anim1 = SkillModel.Get("anim1");
+            int autoAnim = 0;
             foreach (var t in targets)
             {
                 if (!t.Available(f)) continue;
+                long old = t.Value(f) ?? 0;
                 if (t.Saved(f) == raw && !t.Mismatch(f)) t.Pending.Remove(f.Key);
                 else t.Pending[f.Key] = raw;
+
+                // myko: hazirlama suresi 0 yapilinca animasyon degismesin: hazirlama animasyonu olan skillde
+                // animasyon modu kendiliginden "sure 0 da olsa animasyon" olur.
+                if (f.Key == "cast" && old > 0 && raw == 0 && t.Available(animMod) && (t.Value(anim1) ?? -1) >= 0 && (t.Value(animMod) ?? 0) == 0)
+                {
+                    if (t.Saved(animMod) == 1) t.Pending.Remove(animMod.Key); else t.Pending[animMod.Key] = 1;
+                    autoAnim++;
+                }
             }
             if (refresh) RefreshValues();
+            if (autoAnim > 0) Status("Hazirlama suresi 0: animasyon degismesin diye 'Animasyon modu' = 'Sure 0 da olsa animasyon' yapildi (" + autoAnim + " skill). Istemezseniz detaydan 'Otomatik' secin.", false);
             return true;
         }
 
@@ -550,6 +563,14 @@ namespace KOSkillEditor
                 foreach (var v in vals) cb.Items.Add(SkillModel.AnimName(v));
                 cb.SelectedIndex = vals.IndexOf((int)cur);
                 cb.SelectedIndexChanged += (o, e) => SetValue(s, f, vals[cb.SelectedIndex]);
+                ed = cb;
+            }
+            else if (f.Choices != null)
+            {
+                var cb = new ComboBox { Left = 172, Top = 1, Width = 122, DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 200 };
+                foreach (var c in f.Choices) cb.Items.Add(c);
+                cb.SelectedIndex = cur >= 0 && cur < f.Choices.Length ? (int)cur : 0;
+                cb.SelectedIndexChanged += (o, e) => SetValue(s, f, cb.SelectedIndex);
                 ed = cb;
             }
             else if (f.Names)
