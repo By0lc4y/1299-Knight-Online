@@ -60,13 +60,16 @@ public:
 	//float					m_fRecastTime;
 	float m_fDelay;
 	float m_fMykoReleaseLeft = -1.0f; // myko: skill cikinca birakma animasyonunun kalan suresi (sn), -1 = yok
-	float m_fMykoSkillGateLeft = 0.0f; // myko: skill arasi gizli beklemenin kalani (sn)
+	// myko: yakin dovus kombo. R / W / S / yere sol tik animasyonu keser (kombo acik). Kombo acikken bir onceki
+	// yakin dovus skilinden kombo suresi (normal 0.8 sn) gecmeden basilirsa animasyon 0.2 sn sonra kesilir, Skill failed.
+	bool m_bMykoComboOpen      = false;
+	float m_fMykoLastMelee     = -100.0f; // son yakin dovus skili (basarisiz deneme dahil) zamani
+	float m_fMykoFailLeft      = 0.0f;    // basarisiz kombo animasyonunun kesilmesine kalan sure
 	bool m_bMykoSkillAnim      = false; // myko: skill animasyonu (kombo / birakma) gercekten oynuyor, bitene kadar sonraki skill yok
 	float m_fMykoSkillAnimTime = 0.0f;  // o animasyon baslayali gecen sure
 	int m_iMykoPrevAniCount    = 1;     // onceki karede siradaki hareket sayisi (son hareketin bittigini anlamak icin)
 	float m_fMykoFailMsgTime   = -10.0f;
 	bool m_bMykoGeciciRet      = false; // son MsgSend_MagicProcess sadece bekleme / animasyon yuzunden reddedildi
-	bool m_bMykoOwnDelay       = false; // son skillin editorde ozel beklemesi var: animasyon beklenmez, sadece o sure (okcu kombo)
 	bool m_bMykoReleaseGated   = false; // birakma animasyonu gizli beklemeli bir skillin mi (otomatik ok atisi degil)
 
 	// myko: skill arasi gizli bekleme (ms), sunucudan (WIZ_MYKO_SETTINGS type 4 / 5, skill editorunden)
@@ -158,13 +161,16 @@ public:
 	void SetSkillCooldown(__TABLE_UPC_SKILL* pSkill);
 	// myko: skill arasi bekleme. Otomatik ok / mizrak atisi (x003 / x009) ve sinif disi skiller (iksir vb.) haric.
 	static bool MykoIsGatedSkill(const __TABLE_UPC_SKILL* pSkill);
-	static float MykoSkillDelaySec(const __TABLE_UPC_SKILL* pSkill);
-	bool MykoSkillGateBlocked() const;
-	// myko: R (normal vurus) / W / S ile skill animasyonunu kesip kombo yapma. Gizli bekleme devam eder.
+	// yakin dovus (type 1) sinif skili: animasyon kilidi + kombo kurali bunlarda
+	static bool MykoIsMeleeSkill(const __TABLE_UPC_SKILL* pSkill);
+	// bu skilin kombo suresi (sn): skill editorunde skille ozel, yoksa 0.8
+	static float MykoComboSec(const __TABLE_UPC_SKILL* pSkill);
+	void MykoComboFail(__TABLE_UPC_SKILL* pSkill);
+	// myko: R / W / S / yere sol tik: yakin dovus skill animasyonunu keser, kombo acilir.
 	void MykoComboCancel();
 	bool MykoSkillAnimPlaying() const
 	{
-		return m_bMykoSkillAnim && !m_bMykoOwnDelay && MykoDengeAl(MykoDenge::C_SKILL_ANIM_KILIDI) >= 0.5;
+		return (m_bMykoSkillAnim || m_fMykoFailLeft > 0.0f) && MykoDengeAl(MykoDenge::C_SKILL_ANIM_KILIDI) >= 0.5;
 	}
 	static float MykoSkillSpeed(const __TABLE_UPC_SKILL* pSkill);
 	static float MykoCastMul(const __TABLE_UPC_SKILL* pSkill);

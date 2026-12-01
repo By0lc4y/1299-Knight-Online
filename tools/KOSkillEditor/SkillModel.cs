@@ -106,8 +106,6 @@ namespace KOSkillEditor
             // ---- zamanlama ----
             F("cast", "Hazirlama suresi", "Zamanlama", 0, "CastTime", "iCastTime", "Skill basildiktan sonra karakterin buyu hazirladigi sure (cast). 0 = aninda. Oyundaki CAST_SURESI ayari bunu ayrica carpar (ok skilleri haric).", 10, "sn"),
             F("cd", "Bekleme suresi (cooldown)", "Zamanlama", 0, "ReCastTime", "iReCastTime", "Ayni skilli tekrar kullanabilmek icin beklenen sure. Kucuk = daha sik kullanilir.", 10, "sn"),
-            new Field { Key = "gecikme", Label = "Skill arasi bekleme", Group = "Zamanlama", TypeNo = 0, DbCol = "nGecikme", ExtraTable = "MYKO_SKILL_GECIKME", ExtraKey = "nSkill", Scale = 1000, Unit = "sn",
-                Help = "Bu skill ciktiktan sonra SONRAKI skilli kullanabilmek icin gecmesi gereken gizli sure. 0 = genel ayar (ustteki 'Genel skill arasi bekleme', normalde 1 sn). Sure dolmadan basilirsa oyunda 'Skill failed' yazar. R (normal vurus) ve W / S animasyonu keser ama bu sure yine beklenir. Okcu kombolari icin buradan ayri sure verin. Sunucu yeniden baslayinca (ya da +ayar_yenile) gecerli olur." },
             // ---- animasyon (karakter) ----
             new Field { Key = "anim1", Label = "Hazirlama animasyonu", Group = "Karakter animasyonu", TypeNo = 0, TblCol = "iSelfAnimID1", Names = true, Anim = true,
                 Help = "Skill hazirlanirken (cast) karakterin oynadigi hareket. 'yok' = hareketsiz (aninda) skill: bu skiller hazirlama beklemez." },
@@ -126,6 +124,8 @@ namespace KOSkillEditor
             F("t1add", "Ek hasar", "Yakin dovus (warrior / rogue hancer)", 1, "AddDamage", null, "Vurusa eklenen sabit hasar (sadece sunucuda)."),
             F("t1combo", "Kombo vurus sayisi", "Yakin dovus (warrior / rogue hancer)", 1, "ComboCount", "iNumCombo", "Skillin kac kere vurdugu."),
             F("t1cdmg", "Kombo hasari", "Yakin dovus (warrior / rogue hancer)", 1, "ComboDamage", "iComboDamage", "Her kombo vurusunun hasari."),
+            new Field { Key = "gecikme", Label = "Kombo suresi", Group = "Yakin dovus (warrior / rogue hancer)", TypeNo = 1, DbCol = "nGecikme", ExtraTable = "MYKO_SKILL_GECIKME", ExtraKey = "nSkill", Scale = 1000, Unit = "sn",
+                Help = "Yakin dovus kombosu. Skill animasyonu bitince sonraki skill serbest. R / W / S ya da yere sol tik animasyonu keser (kombo); kombodan sonra bu skill, bir onceki yakin dovus skilinden bu sure gecmeden basilirsa animasyon 0.2 sn sonra kesilir ve 'Skill failed' yazar (sure bastan sayilir). 0 = normal (0.8 sn). Sunucu yeniden baslayinca (ya da +ayar_yenile) gecerli olur." },
             F("t1delay", "Vurus gecikmesi", "Yakin dovus (warrior / rogue hancer)", 1, "Delay", "iDelay", "Skillden sonraki bekleme (100 = normal). Oyun bunu pek kullanmaz."),
             // ---- ok (type 2) ----
             F("t2dmg", "Ok hasari %", "Ok (rogue okculuk)", 2, "AddDamage", "iPower", "Normal ok atisinin yuzde kaci kadar vurur. 100 = normal, 150 = 1.5 kati.", 1, "%"),
@@ -350,7 +350,7 @@ namespace KOSkillEditor
 
                 for (int t = 1; t <= 4; t++)
                 {
-                    var fs = Fields.Where(f => f.TypeNo == t && f.DbCol != null).ToList();
+                    var fs = Fields.Where(f => f.TypeNo == t && f.DbCol != null && !f.Extra).ToList();
                     using (var cmd = new SqlCommand("SELECT iNum, " + string.Join(", ", fs.Select(f => "[" + f.DbCol + "]")) + " FROM MAGIC_TYPE" + t, c))
                     using (var r = cmd.ExecuteReader())
                         while (r.Read())

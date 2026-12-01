@@ -2293,7 +2293,7 @@ CREATE TABLE dbo.MYKO_SKILL_ANIM (
 			int skill = r.get<int>(0, 0);
 			int ms    = std::clamp(r.get<int>(1, 0), 0, 10000);
 			if (skill == 0)
-				genel = ms;
+				continue; // eski genel skill arasi bekleme kaldirildi (kombo suresi varsayilani sabit 0.8 sn)
 			else if (skill > 0)
 				liste.emplace_back(skill, ms);
 		}

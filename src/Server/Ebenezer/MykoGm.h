@@ -86,7 +86,7 @@ bool ScrollUpgradeRecipe(EbenezerApp* main, int originItemId, const int32_t (&re
 	const uint8_t (&reqItemPos)[ANVIL_REQ_MAX], model::ItemUpgrade& recipe);
 
 // Skill arasi gizli bekleme (ms). MYKO_SKILL_GECIKME tablosu: nSkill 0 = genel, digerleri skille ozel.
-inline constexpr int MYKO_SKILL_GECIKME_VARSAYILAN = 1000;
+inline constexpr int MYKO_SKILL_GECIKME_VARSAYILAN = 800; // yakin dovus kombo suresi varsayilani
 void LoadSkillDelays();
 void SkillDelays(int& genel, std::vector<std::pair<int, int>>& liste);
 
