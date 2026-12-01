@@ -755,17 +755,20 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 	// Existing validity checks
 	if (pSkill == nullptr)
 		return false;
-	// myko: skill arasi gizli bekleme. Sure dolmadan (ya da animasyon R / W / S ile kesilmeden) basilirsa "Skill failed".
-	if (MykoIsGatedSkill(pSkill))
+	// myko: yakin dovus kombo kurali
+	//  - skill animasyonu bitmeden yeni skill yok (R / W / S / yere sol tik animasyonu keser = kombo)
+	//  - kombo ile kesildiyse ve bir onceki yakin dovus skilinden bu skilin kombo suresi (normal 0.8 sn) gecmediyse:
+	//    animasyon oynar, 0.2 sn sonra kesilir, "Skill failed"; sure bastan sayilir.
+	if (MykoIsMeleeSkill(pSkill))
 	{
-		if (MykoSkillGateBlocked())
+		if (MykoSkillAnimPlaying())
 		{
-			const float fNow = CN3Base::TimeGet();
-			if (fNow - m_fMykoFailMsgTime > 0.3f)
-			{
-				m_fMykoFailMsgTime = fNow;
-				m_pGameProcMain->MsgOutput("Skill failed", 0xffff4040);
-			}
+			m_bMykoGeciciRet = true;
+			return false;
+		}
+		if (m_bMykoComboOpen && CN3Base::TimeGet() - m_fMykoLastMelee < MykoComboSec(pSkill))
+		{
+			MykoComboFail(pSkill);
 			return false;
 		}
 	}
@@ -1064,7 +1067,7 @@ float CMagicSkillMng::MykoCastMul(const __TABLE_UPC_SKILL* pSkill)
 	return std::clamp(s_pPlayer->m_fCastTimeServer, 0.25f, 4.0f);
 }
 
-int CMagicSkillMng::s_iMykoSkillDelayMs = 1000;
+int CMagicSkillMng::s_iMykoSkillDelayMs = 800; // yakin dovus kombo suresi (ms)
 std::map<uint32_t, int> CMagicSkillMng::s_MykoSkillDelayMs;
 std::map<uint32_t, int> CMagicSkillMng::s_MykoSkillAnimMode;
 double CMagicSkillMng::s_MykoDenge[MykoDenge::ADET] = {
@@ -1112,11 +1115,6 @@ void CMagicSkillMng::MykoInstantAnim(__TABLE_UPC_SKILL* pSkill)
 	const float fSpeed  = std::max(0.1f, s_pPlayer->m_fSpellAniSpeed);
 	m_fMykoReleaseLeft  = std::clamp(fLen > 0.0f ? fLen / fSpeed : 0.5f, 0.05f, MykoReleaseMax());
 	m_bMykoReleaseGated = MykoIsGatedSkill(pSkill);
-	if (m_bMykoReleaseGated)
-	{
-		m_bMykoSkillAnim     = true;
-		m_fMykoSkillAnimTime = 0.0f;
-	}
 }
 
 bool CMagicSkillMng::MykoIsGatedSkill(const __TABLE_UPC_SKILL* pSkill)
@@ -1136,7 +1134,16 @@ bool CMagicSkillMng::MykoIsGatedSkill(const __TABLE_UPC_SKILL* pSkill)
 	return true;
 }
 
-float CMagicSkillMng::MykoSkillDelaySec(const __TABLE_UPC_SKILL* pSkill)
+bool CMagicSkillMng::MykoIsMeleeSkill(const __TABLE_UPC_SKILL* pSkill)
+{
+	if (!MykoIsGatedSkill(pSkill))
+		return false;
+	if (pSkill->iTarget >= SKILLMAGIC_TARGET_AREA_ENEMY && pSkill->iTarget <= SKILLMAGIC_TARGET_AREA)
+		return false; // alan skilleri haric
+	return pSkill->dw1stTableType == 1 || pSkill->dw2ndTableType == 1;
+}
+
+float CMagicSkillMng::MykoComboSec(const __TABLE_UPC_SKILL* pSkill)
 {
 	int ms = s_iMykoSkillDelayMs;
 	if (pSkill != nullptr)
@@ -1148,43 +1155,53 @@ float CMagicSkillMng::MykoSkillDelaySec(const __TABLE_UPC_SKILL* pSkill)
 	return std::clamp(ms, 0, 10000) / 1000.0f;
 }
 
-bool CMagicSkillMng::MykoSkillGateBlocked() const
+// Kombo acikken erken basilan yakin dovus skili: hareket oynar, 0.2 sn sonra kesilir (Tick), sunucuya gitmez.
+void CMagicSkillMng::MykoComboFail(__TABLE_UPC_SKILL* pSkill)
 {
-	// gizli bekleme bitmedi ya da skill animasyonu hala oynuyor (R / W / S ile kesilmedi)
-	if (m_fMykoSkillGateLeft > 0.0f)
-		return true;
-	if (m_bMykoOwnDelay)
-		return false; // editorde ozel sure verilmis skill (or. okcu Multiple Shot / Arrow Shower): animasyon beklenmez
-	return MykoSkillAnimPlaying();
+	m_fMykoLastMelee = CN3Base::TimeGet(); // onceki skill kullanimi sifirlanir
+	m_fMykoFailLeft  = 0.2f;
+	m_bMykoSkillAnim = false;
+
+	__TABLE_UPC_SKILL_TYPE_1* pType1 = m_pTbl_Type_1->Find(pSkill->dwID);
+	if (pType1 != nullptr && s_pPlayer != nullptr && !s_pPlayer->IsDead())
+	{
+		CPlayerBase* pTarget = m_pGameProcMain->CharacterGetByID(s_pPlayer->m_iIDTarget, true);
+		if (pTarget != nullptr)
+			s_pPlayer->RotateTo(pTarget);
+		for (int i = 0; i < pType1->iNumCombo && i < 3; i++)
+			s_pPlayer->AnimationAdd((e_Ani) pType1->iAct[i], i == 0);
+	}
+
+	m_pGameProcMain->MsgOutput("Skill failed", 0xffff4040);
 }
 
 void CMagicSkillMng::MykoComboCancel()
 {
-	if (!m_bMykoSkillAnim && m_fMykoReleaseLeft < 0.0f)
+	if (!m_bMykoSkillAnim && m_fMykoFailLeft <= 0.0f)
 		return;
 
-	m_bMykoSkillAnim     = false;
-	m_fMykoReleaseLeft   = -1.0f;
+	m_bMykoSkillAnim = false;
+	m_fMykoFailLeft  = 0.0f;
+	m_bMykoComboOpen = true;
 	if (s_pPlayer == nullptr || s_pPlayer->IsDead() || s_pPlayer->m_dwMagicID != 0xffffffff)
 		return;
 
 	s_pPlayer->AnimationClear(); // sirada bekleyen kombo hareketleri
-	if (s_pPlayer->State() == PSA_SPELLMAGIC)
-		s_pPlayer->Action(PSA_BASIC, true);
+	s_pPlayer->Action(PSA_BASIC, true);
 }
 
 void CMagicSkillMng::SetSkillCooldown(__TABLE_UPC_SKILL* pSkill)
 {
 	// myko: skill cikti. Sonraki skill icin gizli bekleme ve (yakin dovus skillinde) kombo animasyonu suresi.
-	if (MykoIsGatedSkill(pSkill))
+	if (MykoIsMeleeSkill(pSkill))
 	{
-		m_fMykoSkillGateLeft = MykoSkillDelaySec(pSkill);
-		auto itOwn           = s_MykoSkillDelayMs.find(pSkill->dwID);
-		m_bMykoOwnDelay      = itOwn != s_MykoSkillDelayMs.end() && itOwn->second > 0;
-		// yakin dovus skilli: kombo hareketleri (AnimationAdd) gercekten bitene kadar (Tick)
-		m_bMykoSkillAnim     = pSkill->dw1stTableType == 1 || pSkill->dw2ndTableType == 1;
+		// yakin dovus skilli cikti: kombo hareketleri (AnimationAdd) gercekten bitene kadar yeni skill yok (Tick)
+		m_bMykoSkillAnim     = true;
 		m_fMykoSkillAnimTime = 0.0f;
 		m_iMykoPrevAniCount  = s_pPlayer->AnimationCountRemain();
+		m_fMykoLastMelee     = CN3Base::TimeGet();
+		m_fMykoFailLeft      = 0.0f;
+		m_bMykoComboOpen     = false;
 	}
 
 	// Convert iReCastTime (stored in tenths of seconds) to seconds
@@ -1571,8 +1588,21 @@ void CMagicSkillMng::Tick()
 	}
 
 	// myko: skill arasi gizli bekleme / kombo animasyonu
-	if (m_fMykoSkillGateLeft > 0.0f)
-		m_fMykoSkillGateLeft = std::max(0.0f, m_fMykoSkillGateLeft - CN3Base::s_fSecPerFrm);
+	if (m_fMykoFailLeft > 0.0f)
+	{
+		// basarisiz kombo: hareket 0.2 sn sonra kesilir, kombo acik kalir (sure dolmadan yine basarisiz)
+		m_fMykoFailLeft -= CN3Base::s_fSecPerFrm;
+		if (m_fMykoFailLeft <= 0.0f)
+		{
+			m_fMykoFailLeft = 0.0f;
+			m_bMykoComboOpen = true;
+			if (!s_pPlayer->IsDead() && s_pPlayer->m_dwMagicID == 0xffffffff)
+			{
+				s_pPlayer->AnimationClear();
+				s_pPlayer->Action(PSA_BASIC, true);
+			}
+		}
+	}
 	if (m_bMykoSkillAnim)
 	{
 		// Skill animasyonu gercekten bitti mi: sirada hareket kalmadi ve son hareket bitti (karakter normale dondu),
@@ -1581,9 +1611,11 @@ void CMagicSkillMng::Tick()
 		// son hareket bitti = sirada baska hareket yokken animasyon degisti (bir onceki karede de sira bostu)
 		const bool bQueueDone = m_iMykoPrevAniCount <= 1 && s_pPlayer->IsAnimationChange();
 		m_iMykoPrevAniCount   = s_pPlayer->AnimationCountRemain();
-		const bool bSpellDone = m_bMykoReleaseGated && m_fMykoReleaseLeft < 0.0f && s_pPlayer->State() != PSA_SPELLMAGIC;
-		if (s_pPlayer->IsDead() || m_fMykoSkillAnimTime >= static_cast<float>(MykoDengeAl(MykoDenge::C_SKILL_ANIM_MAX_MS) / 1000.0) || (m_fMykoSkillAnimTime >= 0.15f && (bQueueDone || bSpellDone)))
-			m_bMykoSkillAnim = false;
+		if (s_pPlayer->IsDead() || m_fMykoSkillAnimTime >= static_cast<float>(MykoDengeAl(MykoDenge::C_SKILL_ANIM_MAX_MS) / 1000.0) || (m_fMykoSkillAnimTime >= 0.15f && bQueueDone))
+		{
+			m_bMykoSkillAnim = false; // animasyon kendiliginden bitti: kombo kurali yok, sonraki skill serbest
+			m_bMykoComboOpen = false;
+		}
 	}
 
 	// Legacy Existing code for delay and casting
@@ -1893,11 +1925,6 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 		}
 		m_fMykoReleaseLeft = std::clamp(fLeft, 0.05f, MykoReleaseMax()); // myko: uzun birakma animasyonlari da tam oynasin (denge editoru)
 		m_bMykoReleaseGated = MykoIsGatedSkill(pSkill);
-		if (m_bMykoReleaseGated)
-		{
-			m_bMykoSkillAnim     = true; // birakma animasyonu bitene kadar sonraki skill yok
-			m_fMykoSkillAnimTime = 0.0f;
-		}
 	}
 }
 

@@ -8191,6 +8191,9 @@ bool CGameProcMain::OnMouseLBtnPress(POINT ptCur, POINT /*ptPrev*/)
 		}
 		else if (!bFindCorpse)
 		{
+			// myko: yere sol tik da yakin dovus skill animasyonunu keser (kombo)
+			if (m_pMagicSkillMng != nullptr)
+				m_pMagicSkillMng->MykoComboCancel();
 			s_pPlayer->RotateTo(fYaw, true);
 			__Vector3 vMovePoint;
 			ACT_WORLD->PickWideWithTerrain(ptCur.x, ptCur.y, vMovePoint); // 지형을 찍어본다..
