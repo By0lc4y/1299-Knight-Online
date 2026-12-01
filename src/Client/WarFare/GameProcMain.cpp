@@ -80,6 +80,9 @@
 #include <algorithm>
 #include <vector>
 
+// Myko: level up efekti (dosyanin sonunda)
+void MykoLevelUpEfekti(int iID, e_Nation eNation);
+
 std::string g_szCmdMsg[CMD_COUNT]; // 게임상 명령어
 
 CGameProcMain::CGameProcMain()     // r기본 생성자.. 각 변수의 역활은 헤더 참조..
@@ -3893,10 +3896,9 @@ bool CGameProcMain::MsgRecv_MyInfo_LevelChange(Packet& pkt)
 
 		if (iLevel > iLevelPrev)             // 이곳에 Level Up 효과를 넣어준다..
 		{
-			if (s_pPlayer->Nation() == NATION_KARUS)
-				CGameProcedure::s_pFX->TriggerBundle(iID, -1, FXID_LEVELUP_KARUS, iID, -1);
-			else if (s_pPlayer->Nation() == NATION_ELMORAD)
-				CGameProcedure::s_pFX->TriggerBundle(iID, -1, FXID_LEVELUP_ELMORAD, iID, -1);
+			MykoLevelUpEfekti(iID, s_pPlayer->Nation());
+			if (CMagicSkillMng::MykoDengeAl(MykoDenge::LEVELUP_MESAJ) >= 0.5)
+				MsgOutput(fmt::format("Tebrikler! Seviye atladin: Level {}", iLevel), 0xffffff00);
 		}
 	}
 	else // 다른 넘이다..
@@ -3905,12 +3907,7 @@ bool CGameProcMain::MsgRecv_MyInfo_LevelChange(Packet& pkt)
 		if (pUPC)
 		{
 			if (iLevel > pUPC->m_InfoBase.iLevel)
-			{
-				if (pUPC->Nation() == NATION_KARUS)
-					CGameProcedure::s_pFX->TriggerBundle(iID, -1, FXID_LEVELUP_KARUS, iID, -1);
-				else if (pUPC->Nation() == NATION_ELMORAD)
-					CGameProcedure::s_pFX->TriggerBundle(iID, -1, FXID_LEVELUP_ELMORAD, iID, -1);
-			}
+				MykoLevelUpEfekti(iID, pUPC->Nation());
 			pUPC->m_InfoBase.iLevel = iLevel;
 		}
 	}
@@ -5900,6 +5897,19 @@ void CGameProcMain::MsgRecv_PerTrade(Packet& pkt)
 				break;
 			}
 
+			// myko: /forbidtrade acikken ya da ticaret kapaliyken istek otomatik reddedilir
+			// (eskiden cevapsiz kalip iki oyuncunun ticaretini kilitliyordu).
+			if (m_bMykoTicaretReddet || CMagicSkillMng::MykoDengeAl(MykoDenge::TICARET_ACIK) < 0.5)
+			{
+				uint8_t byRed[4];
+				int iRed = 0;
+				CAPISocket::MP_AddByte(byRed, iRed, WIZ_EXCHANGE);
+				CAPISocket::MP_AddByte(byRed, iRed, N3_SP_PER_TRADE_AGREE);
+				CAPISocket::MP_AddByte(byRed, iRed, 0x00);
+				s_pSocket->Send(byRed, iRed);
+				break;
+			}
+
 			if (m_pUIQuestMenu->IsVisible())
 				m_pUIQuestMenu->SetVisible(false);
 
@@ -6368,37 +6378,22 @@ void CGameProcMain::ParseChattingCommand(const std::string& szCmd)
 		break;
 
 		case CMD_TRADE:
-		{
-			CPlayerOther* pOPC = s_pOPMgr->UPCGetByID(s_pPlayer->m_iIDTarget, true);
+			MykoTicaretIste(s_pOPMgr->UPCGetByID(s_pPlayer->m_iIDTarget, true), true);
+			break;
 
-			// 타겟으로 다른 플레이어가 잡혀있고..  가까이 있으면..
-			if (pOPC != nullptr
-				&& (pOPC->Position() - s_pPlayer->Position()).Magnitude() < (pOPC->Height() + 5.0f)
-				// 개인간 아이템 거래..
-				// 상거래 중이 아니면..
-				&& !m_pUITransactionDlg->IsVisible())
-			{
-				if (s_pPlayer->Nation() != pOPC->Nation() && !s_pPlayer->m_InfoExt.bCanTradeWithOtherNation)
-					return;
+		case CMD_FORBIDTRADE:
+			m_bMykoTicaretReddet = true;
+			MsgOutput("Ticaret istekleri otomatik reddedilecek (/permittrade ile ac).", 0xffffff00);
+			break;
 
-				std::string szMsg = fmt::format_text_resource(IDS_PERSONAL_TRADE_REQUEST);
-				MsgOutput(pOPC->IDString() + szMsg, 0xffffff00);
+		case CMD_PERMITTRADE:
+			m_bMykoTicaretReddet = false;
+			MsgOutput("Ticaret istekleri tekrar kabul ediliyor.", 0xffffff00);
+			break;
 
-				MsgSend_PerTradeReq(pOPC->IDNumber());
-
-				if (m_pUINpcEvent->IsVisible())
-					m_pUINpcEvent->Close();
-
-				if (m_pUIQuestTalk->IsVisible())
-					m_pUIQuestTalk->SetVisible(false);
-
-				if (m_pUIQuestMenu->IsVisible())
-					m_pUIQuestMenu->SetVisible(false);
-
-				m_pSubProcPerTrade->EnterWaitMsgFromServerStatePerTradeReq();
-			}
-		}
-		break;
+		case CMD_MERCHANT:
+			MykoPazarAc();
+			break;
 
 		case CMD_EXIT:
 			RequestExit();
@@ -8312,6 +8307,18 @@ bool CGameProcMain::OnMouseRBtnPress(POINT ptCur, POINT /*ptPrev*/)
 	int iID          = -1;
 	CPlayerNPC* pNPC = s_pOPMgr->PickNPC(ptCur.x, ptCur.y, iID); // 픽킹..
 
+	// myko: secili oyuncunun uzerine sag tik -> ticaret istegi (denge editoru: TICARET_SAG_TIK)
+	if (nullptr == pNPC && CMagicSkillMng::MykoDengeAl(MykoDenge::TICARET_SAG_TIK) >= 0.5)
+	{
+		int iUPC            = -1;
+		CPlayerOther* pUPC  = s_pOPMgr->PickUPC(ptCur.x, ptCur.y, iUPC);
+		if (pUPC != nullptr && pUPC->IDNumber() == s_pPlayer->m_iIDTarget && !pUPC->IsDead())
+		{
+			MykoTicaretIste(pUPC, true);
+			return true;
+		}
+	}
+
 	if (nullptr == pNPC)
 	{
 		// NOTE: sending the packet to pick up items
@@ -8463,6 +8470,17 @@ void CGameProcMain::ProcessUIKeyInput(bool /*bEnable*/)
 		{
 			m_pUIChatDlg->SetFocus();
 		}
+		else if (s_pLocalInput->IsKeyPress(DIK_Y) && !s_bKeyPress
+				 && CMagicSkillMng::MykoDengeAl(MykoDenge::PAZAR_TUS_Y) >= 0.5)
+		{
+			// Myko: Y -> pazar (merchant) panosu
+			if (m_pUITradeBBSSelector != nullptr && m_pUITradeBBSSelector->IsVisible())
+				m_pUITradeBBSSelector->SetVisible(false);
+			else if (m_pUITradeBBS != nullptr && m_pUITradeBBS->IsVisible())
+				m_pUITradeBBS->SetVisible(false);
+			else
+				MykoPazarAc();
+		}
 		else if (s_pLocalInput->IsKeyPress(DIK_J) && !s_bKeyPress
 				 && s_pPlayer->m_InfoBase.iAuthority == AUTHORITY_MANAGER)
 		{
@@ -8577,4 +8595,118 @@ void CGameProcMain::MsgRecv_ZoneAbility(Packet& pkt)
 		s_pPlayer->m_InfoExt.bCanTalkToOtherNation    = pkt.read<bool>();
 		s_pPlayer->m_InfoExt.sZoneTariff              = pkt.read<int16_t>();
 	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// Myko: level up efekti. Efekt numaralari denge editorunden (09 Level up). Numara Data\fx.tbl'de
+// yoksa diger ulkenin efekti, o da yoksa orijinal numaralar denenir; hicbiri yoksa Log.txt'ye yazilir.
+void MykoLevelUpEfekti(int iID, e_Nation eNation)
+{
+	if (CMagicSkillMng::MykoDengeAl(MykoDenge::LEVELUP_EFEKT) < 0.5 || CGameProcedure::s_pFX == nullptr)
+		return;
+
+	const int iKarus   = static_cast<int>(CMagicSkillMng::MykoDengeAl(MykoDenge::LEVELUP_FX_KARUS));
+	const int iElmorad = static_cast<int>(CMagicSkillMng::MykoDengeAl(MykoDenge::LEVELUP_FX_ELMORAD));
+	const int iAdaylar[4] = { eNation == NATION_ELMORAD ? iElmorad : iKarus, eNation == NATION_ELMORAD ? iKarus : iElmorad,
+		eNation == NATION_ELMORAD ? FXID_LEVELUP_ELMORAD : FXID_LEVELUP_KARUS,
+		eNation == NATION_ELMORAD ? FXID_LEVELUP_KARUS : FXID_LEVELUP_ELMORAD };
+
+	for (int iFX : iAdaylar)
+	{
+		if (iFX > 0 && CGameBase::s_pTbl_FXSource.Find(iFX) != nullptr)
+		{
+			CGameProcedure::s_pFX->TriggerBundle(iID, -1, iFX, iID, -1);
+			return;
+		}
+	}
+
+	static bool s_bYazildi = false;
+	if (!s_bYazildi)
+	{
+		s_bYazildi = true;
+		CLogWriter::Write("myko: level up efekti yok - fx.tbl icinde {} / {} / {} / {} bulunamadi", iAdaylar[0],
+			iAdaylar[1], iAdaylar[2], iAdaylar[3]);
+	}
+}
+
+// Myko: ticaret istegi (komut listesi > Trade, ya da secili oyuncuya sag tik).
+void CGameProcMain::MykoTicaretIste(CPlayerOther* pOPC, bool bMesajVer)
+{
+	if (CMagicSkillMng::MykoDengeAl(MykoDenge::TICARET_ACIK) < 0.5)
+	{
+		if (bMesajVer)
+			MsgOutput("Ticaret bu sunucuda kapali.", 0xffff8080);
+		return;
+	}
+
+	if (pOPC == nullptr)
+	{
+		if (bMesajVer)
+			MsgOutput("Ticaret icin once bir oyuncuyu secin (sol tik), sonra uzerine sag tiklayin.", 0xffff8080);
+		return;
+	}
+
+	if (m_pSubProcPerTrade->m_ePerTradeState != PER_TRADE_STATE_NONE || m_pUITransactionDlg->IsVisible()
+		|| m_pUIWareHouseDlg->IsVisible())
+		return;
+
+	if (s_pPlayer->Nation() != pOPC->Nation() && !s_pPlayer->m_InfoExt.bCanTradeWithOtherNation
+		&& CMagicSkillMng::MykoDengeAl(MykoDenge::TICARET_KARSI_ULKE) < 0.5)
+	{
+		if (bMesajVer)
+			MsgOutput("Sadece kendi ulkenden oyuncularla ticaret yapabilirsin.", 0xffff8080);
+		return;
+	}
+
+	const float fMesafe = (pOPC->Position() - s_pPlayer->Position()).Magnitude();
+	const float fSinir  = std::max(pOPC->Height() + 5.0f,
+		 static_cast<float>(CMagicSkillMng::MykoDengeAl(MykoDenge::TICARET_MESAFE)));
+	if (fMesafe > fSinir)
+	{
+		if (bMesajVer)
+			MsgOutput(fmt::format("{} cok uzakta, ticaret icin yaklasin ({:.0f} m / en fazla {:.0f} m).",
+						  pOPC->IDString(), fMesafe, fSinir),
+				0xffff8080);
+		return;
+	}
+
+	std::string szMsg = fmt::format_text_resource(IDS_PERSONAL_TRADE_REQUEST);
+	MsgOutput(pOPC->IDString() + szMsg, 0xffffff00);
+
+	MsgSend_PerTradeReq(pOPC->IDNumber());
+
+	if (m_pUINpcEvent->IsVisible())
+		m_pUINpcEvent->Close();
+
+	if (m_pUIQuestTalk->IsVisible())
+		m_pUIQuestTalk->SetVisible(false);
+
+	if (m_pUIQuestMenu->IsVisible())
+		m_pUIQuestMenu->SetVisible(false);
+
+	m_pSubProcPerTrade->EnterWaitMsgFromServerStatePerTradeReq();
+}
+
+// Myko: pazar (merchant) panosu = 1299'un satis / alis ilan panosu (Inn Hostess > Sale ile ayni pencere).
+void CGameProcMain::MykoPazarAc()
+{
+	if (CMagicSkillMng::MykoDengeAl(MykoDenge::PAZAR_ACIK) < 0.5)
+	{
+		MsgOutput("Pazar panosu bu sunucuda kapali.", 0xffff8080);
+		return;
+	}
+
+	if (CMagicSkillMng::MykoDengeAl(MykoDenge::PAZAR_HER_YERDE) < 0.5)
+	{
+		MsgOutput("Pazar panosu: Inn Hostess (depocu) > Sale.", 0xffff8080);
+		return;
+	}
+
+	if (m_pUITradeBBSSelector == nullptr || m_pSubProcPerTrade->m_ePerTradeState != PER_TRADE_STATE_NONE)
+		return;
+
+	if (m_pUITransactionDlg->IsVisible() || m_pUIWareHouseDlg->IsVisible())
+		return;
+
+	m_pUITradeBBSSelector->SetVisible(true);
 }
