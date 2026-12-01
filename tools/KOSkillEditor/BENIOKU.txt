@@ -21,3 +21,11 @@ Onemli
       oyunda Data\_yedek_myko klasoru
     "Orijinale dondur" tuslari bunlardan geri yukler.
   - Ayrintili anlatim programin "Nasil kullanilir?" sekmesinde.
+
+Animasyon modu (1.12)
+  "Animasyon ve kombo" gorunumunde / skill detayinda "Animasyon modu":
+  - Otomatik: oyunun eski davranisi. Hazirlama suresi 0 olan skillde hazirlama animasyonu oynamaz.
+  - Sure 0 da olsa animasyon: hazirlama suresi 0 iken de hazirlama animasyonu oynar, hasar beklemez.
+  Hazirlama suresini 0 yaptiginizda editor bunu kendisi secer, yani sureyi degistirmek skillin
+  gorunusunu degistirmez (or. mage 42 Fire Blade). Yeni KnightOnLine.exe gerekir.
+  Hasar formulleri, isabet, kule ve "kim kime vurur" kurallari: denge editoru (myko-denge-editoru.zip).

@@ -601,6 +601,8 @@ public:
 	void RegisterRegion();
 	void SetDetailData();
 	void SendTimeStatus();
+	// myko: denge editorunun istemci (zamanlama) degerleri (WIZ_MYKO_SETTINGS type 6)
+	void SendMykoDenge();
 	// myko: saldiri hizi gibi ayarlari istemciye gonderir (WIZ_MYKO_SETTINGS)
 	void SendMykoSettings();
 	void Regene(char* pBuf, int magicid = 0);

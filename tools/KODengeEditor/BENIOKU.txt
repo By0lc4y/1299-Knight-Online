@@ -1,0 +1,20 @@
+MYKO DENGE EDITORU
+==================
+
+Ne ise yarar?
+  Oyunun "sayilarini" kod bilmeden degistirir: hasar formulleri (oyuncu > canavar, oyuncu > oyuncu,
+  canavar > oyuncu), isabet tablosu, Guard Tower, kim kime vurabilir kurallari, oyun ici zamanlamalar
+  (okcu R otomatik oku, skill animasyon kilidi ...). Her ayarin Turkce aciklamasi ve orijinal
+  (varsayilan) degeri vardir; tek tusla varsayilana donulur.
+
+Kurulum
+  1) myko-denge-editoru.zip'i C:\KnightOnline\Editor\DengeEditor gibi bir klasore cikarin.
+  2) Yeni sunucuyu (Ebenezer + AIServer) bir kez acin: MYKO_DENGE tablosu kendiliginden olusur.
+  3) KODengeEditor.exe'yi acin, SQL sunucu adini yazin, BAGLAN.
+
+Onemli
+  - KAYDET'ten sonra sunucu degerleri 10 saniye icinde KENDISI okur, yeniden baslatmak gerekmez.
+  - "oyuna gider" yazan zamanlama ayarlari icin oyunda yeni KnightOnLine.exe olmali.
+  - Her kayit "Degisiklik gecmisi" sekmesine yazilir; bozulan bir seyi oradan geri alin.
+  - "Dosyaya yedekle" ile tum ayarlarinizi .txt olarak saklayabilirsiniz.
+  - Ayrintili anlatim programin "Nasil calisir?" sekmesinde.

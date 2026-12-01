@@ -4451,6 +4451,32 @@ void CGameProcMain::MsgRecv_MykoSettings(Packet& pkt)
 			CMagicSkillMng::s_MykoSkillDelayMs[dwID] = std::clamp(iMs, 0, 10000);
 		}
 	}
+	else if (iType == 6)
+	{
+		// denge editorunun oyuna giden degerleri: uint8 adet, adet x (uint16 sira, int32 deger x 100)
+		const int iCount = pkt.read<uint8_t>();
+		for (int i = 0; i < iCount; i++)
+		{
+			int iSira   = pkt.read<uint16_t>();
+			int iDeger  = pkt.read<int32_t>();
+			CMagicSkillMng::MykoDengeAyarla(iSira, iDeger / 100.0);
+		}
+		CLogWriter::Write("myko: denge ayarlari ({} deger)", iCount);
+	}
+	else if (iType == 7)
+	{
+		// skill animasyon modu listesi: uint8 ilk parca mi, uint8 adet, adet x (uint32 skill, uint8 mod)
+		const bool bFirst = pkt.read<uint8_t>() != 0;
+		const int iCount  = pkt.read<uint8_t>();
+		if (bFirst)
+			CMagicSkillMng::s_MykoSkillAnimMode.clear();
+		for (int i = 0; i < iCount; i++)
+		{
+			uint32_t dwID = pkt.read<uint32_t>();
+			int iMod      = pkt.read<uint8_t>();
+			CMagicSkillMng::s_MykoSkillAnimMode[dwID] = iMod;
+		}
+	}
 }
 
 // myko: what the targeted monster can drop, shown as a tooltip on the target bar.

@@ -45,7 +45,6 @@ namespace KOEditor
         InventoryView inv;
         Button btnSave;
         DropsTab dropsTab;
-        SpawnTab spawnTab;
         BulkTab bulkTab;
         UpgradeTab upgradeTab;
         ComboBox cbTier;
@@ -54,7 +53,6 @@ namespace KOEditor
         Label lblSk1, lblSk2, lblSk3, lblSkInfo;
         ServerTab serverTab;
         MobsTab mobsTab;
-        TblTab tblTab;
 
         readonly string[] _args;
 
@@ -181,13 +179,9 @@ namespace KOEditor
             upgradeTab.NamesOf = ids => _db == null ? new Dictionary<int, string>() : _db.GetItems(ids).ToDictionary(kv => kv.Key, kv => kv.Value.Name);
             upgradeTab.ClientOf = () => _cd;
             tabs.TabPages.Add(upgradeTab);
-            spawnTab = new SpawnTab();
-            tabs.TabPages.Add(spawnTab);
+            // Harita / spawn duzenleme 3D harita editorunde (KOHarita3D), TBL duzenleme skill editorunde (KOSkillEditor).
             mobsTab = new MobsTab();
             tabs.TabPages.Add(mobsTab);
-            tblTab = new TblTab();
-            tblTab.RootOf = () => _cd != null ? _cd.Root : null;
-            tabs.TabPages.Add(tblTab);
             serverTab = new ServerTab(Path.GetDirectoryName(SettingsPath));
             tabs.TabPages.Add(serverTab);
             return tabs;
@@ -571,8 +565,6 @@ namespace KOEditor
                     if (Directory.Exists(d)) { dir = d; tbClient.Text = d; break; }
             if (_cd != null && string.Equals(_cd.Root, dir, StringComparison.OrdinalIgnoreCase)) return;
             _cd = Directory.Exists(dir) ? new ClientData(dir) : null;
-            if (spawnTab != null) spawnTab.SetClientData(_cd);
-            if (tblTab != null) tblTab.RefreshFiles();
             ApplyLayout();
             ilItems.Images.Clear();
             if (_shownItems.Count > 0) SearchItems();
@@ -605,7 +597,6 @@ namespace KOEditor
                 RefreshChars();
                 SearchItems(); // tum esyalar
                 dropsTab.SetDb(_db);
-                spawnTab.SetDb(_db);
                 bulkTab.SetDb(_db);
                 upgradeTab.SetDb(_db);
                 mobsTab.SetDb(_db);
@@ -613,7 +604,7 @@ namespace KOEditor
                 SaveSettings();
                 Status("Baglandi. Soldan bir karakter sec.");
             }
-            catch (Exception ex) { _db = null; dropsTab.SetDb(null); spawnTab.SetDb(null); bulkTab.SetDb(null); upgradeTab.SetDb(null); mobsTab.SetDb(null); Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
+            catch (Exception ex) { _db = null; dropsTab.SetDb(null); bulkTab.SetDb(null); upgradeTab.SetDb(null); mobsTab.SetDb(null); Error(ex, "Veritabanina baglanilamadi. SQL Server acik mi, sunucu adi dogru mu?"); }
             finally { Cursor = Cursors.Default; }
         }
 

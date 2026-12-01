@@ -6,6 +6,7 @@
 #include "GameDef.h"
 #include "GameBase.h"
 #include <map>
+#include <shared/MykoDengeTanim.h>
 
 typedef std::map<int, uint32_t>::value_type stlmapVAL_INT_DWORD;
 typedef std::multimap<int, uint32_t>::value_type stlmultimapVAL_INT_DWORD;
@@ -64,12 +65,22 @@ public:
 	float m_fMykoSkillAnimTime = 0.0f;  // o animasyon baslayali gecen sure
 	int m_iMykoPrevAniCount    = 1;     // onceki karede siradaki hareket sayisi (son hareketin bittigini anlamak icin)
 	float m_fMykoFailMsgTime   = -10.0f;
+	bool m_bMykoGeciciRet      = false; // son MsgSend_MagicProcess sadece bekleme / animasyon yuzunden reddedildi
 	bool m_bMykoOwnDelay       = false; // son skillin editorde ozel beklemesi var: animasyon beklenmez, sadece o sure (okcu kombo)
 	bool m_bMykoReleaseGated   = false; // birakma animasyonu gizli beklemeli bir skillin mi (otomatik ok atisi degil)
 
 	// myko: skill arasi gizli bekleme (ms), sunucudan (WIZ_MYKO_SETTINGS type 4 / 5, skill editorunden)
 	static int s_iMykoSkillDelayMs;
 	static std::map<uint32_t, int> s_MykoSkillDelayMs;
+	// myko: skill animasyon modu (skill editoru): 1 = hazirlama suresi 0 olsa da animasyon oynar
+	static std::map<uint32_t, int> s_MykoSkillAnimMode;
+	// myko: denge editorunun istemci degerleri (WIZ_MYKO_SETTINGS type 6), gelmezse varsayilan
+	static double s_MykoDenge[MykoDenge::ADET];
+	static double MykoDengeAl(MykoDenge::Anahtar a);
+	static void MykoDengeAyarla(int iSira, double dDeger);
+	static bool MykoHazirlikAnimHep(const __TABLE_UPC_SKILL* pSkill);
+	// myko: hazirlama suresi 0 olan buyude (animasyon modu 1) birakma / hazirlama animasyonunu oynatir
+	void MykoInstantAnim(__TABLE_UPC_SKILL* pSkill);
 
 	//related region magic...
 	uint32_t m_dwRegionMagicState;     //0:마침..1:지역선택중..2:지역선택했음.
@@ -151,7 +162,10 @@ public:
 	bool MykoSkillGateBlocked() const;
 	// myko: R (normal vurus) / W / S ile skill animasyonunu kesip kombo yapma. Gizli bekleme devam eder.
 	void MykoComboCancel();
-	bool MykoSkillAnimPlaying() const { return m_bMykoSkillAnim && !m_bMykoOwnDelay; }
+	bool MykoSkillAnimPlaying() const
+	{
+		return m_bMykoSkillAnim && !m_bMykoOwnDelay && MykoDengeAl(MykoDenge::C_SKILL_ANIM_KILIDI) >= 0.5;
+	}
 	static float MykoSkillSpeed(const __TABLE_UPC_SKILL* pSkill);
 	static float MykoCastMul(const __TABLE_UPC_SKILL* pSkill);
 	void MsgRecv_Casting(Packet& pkt);

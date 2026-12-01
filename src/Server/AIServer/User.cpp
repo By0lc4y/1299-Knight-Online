@@ -4,6 +4,7 @@
 #include "Region.h"
 #include "GameSocket.h"
 
+#include <shared-server/MykoDenge.h>
 #include <spdlog/spdlog.h>
 
 #include "Extern.h"
@@ -482,12 +483,19 @@ int16_t CUser::GetDamage(int tid, int magicid)
 		|| pNpc->m_tNpcType == NPC_GATE_LEVER || pNpc->m_tNpcType == NPC_SPECIAL_GATE)
 		return damage;
 
+	// Myko: denge editorunde "kim kime vurur" kurallari (kule, satici, muhafiz ...)
+	if (pNpc->MykoHasarAlamaz(m_iUserId + USER_BAND, false))
+		return 0;
+
 	Attack = (float) m_fHitrate;         // 공격민첩
 	Avoid  = (float) pNpc->m_sEvadeRate; // 방어민첩
 	Hit    = m_sHitDamage;               // 공격자 Hit
 	//	Ac = (int16_t) (pNpc->m_sDefense) + pNpc->m_sLevel;	// 방어자 Ac 2002.07.06
 	Ac     = (int16_t) (pNpc->m_sDefense);     // 방어자 Ac
-	HitB   = (int) ((Hit * 200) / (Ac + 240)); // 새로운 공격식의 B
+	// Myko: katsayilar denge editorunden (orijinal 200 / 240)
+	HitB   = (int16_t) std::clamp<double>(Hit * MykoDenge::Al(MykoDenge::PVE_SALDIRI_KATSAYI)
+											   / std::max(1.0, Ac + MykoDenge::Al(MykoDenge::PVE_AC_EK)),
+				  0.0, 30000.0); // 새로운 공격식의 B
 
 	// Skill Hit.
 	if (magicid > 0)
@@ -589,11 +597,13 @@ int16_t CUser::GetDamage(int tid, int magicid)
 				//				damage = (int16_t) ((0.85f * (float) Hit) + 0.3f * (float) random);
 				if (pTable->Type1 == 1)
 				{
-					damage = (int16_t) ((float) Hit + 0.3f * (float) random + 0.99);
+					damage = (int16_t) std::min(30000.0,
+						(float) Hit + MykoDenge::Al(MykoDenge::PVE_SKILL_RASTGELE) * (float) random + 0.99);
 				}
 				else
 				{
-					damage = (int16_t) ((float) (Hit * 0.6f) + 1.0f * (float) random + 0.99);
+					damage = (int16_t) std::min(30000.0, (float) Hit * MykoDenge::Al(MykoDenge::PVE_OK_TABAN)
+															 + MykoDenge::Al(MykoDenge::PVE_OK_RASTGELE) * (float) random + 0.99);
 				}
 			}
 			//일반 공격
@@ -601,7 +611,8 @@ int16_t CUser::GetDamage(int tid, int magicid)
 			{
 				damage = (int16_t) (HitB);
 				random = myrand(0, damage);
-				damage = (int16_t) ((0.85f * (float) HitB) + 0.3f * (float) random);
+				damage = (int16_t) std::min(30000.0, MykoDenge::Al(MykoDenge::PVE_NORMAL_TABAN) * (float) HitB
+														 + MykoDenge::Al(MykoDenge::PVE_NORMAL_RASTGELE) * (float) random);
 			}
 			break;
 
@@ -611,6 +622,15 @@ int16_t CUser::GetDamage(int tid, int magicid)
 	}
 
 	damage = GetMagicDamage(damage, tid); // 2. Magical item damage....
+
+	// Myko: denge editoru carpanlari + en az / en cok hasar
+	{
+		MykoDenge::Anahtar carpan = MykoDenge::PVE_NORMAL_CARPAN;
+		if (magicid > 0 && pTable != nullptr)
+			carpan = pTable->Type1 == 1 ? MykoDenge::PVE_SKILL_CARPAN : MykoDenge::PVE_OK_CARPAN;
+		damage = (int16_t) MykoDenge::Uygula(
+			damage, MykoDenge::Carpan(carpan), MykoDenge::PVE_MIN_HASAR, MykoDenge::PVE_MAX_HASAR);
+	}
 
 	//return 3000;
 	return damage;
@@ -658,8 +678,8 @@ int16_t CUser::GetMagicDamage(int damage, int16_t tid)
 			break;
 	}
 
-	if (total_r > MYKO_NPC_RESIST_CAP)
-		total_r = MYKO_NPC_RESIST_CAP; // Myko: bkz. Define.h
+	if (total_r > MykoDenge::AlInt(MykoDenge::PVE_BUYU_DIREN_SINIRI))
+		total_r = MykoDenge::AlInt(MykoDenge::PVE_BUYU_DIREN_SINIRI); // Myko: denge editoru
 
 	if (m_bMagicTypeRightHand > 0 && m_bMagicTypeRightHand < 5)
 	{
@@ -710,8 +730,8 @@ int16_t CUser::GetMagicDamage(int damage, int16_t tid)
 		if (total_r > 200)
 			total_r = 200;
 
-		if (total_r > MYKO_NPC_RESIST_CAP)
-			total_r = MYKO_NPC_RESIST_CAP; // Myko: bkz. Define.h
+		if (total_r > MykoDenge::AlInt(MykoDenge::PVE_BUYU_DIREN_SINIRI))
+			total_r = MykoDenge::AlInt(MykoDenge::PVE_BUYU_DIREN_SINIRI); // Myko: denge editoru
 		temp_damage  = m_sMagicAmountLeftHand - m_sMagicAmountLeftHand * total_r / 200;
 		damage      += temp_damage;
 	}
@@ -721,92 +741,9 @@ int16_t CUser::GetMagicDamage(int damage, int16_t tid)
 
 uint8_t CUser::GetHitRate(float rate)
 {
-	uint8_t result = FAIL;
-	int random     = myrand(1, 10000);
-
-	if (rate >= 5.0f)
-	{
-		if (random >= 1 && random <= 3500)
-			result = GREAT_SUCCESS;
-		else if (random >= 3501 && random <= 7500)
-			result = SUCCESS;
-		else if (random >= 7501 && random <= 9800)
-			result = NORMAL;
-	}
-	else if (rate >= 3.0f)
-	{
-		if (random >= 1 && random <= 2500)
-			result = GREAT_SUCCESS;
-		else if (random >= 2501 && random <= 6000)
-			result = SUCCESS;
-		else if (random >= 6001 && random <= 9600)
-			result = NORMAL;
-	}
-	else if (rate >= 2.0f)
-	{
-		if (random >= 1 && random <= 2000)
-			result = GREAT_SUCCESS;
-		else if (random >= 2001 && random <= 5000)
-			result = SUCCESS;
-		else if (random >= 5001 && random <= 9400)
-			result = NORMAL;
-	}
-	else if (rate >= 1.25f)
-	{
-		if (random >= 1 && random <= 1500)
-			result = GREAT_SUCCESS;
-		else if (random >= 1501 && random <= 4000)
-			result = SUCCESS;
-		else if (random >= 4001 && random <= 9200)
-			result = NORMAL;
-	}
-	else if (rate >= 0.8f)
-	{
-		if (random >= 1 && random <= 1000)
-			result = GREAT_SUCCESS;
-		else if (random >= 1001 && random <= 3000)
-			result = SUCCESS;
-		else if (random >= 3001 && random <= 9000)
-			result = NORMAL;
-	}
-	else if (rate >= 0.5f)
-	{
-		if (random >= 1 && random <= 800)
-			result = GREAT_SUCCESS;
-		else if (random >= 801 && random <= 2500)
-			result = SUCCESS;
-		else if (random >= 2501 && random <= 8000)
-			result = NORMAL;
-	}
-	else if (rate >= 0.33f)
-	{
-		if (random >= 1 && random <= 600)
-			result = GREAT_SUCCESS;
-		else if (random >= 601 && random <= 2000)
-			result = SUCCESS;
-		else if (random >= 2001 && random <= 7000)
-			result = NORMAL;
-	}
-	else if (rate >= 0.2f)
-	{
-		if (random >= 1 && random <= 400)
-			result = GREAT_SUCCESS;
-		else if (random >= 401 && random <= 1500)
-			result = SUCCESS;
-		else if (random >= 1501 && random <= 6000)
-			result = NORMAL;
-	}
-	else
-	{
-		if (random >= 1 && random <= 200)
-			result = GREAT_SUCCESS;
-		else if (random >= 201 && random <= 1000)
-			result = SUCCESS;
-		else if (random >= 1001 && random <= 5000)
-			result = NORMAL;
-	}
-
-	return result;
+	// Myko: isabet tablosu denge editorunden (MYKO_DENGE, kategori "01 Isabet tablosu").
+	// Varsayilan degerler orijinal tablonun aynisi.
+	return static_cast<uint8_t>(MykoDenge::Isabet(rate, myrand(1, 10000)));
 }
 
 void CUser::SendSystemMsg(const std::string_view msg, uint8_t type, int nWho)

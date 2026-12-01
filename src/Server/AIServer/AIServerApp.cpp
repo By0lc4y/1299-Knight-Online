@@ -16,6 +16,7 @@
 #include <shared/lzf.h>
 #include <shared/StringUtils.h>
 #include <shared/TimerThread.h>
+#include <shared-server/MykoDenge.h>
 
 #include <spdlog/spdlog.h>
 
@@ -282,6 +283,9 @@ bool AIServerApp::OnStart()
 		spdlog::error("AIServerApp::OnStart: failed to load ZONE_INFO, closing server");
 		return false;
 	}
+
+	// Myko: denge ayarlari (MYKO_DENGE, denge editoru). Yoksa tablo olusur, varsayilanlar eklenir.
+	MykoDenge::Yukle(true, "AIServer");
 
 	//----------------------------------------------------------------------
 	//	Load NPC Data & Activate NPC
@@ -1215,6 +1219,9 @@ CUser* AIServerApp::GetUserPtr(int nid)
 // sungyong 2002.05.23
 void AIServerApp::CheckAliveTest()
 {
+	// Myko: denge editorunde kaydedilen degerler sunucuyu kapatmadan 10 sn icinde gecerli olur.
+	MykoDenge::Yukle(false, "AIServer");
+
 	int sendIndex = 0;
 	char sendBuffer[256] {};
 

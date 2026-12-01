@@ -6,6 +6,7 @@
 #include "Npc.h"
 #include "User.h"
 
+#include <shared-server/MykoDenge.h>
 #include <db-library/ConnectionManager.h>
 #include <db-library/PoolConnection.h>
 #include <db-library/utils.h>
@@ -1686,6 +1687,9 @@ CREATE TABLE dbo.MYKO_GIRIS (
 
 	LoadUpgradeGrades();
 	LoadSkillDelays();
+
+	// Myko: denge ayarlari (MYKO_DENGE). Yoksa tablo olusur, varsayilanlar eklenir.
+	MykoDenge::Yukle(true, "Ebenezer");
 }
 
 namespace
@@ -2209,6 +2213,7 @@ namespace
 std::mutex s_gecikmeLock;
 int s_genelGecikme = MYKO_SKILL_GECIKME_VARSAYILAN;
 std::vector<std::pair<int, int>> s_skillGecikme;
+std::vector<std::pair<int, int>> s_skillAnim; // skill no -> animasyon modu
 } // namespace
 
 void LoadSkillDelays()
@@ -2237,6 +2242,42 @@ BEGIN
 END
 )SQL";
 	DbCalistir(okcu, {});
+
+	// Skill animasyon modu (skill editorunden): 1 = hazirlama suresi 0 olsa da hazirlama animasyonu oynar
+	DbCalistir(R"SQL(
+IF OBJECT_ID('dbo.MYKO_SKILL_ANIM', 'U') IS NULL
+CREATE TABLE dbo.MYKO_SKILL_ANIM (
+	nSkill int NOT NULL PRIMARY KEY,
+	nMod int NOT NULL
+);
+)SQL",
+		{});
+
+	std::vector<std::pair<int, int>> animListe;
+	try
+	{
+		auto conn = Baglanti();
+		if (conn != nullptr)
+		{
+			nanodbc::result r = conn->CreateStatement("SELECT nSkill, nMod FROM MYKO_SKILL_ANIM").execute();
+			while (r.next())
+			{
+				int skill = r.get<int>(0, 0);
+				int mod   = std::clamp(r.get<int>(1, 0), 0, 255);
+				if (skill > 0 && mod > 0)
+					animListe.emplace_back(skill, mod);
+			}
+		}
+	}
+	catch (const nanodbc::database_error& err)
+	{
+		db::utils::LogDatabaseError(err, "MykoGm::LoadSkillDelays(MYKO_SKILL_ANIM)");
+	}
+
+	{
+		std::lock_guard<std::mutex> lock(s_gecikmeLock);
+		s_skillAnim = std::move(animListe);
+	}
 
 	int genel = MYKO_SKILL_GECIKME_VARSAYILAN;
 	std::vector<std::pair<int, int>> liste;
@@ -2274,6 +2315,12 @@ void SkillDelays(int& genel, std::vector<std::pair<int, int>>& liste)
 	std::lock_guard<std::mutex> lock(s_gecikmeLock);
 	genel = s_genelGecikme;
 	liste = s_skillGecikme;
+}
+
+void SkillAnimModes(std::vector<std::pair<int, int>>& liste)
+{
+	std::lock_guard<std::mutex> lock(s_gecikmeLock);
+	liste = s_skillAnim;
 }
 
 } // namespace MykoGm

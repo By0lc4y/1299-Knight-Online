@@ -6,6 +6,7 @@
 #include "GameDefine.h"
 
 #include <shared/packets.h>
+#include <shared-server/MykoDenge.h>
 #include <spdlog/spdlog.h>
 
 namespace Ebenezer
@@ -1386,6 +1387,16 @@ void CMagicProcess::ExecuteType3(int magicid, int sid, int tid, int data1, int /
 		else
 		{
 			damage = pType->FirstDamage;
+
+			// Myko: formulsuz (sabit) mob / kule buyusu de denge editorundeki kule ayarlarini kullansin
+			if (bFlag && damage < 0 && pMon != nullptr
+				&& (pMon->m_tNpcType == NPC_GUARD_TOWER || pMon->m_tNpcType == NPC_GUARD_TOWER_NEW))
+			{
+				const int iSabit = MykoDenge::AlInt(MykoDenge::KULE_SABIT_HASAR);
+				int buyukluk     = iSabit > 0 ? iSabit
+											  : static_cast<int>(-damage * MykoDenge::Carpan(MykoDenge::KULE_BUYU_CARPAN) + 0.5);
+				damage           = static_cast<int16_t>(-std::clamp(buyukluk, 0, 30000));
+			}
 		}
 
 		// 눈싸움전쟁존에서 눈싸움중이라면 공격은 눈을 던지는 것만 가능하도록,,,
@@ -2659,7 +2670,9 @@ int16_t CMagicProcess::GetMagicDamage(int sid, int tid, int total_hit, int attri
 	// If the source is another player.
 	else
 	{
-		total_hit = total_hit * m_pSrcUser->m_pUserData->m_bCha / 170;
+		// Myko: karizma boleni denge editorunden (orijinal 170)
+		total_hit = static_cast<int>(total_hit * m_pSrcUser->m_pUserData->m_bCha
+									 / std::max(1.0, MykoDenge::Al(MykoDenge::PVP_BUYU_KARIZMA_BOLEN)));
 		result    = SUCCESS;
 	}
 
@@ -2724,10 +2737,14 @@ int16_t CMagicProcess::GetMagicDamage(int sid, int tid, int total_hit, int attri
 			}
 		}
 
-		damage = static_cast<int16_t>(total_hit - ((0.7 * total_hit * total_r) / 200));
+		// Myko: katsayilar denge editorunden (orijinal 0.7 / 0.9 / 0.2)
+		const double dTaban  = MykoDenge::Al(MykoDenge::PVP_BUYU_TABAN);
+		const double dDiren  = MykoDenge::Al(MykoDenge::PVP_BUYU_DIREN_ETKI);
+		const double dRastge = MykoDenge::Al(MykoDenge::PVP_BUYU_RASTGELE);
+		damage = static_cast<int16_t>(std::clamp<double>(total_hit - ((dTaban * total_hit * total_r) / 200), -30000, 30000));
 		random = myrand(0, damage);
-		damage = static_cast<int16_t>(
-			(0.7 * (total_hit - ((0.9 * total_hit * total_r) / 200))) + 0.2 * random);
+		damage = static_cast<int16_t>(std::clamp<double>(
+			(dTaban * (total_hit - ((dDiren * total_hit * total_r) / 200))) + dRastge * random, -30000, 30000));
 		//
 		if (sid >= NPC_BAND)
 		{
@@ -2751,7 +2768,32 @@ int16_t CMagicProcess::GetMagicDamage(int sid, int tid, int total_hit, int attri
 		//
 	}
 
-	damage = damage / 3; // 성래씨 요청
+	// Myko: son bolen (orijinal 3) denge editorunden
+	damage = static_cast<int16_t>(damage / std::max(0.1, MykoDenge::Al(MykoDenge::PVP_BUYU_BOLEN)));
+
+	// Myko: kaynak bazli carpanlar (hasar burada eksi sayi: -100 = 100 hasar)
+	if (damage < 0)
+	{
+		int buyukluk = -damage;
+		if (pMon != nullptr && (pMon->m_tNpcType == NPC_GUARD_TOWER || pMon->m_tNpcType == NPC_GUARD_TOWER_NEW))
+		{
+			const int iSabit = MykoDenge::AlInt(MykoDenge::KULE_SABIT_HASAR);
+			if (iSabit > 0)
+				buyukluk = iSabit;
+			else
+				buyukluk = static_cast<int>(buyukluk * MykoDenge::Carpan(MykoDenge::KULE_BUYU_CARPAN) + 0.5);
+		}
+		else if (pMon != nullptr)
+		{
+			buyukluk = static_cast<int>(buyukluk * MykoDenge::Carpan(MykoDenge::NPC_BUYU_CARPAN) + 0.5);
+		}
+		else
+		{
+			buyukluk = MykoDenge::Uygula(buyukluk, MykoDenge::Carpan(MykoDenge::PVP_BUYU_CARPAN),
+				MykoDenge::PVP_MIN_HASAR, MykoDenge::PVP_MAX_HASAR);
+		}
+		damage = static_cast<int16_t>(-std::clamp(buyukluk, 0, 30000));
+	}
 
 	return damage;
 }

@@ -90,6 +90,9 @@ inline constexpr int MYKO_SKILL_GECIKME_VARSAYILAN = 1000;
 void LoadSkillDelays();
 void SkillDelays(int& genel, std::vector<std::pair<int, int>>& liste);
 
+// Skill animasyon modu (MYKO_SKILL_ANIM): skill no -> 1 = hazirlama suresi 0 olsa da hazirlama animasyonu oynar.
+void SkillAnimModes(std::vector<std::pair<int, int>>& liste);
+
 // Charon'un kagitlari
 inline constexpr int MYKO_UPGRADE_SCROLL         = 379016000;
 inline constexpr int MYKO_BLESSED_UPGRADE_SCROLL = 379021000;

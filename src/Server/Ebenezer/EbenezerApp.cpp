@@ -17,6 +17,7 @@
 #include <shared/packets.h>
 #include <shared/StringUtils.h>
 #include <shared/TimerThread.h>
+#include <shared-server/MykoDenge.h>
 
 #include <db-library/ConnectionManager.h>
 #include <db-library/RecordSetLoader_STLMap.h>
@@ -1226,6 +1227,7 @@ bool EbenezerApp::ReloadMykoSettings()
 	LoadMykoSettings(iniFile);
 	MykoGm::LoadUpgradeGrades();
 	MykoGm::LoadSkillDelays();
+	MykoDenge::Yukle(false, "Ebenezer");
 
 	int socketCount = GetUserSocketCount();
 	for (int i = 0; i < socketCount; i++)
@@ -3567,6 +3569,19 @@ void EbenezerApp::SendSMQHeartbeat()
 void EbenezerApp::GameTimeTick()
 {
 	UpdateGameTime();
+
+	// Myko: denge editorunde kaydedilen degerler sunucuyu kapatmadan gecerli olur (6 sn'de bir okunur).
+	// Oyun istemcisine giden bir deger (zamanlama) degistiyse oyundaki herkese yeniden gonderilir.
+	if (MykoDenge::Yukle(false, "Ebenezer"))
+	{
+		int socketCount = GetUserSocketCount();
+		for (int i = 0; i < socketCount; i++)
+		{
+			auto pUser = GetUserPtrUnchecked(i);
+			if (pUser != nullptr && pUser->GetState() == CONNECTION_STATE_GAMESTART)
+				pUser->SendMykoDenge();
+		}
+	}
 
 	// Myko: suresi dolan mob kutularini temizle.
 	for (C3DMap* pMap : m_ZoneArray)

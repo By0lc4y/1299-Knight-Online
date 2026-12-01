@@ -186,7 +186,9 @@ void CPlayerMySelf::Tick()
 				{
 					if (pTarget->IsAlive())                            //임시 유저가 살아 있는 상태에서만...
 					{
-						float fInterval = (pSkill->iCastTime / 10.f) + 0.15f;
+						// myko: oklar arasi ek sure denge editorunden (orijinal 0.15 sn)
+						float fInterval = (pSkill->iCastTime / 10.f)
+										  + static_cast<float>(CMagicSkillMng::MykoDengeAl(MykoDenge::C_OTO_OK_EK_MS) / 1000.0);
 						if (m_fAttackDelta > 0)
 							fInterval /= m_fAttackDelta;
 						if (m_fAttackSpeedServer > 0)
@@ -194,8 +196,13 @@ void CPlayerMySelf::Tick()
 						if (fTime > m_fAttackTimeRecent + fInterval) // 공격 간격이 넘으면.. 공격!
 						{
 							// 스킬 패킷 보내기에 성공하면.
-							CGameProcedure::s_pProcMain->m_pMagicSkillMng->MsgSend_MagicProcess(m_iIDTarget, pSkill);
-							m_fAttackTimeRecent = fTime; // 최근에 공격한 시간..
+							// myko: ok cikmadiysa (skill / animasyon bekleniyor) sayac sifirlanmasin; yoksa bir
+							// sonraki ok koca bir aralik daha gecikiyordu (okcu "cok gec ok atiyor").
+							CMagicSkillMng* pMng = CGameProcedure::s_pProcMain->m_pMagicSkillMng;
+							if (pMng->MsgSend_MagicProcess(m_iIDTarget, pSkill) || !pMng->m_bMykoGeciciRet)
+								m_fAttackTimeRecent = fTime; // 최근에 공격한 시간..
+							else
+								m_fAttackTimeRecent = fTime - fInterval + 0.05f; // 50 ms sonra tekrar dene
 						}
 					}
 				}
