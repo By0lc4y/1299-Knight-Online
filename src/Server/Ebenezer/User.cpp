@@ -493,6 +493,7 @@ void CUser::CloseProcess()
 */
 
 	MarketBBSUserDelete();
+	MykoPazarKapat(false);
 	LogOut();
 	Initialize();
 	TcpServerSocket::CloseProcess();
@@ -508,8 +509,36 @@ void CUser::Parsing(int len, char* pData)
 	spdlog::trace("User::Parsing: userId={} charId={} command={:02X} len={}", GetSocketID(),
 		m_pUserData->m_id, command, len);
 
+	// Myko: pazari acik oyuncu cantasina / esyalarina dokunursa pazar once kapanir (esya kaybolmasin).
+	if (m_bMykoPazar)
+	{
+		switch (command)
+		{
+			case WIZ_ITEM_MOVE:
+			case WIZ_ITEM_TRADE:
+			case WIZ_EXCHANGE:
+			case WIZ_ITEM_REMOVE:
+			case WIZ_WAREHOUSE:
+			case WIZ_ITEM_UPGRADE:
+			case WIZ_ZONE_CHANGE:
+			case WIZ_WARP:
+			case WIZ_HOME:
+			case WIZ_MAGIC_PROCESS:
+			case WIZ_ATTACK:
+				MykoPazarKapat(false);
+				break;
+
+			default:
+				break;
+		}
+	}
+
 	switch (command)
 	{
+		case WIZ_MERCHANT:
+			MykoPazarPaket(pData + index);
+			break;
+
 		case WIZ_LOGIN:
 			LoginProcess(pData + index);
 			break;
@@ -1620,6 +1649,10 @@ void CUser::UserInOut(uint8_t Type)
 {
 	int sendIndex = 0;
 	char sendBuffer[256] {};
+
+	// Myko: isinlanan / bolgeden cikan / olen oyuncunun pazari kapanir.
+	if (Type == USER_OUT && m_bMykoPazar)
+		MykoPazarKapat(false);
 
 	C3DMap* pMap = m_pMain->GetMapByIndex(m_iZoneIndex);
 	if (pMap == nullptr)
@@ -3147,7 +3180,10 @@ void CUser::RequestUserIn(char* pBuf)
 		int16_t uid = GetShort(pBuf, index);
 		auto pUser  = m_pMain->GetUserPtr(uid);
 		if (pUser != nullptr && pUser->GetState() == CONNECTION_STATE_GAMESTART)
+		{
 			MykoGm::OnUserInfoSent(this, pUser.get());
+			pUser->MykoPazarBolgeyeGoster(this); // Myko: bu oyuncunun acik pazari varsa tezgahi gorunsun
+		}
 	}
 }
 
@@ -6191,12 +6227,42 @@ void CUser::PartyRequest(int memberid, bool bCreate)
 	char sendBuffer[256] {};
 
 	auto pUser = m_pMain->GetUserPtr(memberid);
-	if (pUser == nullptr)
+	if (pUser == nullptr || pUser.get() == this)
 		goto fail_return;
 
-	//이미 파티 가입되어 있으면 안되징...
+	// Myko: davet edilenin parti kaydi. Kayit bos bir partiye (silinmis) aitse temizlenir.
+	// Ayni oyuncuya tekrar davet gonderilirse eski davet IPTAL EDILMEZ, sadece uyari verilir.
 	if (pUser->m_sPartyIndex != -1)
-		goto fail_return;
+	{
+		_PARTY_GROUP* pHedefParti = m_pMain->m_PartyMap.GetData(pUser->m_sPartyIndex);
+		bool bUye                 = false;
+		if (pHedefParti != nullptr)
+		{
+			for (int k = 0; k < MAX_PARTY_SIZE; k++)
+				if (pHedefParti->userSocketIds[k] == pUser->GetSocketID())
+					bUye = true;
+		}
+
+		if (pHedefParti == nullptr)
+		{
+			pUser->m_sPartyIndex = -1;
+		}
+		else if (!bUye && pUser->m_sPartyIndex == m_sPartyIndex)
+		{
+			SendGmFeedback(fmt::format("{} oyuncusuna parti daveti zaten gonderildi, cevap bekleniyor.",
+				pUser->m_pUserData->m_id));
+			return;
+		}
+		else
+		{
+			SendGmFeedback(fmt::format("{} zaten bir partide ya da baska bir daveti bekliyor.", pUser->m_pUserData->m_id));
+			return;
+		}
+	}
+
+	// Myko: lider zaten parti kurmussa (ilk davet cevap bekliyorken) yeni davet mevcut partiye eklenir.
+	if (bCreate && m_sPartyIndex != -1)
+		bCreate = false;
 
 	// myko: Moradon'da iki ulke parti kurabilir (denge editoru: MORADON_KARSI_PARTI)
 	if (m_pUserData->m_bNation != pUser->m_pUserData->m_bNation
@@ -6347,6 +6413,7 @@ void CUser::PartyInsert() // 본인이 추가 된다.  리더에게 패킷이 �
 		SetByte(sendBuffer, WIZ_PARTY, sendIndex);
 		SetByte(sendBuffer, PARTY_INSERT, sendIndex);
 		SetShort(sendBuffer, pParty->userSocketIds[i], sendIndex);
+		SetByte(sendBuffer, static_cast<uint8_t>(i), sendIndex); // myko: istemci parti sirasini okur
 		SetString2(sendBuffer, pUser->m_pUserData->m_id, sendIndex);
 		SetShort(sendBuffer, pParty->sMaxHp[i], sendIndex);
 		SetShort(sendBuffer, pParty->sHp[i], sendIndex);
@@ -6354,6 +6421,7 @@ void CUser::PartyInsert() // 본인이 추가 된다.  리더에게 패킷이 �
 		SetShort(sendBuffer, pParty->sClass[i], sendIndex);
 		SetShort(sendBuffer, pUser->m_iMaxMp, sendIndex);
 		SetShort(sendBuffer, pUser->m_pUserData->m_sMp, sendIndex);
+		SetByte(sendBuffer, pUser->m_pUserData->m_bNation, sendIndex); // myko: istemci ulkeyi de okur
 		Send(sendBuffer, sendIndex); // 추가된 사람에게 기존 인원 다 받게함..
 	}
 
@@ -6411,6 +6479,7 @@ void CUser::PartyInsert() // 본인이 추가 된다.  리더에게 패킷이 �
 	SetByte(sendBuffer, WIZ_PARTY, sendIndex);
 	SetByte(sendBuffer, PARTY_INSERT, sendIndex);
 	SetShort(sendBuffer, _socketId, sendIndex);
+	SetByte(sendBuffer, static_cast<uint8_t>(i < MAX_PARTY_SIZE ? i : 0), sendIndex); // myko: parti sirasi
 	SetString2(sendBuffer, m_pUserData->m_id, sendIndex);
 	SetShort(sendBuffer, m_iMaxHp, sendIndex);
 	SetShort(sendBuffer, m_pUserData->m_sHp, sendIndex);
@@ -6418,6 +6487,7 @@ void CUser::PartyInsert() // 본인이 추가 된다.  리더에게 패킷이 �
 	SetShort(sendBuffer, m_pUserData->m_sClass, sendIndex);
 	SetShort(sendBuffer, m_iMaxMp, sendIndex);
 	SetShort(sendBuffer, m_pUserData->m_sMp, sendIndex);
+	SetByte(sendBuffer, m_pUserData->m_bNation, sendIndex); // myko: ulke
 	m_pMain->Send_PartyMember(m_sPartyIndex, sendBuffer, sendIndex); // 추가된 인원을 브로드캐스팅..
 
 	// AI Server

@@ -105,12 +105,19 @@ public:
 
 	// Myko: "D" drop penceresi ve GM hizli komut (J tusu)
 	class CMykoDropPanel* m_pMykoDropPanel;
+	class CMykoPazar* m_pMykoPazar = nullptr;
 	std::string m_szMykoLastGmCmd; // son yazilan + komutu
+	bool m_bMykoFareBasili    = false; // OnMouseLbtnDown icinde: kombo iptali yapilmaz
 	bool m_bMykoTicaretReddet = false; // /forbidtrade: gelen ticaret isteklerini otomatik reddet
 
 	// Myko ticaret / pazar (denge editoru > 08 Ticaret ve pazar)
 	void MykoTicaretIste(class CPlayerOther* pOPC, bool bMesajVer);
 	void MykoPazarAc();
+	void MykoPazarKapatCevap(bool bEvet);
+	void MykoPencereleriKapat();
+	void MykoPartidenAyril();
+	void MykoPartiXCiz();
+	bool MykoPartiXTikla(const POINT& pt);
 	std::string m_szMykoGmPrefill; // J ile kutuya konan metin
 	int m_iMykoGmFixFrames;        // J harfi kutuya dusmusse silmek icin
 	bool MykoDropPanelTargetOk() const;

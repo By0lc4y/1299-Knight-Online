@@ -17,6 +17,7 @@
 #include "UIVarious.h"
 #include "UIPartyOrForce.h"
 #include "UIHotKeyDlg.h"
+#include "MykoPazar.h"
 
 #include <algorithm>
 
@@ -755,6 +756,12 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 	// Existing validity checks
 	if (pSkill == nullptr)
 		return false;
+	// myko: pazari acik satici skill kullanamaz -> "pazar kapansin mi?"
+	if (m_pGameProcMain != nullptr && m_pGameProcMain->m_pMykoPazar != nullptr && m_pGameProcMain->m_pMykoPazar->Satiyor())
+	{
+		m_pGameProcMain->m_pMykoPazar->KapatmaSor();
+		return false;
+	}
 	// myko: yakin dovus kombo kurali
 	//  - skill animasyonu bitmeden yeni skill yok (R / W / S / yere sol tik animasyonu keser = kombo)
 	//  - kombo ile kesildiyse ve bir onceki yakin dovus skilinden bu skilin kombo suresi (normal 0.8 sn) gecmediyse:

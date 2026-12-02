@@ -61,6 +61,7 @@
 #include "MagicSkillMng.h"
 #include "WarMessage.h"
 #include "MykoDropPanel.h"
+#include "MykoPazar.h"
 #include "GameCursor.h"
 #include "N3WorldManager.h"
 #include "LightMgr.h"
@@ -156,6 +157,7 @@ CGameProcMain::CGameProcMain()     // r기본 생성자.. 각 변수의 역활�
 	m_pTargetSymbol         = new CN3Shape(); // 플레이어가 타겟으로 잡은 캐릭터의 위치위에 그리면 된다..
 	m_pWarMessage           = new CWarMessage;
 	m_pMykoDropPanel        = new CMykoDropPanel;
+	m_pMykoPazar            = new CMykoPazar;
 	m_iMykoGmFixFrames      = 0;
 
 	m_pLightMgr             = new CLightMgr;
@@ -208,6 +210,7 @@ CGameProcMain::~CGameProcMain()
 	delete m_pMagicSkillMng;
 	delete m_pWarMessage;
 	delete m_pMykoDropPanel;
+	delete m_pMykoPazar;
 	delete m_pTargetSymbol; // 플레이어가 타겟으로 잡은 캐릭터의 위치위에 그리면 된다..
 
 	delete m_pLightMgr;
@@ -222,6 +225,7 @@ void CGameProcMain::Release()
 	m_pMagicSkillMng->Release();
 	m_pWarMessage->Release();
 	m_pMykoDropPanel->Release();
+	m_pMykoPazar->Release();
 	m_pTargetSymbol->Release();
 	m_pLightMgr->Release();
 
@@ -721,7 +725,13 @@ void CGameProcMain::Render()
 
 	ACT_WORLD->RenderSkyWeather(); // 하늘 렌더링..
 
+	if (m_pMykoPazar != nullptr)
+		m_pMykoPazar->RenderTezgahYazilari(); // Myko: tezgah kafa ustu yazisi
+
 	CGameProcedure::Render();      // UI 나 그밖의 기본적인 것들 렌더링..
+	MykoPartiXCiz();
+	if (m_pMykoPazar != nullptr && m_pMykoPazar->PanelAcik())
+		m_pMykoPazar->Render(s_pLocalInput->MouseGetPos());
 	if (m_pMykoDropPanel != nullptr && m_pMykoDropPanel->IsOpen() && m_pUIStateBarAndMiniMap != nullptr)
 	{
 		RECT rcD {};
@@ -855,10 +865,17 @@ bool CGameProcMain::ProcessPacket(Packet& pkt)
 			return true;
 
 		case WIZ_EVENT:
-		case WIZ_MERCHANT_INOUT:
 		{
 			// need to implement these
 		}
+			return true;
+
+		case WIZ_MERCHANT:
+			m_pMykoPazar->MsgRecv(pkt);
+			return true;
+
+		case WIZ_MERCHANT_INOUT:
+			m_pMykoPazar->MsgRecvInOut(pkt);
 			return true;
 
 		case WIZ_GAMESTART:
@@ -1163,6 +1180,31 @@ void CGameProcMain::ProcessLocalInput(uint32_t dwMouseFlags)
 
 	if (!s_bIsWindowInFocus)
 		return;
+
+	// Myko: pazar penceresi aciksa klavye pencereye gider (adet / fiyat yazma, Esc)
+	if (m_pMykoPazar != nullptr && m_pMykoPazar->PanelAcik() && m_pMykoPazar->KlavyeIsle())
+		return;
+
+	// Myko: pazari acik satici tezgahin basinda oturur. Hareket, bos yere sol tik ya da skill
+	// tusu -> "pazar kapansin mi?" sorusu. Kamera (sag tus / kenar) serbest.
+	if (m_pMykoPazar != nullptr && m_pMykoPazar->Satiyor())
+	{
+		const bool bHareket = s_pLocalInput->IsKeyDown(KM_MOVE_FOWARD) || s_pLocalInput->IsKeyDown(KM_MOVE_BACKWARD)
+							  || s_pLocalInput->IsKeyDown(DIK_UP) || s_pLocalInput->IsKeyDown(DIK_DOWN)
+							  || s_pLocalInput->IsKeyPress(KM_TOGGLE_MOVE_CONTINOUS)
+							  || s_pLocalInput->IsKeyPress(KM_TOGGLE_SITDOWN);
+		const bool bTik = (dwMouseFlags & MOUSE_LBCLICK) && !s_pUIMgr->m_bDoneSomething;
+		bool bSkill     = false;
+		for (int k = KM_HOTKEY1; k <= KM_HOTKEY8; k++)
+			bSkill = bSkill || s_pLocalInput->IsKeyPress(k);
+
+		if (bHareket || bTik || bSkill)
+			m_pMykoPazar->KapatmaSor();
+
+		if (dwMouseFlags & MOUSE_RBDOWN)
+			OnMouseRbtnDown(s_pLocalInput->MouseGetPos(), s_pLocalInput->MouseGetPosOld());
+		return;
+	}
 
 	POINT ptPrev = s_pLocalInput->MouseGetPosOld();
 	POINT ptCur  = s_pLocalInput->MouseGetPos();
@@ -4656,6 +4698,17 @@ void CGameProcMain::MykoToggleDropPanel()
 
 uint32_t CGameProcMain::MykoCaptureMouse(uint32_t dwMouseFlags, const POINT& ptCur)
 {
+	if (m_pMykoPazar != nullptr)
+	{
+		const uint32_t dwPazar = m_pMykoPazar->FareYakala(dwMouseFlags, ptCur);
+		if (dwPazar != 0)
+			return dwPazar;
+	}
+
+	// Myko: parti penceresindeki X dugmesi
+	if ((dwMouseFlags & MOUSE_LBCLICK) && MykoPartiXTikla(ptCur))
+		return dwMouseFlags & (MOUSE_LBCLICK | MOUSE_LBCLICKED | MOUSE_LBDOWN);
+
 	if (m_pMykoDropPanel == nullptr || !m_pMykoDropPanel->IsOpen() || m_pUIStateBarAndMiniMap == nullptr)
 		return 0;
 
@@ -4990,7 +5043,8 @@ bool CGameProcMain::CommandToggleWalkRun()
 bool CGameProcMain::CommandToggleAttackContinous()
 {
 	// myko: R kombo. R'ye basmak skill animasyonunu keser (skill arasi gizli bekleme devam eder).
-	if (m_pMagicSkillMng != nullptr)
+	// Fare sol tusu basili tutulurken (yeni tik degil) kombo olusmaz.
+	if (m_pMagicSkillMng != nullptr && !m_bMykoFareBasili)
 		m_pMagicSkillMng->MykoComboCancel();
 
 	CPlayerBase* pTarget = s_pPlayer->TargetPointerCheck(false);
@@ -5036,7 +5090,7 @@ void CGameProcMain::CommandMove(e_MoveDirection eMD, bool bStartOrEnd)
 	if (MD_FORWARD == eMD || MD_BACKWARD == eMD)
 	{
 		// myko: W / S kombo. Yurumeye baslamak skill animasyonunu keser (skill arasi gizli bekleme devam eder).
-		if (m_pMagicSkillMng != nullptr && !s_pPlayer->m_bStun)
+		if (m_pMagicSkillMng != nullptr && !s_pPlayer->m_bStun && !m_bMykoFareBasili)
 			m_pMagicSkillMng->MykoComboCancel();
 		s_pUIMgr->UserMoveHideUIs();
 		this->CommandSitDown(false, false, true); // 일으켜 세우고..
@@ -8247,6 +8301,20 @@ bool CGameProcMain::OnMouseLbtnDown(POINT ptCur, POINT /*ptPrev*/)
 	if (s_pUIMgr->m_bDoneSomething)
 		return false;
 
+	// myko: basili tutulan sol tus kombo yapmaz; kombo sadece her yeni tikta (OnMouseLBtnPress) olusur.
+	struct MykoFareBasiliKapsam
+	{
+		bool& b;
+		explicit MykoFareBasiliKapsam(bool& r) : b(r)
+		{
+			b = true;
+		}
+		~MykoFareBasiliKapsam()
+		{
+			b = false;
+		}
+	} mykoFareBasili(m_bMykoFareBasili);
+
 	_POINT ptPlayer = ::_Convert3D_To_2DCoordinate(s_pPlayer->Position(), CN3Base::s_CameraData.mtxView,
 		CN3Base::s_CameraData.mtxProjection, CN3Base::s_CameraData.vp.Width, CN3Base::s_CameraData.vp.Height);
 
@@ -8310,14 +8378,14 @@ bool CGameProcMain::OnMouseRBtnPress(POINT ptCur, POINT /*ptPrev*/)
 	int iID          = -1;
 	CPlayerNPC* pNPC = s_pOPMgr->PickNPC(ptCur.x, ptCur.y, iID); // 픽킹..
 
-	// myko: secili oyuncunun uzerine sag tik -> ticaret istegi (denge editoru: TICARET_SAG_TIK)
-	if (nullptr == pNPC && CMagicSkillMng::MykoDengeAl(MykoDenge::TICARET_SAG_TIK) >= 0.5)
+	// myko: pazari acik oyuncuya sag tik -> pazar penceresi (ticaret artik sadece Trade dugmesi / komut listesinden)
+	if (nullptr == pNPC && m_pMykoPazar != nullptr)
 	{
 		int iUPC            = -1;
 		CPlayerOther* pUPC  = s_pOPMgr->PickUPC(ptCur.x, ptCur.y, iUPC);
-		if (pUPC != nullptr && pUPC->IDNumber() == s_pPlayer->m_iIDTarget && !pUPC->IsDead())
+		if (pUPC != nullptr && !pUPC->IsDead() && m_pMykoPazar->TezgahVar(pUPC->IDNumber()))
 		{
-			MykoTicaretIste(pUPC, true);
+			m_pMykoPazar->BakisIste(pUPC->IDNumber());
 			return true;
 		}
 	}
@@ -8463,6 +8531,10 @@ bool CGameProcMain::OnMouseRDBtnPress(POINT /*ptCur*/, POINT /*ptPrev*/)
 void CGameProcMain::ProcessUIKeyInput(bool /*bEnable*/)
 {
 	if (m_pUIChatDlg == nullptr)
+		return;
+
+	// Myko: pazar penceresi acikken klavye pencerenin (adet / fiyat, Enter, Esc)
+	if (m_pMykoPazar != nullptr && m_pMykoPazar->PanelAcik() && !m_pUIChatDlg->IsChatMode())
 		return;
 
 	if (!m_pUIChatDlg->IsChatMode())
@@ -8645,7 +8717,7 @@ void CGameProcMain::MykoTicaretIste(CPlayerOther* pOPC, bool bMesajVer)
 	if (pOPC == nullptr)
 	{
 		if (bMesajVer)
-			MsgOutput("Ticaret icin once bir oyuncuyu secin (sol tik), sonra uzerine sag tiklayin.", 0xffff8080);
+			MsgOutput("Ticaret icin once bir oyuncuyu secin (sol tik), sonra Trade dugmesine basin.", 0xffff8080);
 		return;
 	}
 
@@ -8697,21 +8769,38 @@ void CGameProcMain::MykoPazarAc()
 {
 	if (CMagicSkillMng::MykoDengeAl(MykoDenge::PAZAR_ACIK) < 0.5)
 	{
-		MsgOutput("Pazar panosu bu sunucuda kapali.", 0xffff8080);
+		MsgOutput("Pazar bu sunucuda kapali.", 0xffff8080);
 		return;
 	}
 
-	if (CMagicSkillMng::MykoDengeAl(MykoDenge::PAZAR_HER_YERDE) < 0.5)
+	if (m_pMykoPazar == nullptr || m_pSubProcPerTrade->m_ePerTradeState != PER_TRADE_STATE_NONE)
+		return;
+
+	if (m_pUITransactionDlg->IsVisible() || m_pUIWareHouseDlg->IsVisible() || s_pPlayer->IsDead())
+		return;
+
+	if (m_pMykoPazar->PanelAcik() && !m_pMykoPazar->Satiyor())
 	{
-		MsgOutput("Pazar panosu: Inn Hostess (depocu) > Sale.", 0xffff8080);
+		m_pMykoPazar->PanelKapat();
 		return;
 	}
 
-	if (m_pUITradeBBSSelector == nullptr || m_pSubProcPerTrade->m_ePerTradeState != PER_TRADE_STATE_NONE)
-		return;
+	m_pMykoPazar->KurulumAc();
+}
 
-	if (m_pUITransactionDlg->IsVisible() || m_pUIWareHouseDlg->IsVisible())
-		return;
-
-	m_pUITradeBBSSelector->SetVisible(true);
+// Myko: ticaret / pazar penceresi acilinca diger pencereler kapanir.
+void CGameProcMain::MykoPencereleriKapat()
+{
+	if (m_pUIInventory != nullptr && m_pUIInventory->IsVisible())
+		m_pUIInventory->Close();
+	if (m_pUICmdList != nullptr && m_pUICmdList->IsVisible())
+		m_pUICmdList->Close();
+	if (m_pUISkillTreeDlg != nullptr && m_pUISkillTreeDlg->IsVisible())
+		m_pUISkillTreeDlg->Close();
+	if (m_pUIVar != nullptr && m_pUIVar->IsVisible())
+		m_pUIVar->Close();
+	if (m_pUITradeBBSSelector != nullptr && m_pUITradeBBSSelector->IsVisible())
+		m_pUITradeBBSSelector->SetVisible(false);
+	if (m_pUITradeBBS != nullptr && m_pUITradeBBS->IsVisible())
+		m_pUITradeBBS->SetVisible(false);
 }

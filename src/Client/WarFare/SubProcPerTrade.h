@@ -47,8 +47,10 @@ class CUITradeEditDlg;
 
 class CSubProcPerTrade : public CGameBase
 {
+public:
+	int m_iOtherID; // myko: ticaret penceresinde karsi oyuncunun adi icin disaridan okunur
+
 protected:
-	int m_iOtherID;
 	int m_iGoldOffsetBackup;
 
 	std::string m_szMsg; // MessageBox key

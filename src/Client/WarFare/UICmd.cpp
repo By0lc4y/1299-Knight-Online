@@ -11,6 +11,7 @@
 #include "UIManager.h"
 #include "text_resources.h"
 #include "MagicSkillMng.h"
+#include "SubProcPerTrade.h"
 
 #include <N3Base/N3UIButton.h>
 
@@ -76,6 +77,18 @@ bool CUICmd::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 {
 	if (CGameProcedure::s_pProcMain->m_pUITransactionDlg->IsVisible())
 		return true;
+
+	// myko: ticaret suresince diger pencereler acilamaz
+	if (CGameProcedure::s_pProcMain->m_pSubProcPerTrade->m_ePerTradeState != PER_TRADE_STATE_NONE)
+		return true;
+
+	// myko: arayuzdeki Trade dugmesi (1299 arayuz dosyasinda varsa) -> secili oyuncuya ticaret istegi
+	if (dwMsg == UIMSG_BUTTON_CLICK && pSender != nullptr && pSender->GetID().find("trade") != std::string::npos)
+	{
+		CGameProcMain* pMain = CGameProcedure::s_pProcMain;
+		pMain->MykoTicaretIste(CGameProcedure::s_pOPMgr->UPCGetByID(CGameBase::s_pPlayer->m_iIDTarget, true), true);
+		return true;
+	}
 
 	if (dwMsg == UIMSG_BUTTON_CLICK)
 	{

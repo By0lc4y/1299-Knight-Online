@@ -203,22 +203,22 @@
 	/* ---------------- 08 Ticaret ve pazar ---------------- */                                                    \
 	X(TICARET_ACIK, "08 Ticaret ve pazar", "Oyuncular arasi ticaret (trade) acik (1 / 0)",                         \
 		"0 yapilirsa kimse kimseye ticaret istegi gonderemez.", 1, 0, 1, 1)                                         \
-	X(TICARET_SAG_TIK, "08 Ticaret ve pazar", "Secili oyuncuya sag tik = ticaret istegi (1 / 0)",                 \
-		"Once oyuncuyu sol tikla secin, sonra uzerine sag tiklayin. Komut listesindeki Trade de calisir.", 1, 0, 1, \
+	X(TICARET_SAG_TIK, "08 Ticaret ve pazar", "(kullanilmiyor) eski sag tik ticaret",                              \
+		"Ticaret artik sadece Trade dugmesi / komut listesi > Trade ile. Sag tik pazari acar.", 1, 0, 1, \
 		1)                                                                                                           \
 	X(TICARET_MESAFE, "08 Ticaret ve pazar", "Ticaret icin en fazla mesafe (metre)",                               \
 		"Yakindan ticaret isteginde iki oyuncu arasi en fazla bu kadar olabilir. Orijinal yaklasik 7.", 10, 2, 100,  \
 		1)                                                                                                           \
 	X(TICARET_KARSI_ULKE, "08 Ticaret ve pazar", "Karus ile El Morad ticaret yapabilir (1 / 0)",                   \
 		"Orijinal 0: sadece ayni ulke.", 0, 0, 1, 1)                                                                 \
-	X(PAZAR_ACIK, "08 Ticaret ve pazar", "Pazar (merchant) panosu acik (1 / 0)",                                   \
-		"Satis / alis panosu: esyani fiyatiyla ilana koyarsin, alici panodan ticaret istegi gonderir.", 1, 0, 1, 1) \
-	X(PAZAR_HER_YERDE, "08 Ticaret ve pazar", "Pazar panosu her yerden acilir (1 / 0)",                             \
-		"1: komut listesi > Trade > Merchant veya Y tusu ile her yerden. 0: sadece Inn Hostess > Sale.", 1, 0, 1,    \
+	X(PAZAR_ACIK, "08 Ticaret ve pazar", "Oyuncu pazari (merchant tezgahi) acik (1 / 0)",                         \
+		"Y tusu / komut listesi > Merchant: 12 kareli pazar penceresi, tezgah kurulur.", 1, 0, 1, 1) \
+	X(PAZAR_HER_YERDE, "08 Ticaret ve pazar", "(kullanilmiyor) eski pazar panosu",                                   \
+		"Eski ilan panosu ayari. Pazar tezgahi artik her yerde kurulur.", 1, 0, 1,    \
 		1)                                                                                                           \
 	X(PAZAR_UZAK_UCRET, "08 Ticaret ve pazar", "Panodan uzaktan ticaret ucreti (gold)",                             \
 		"Panodaki ilana uzaktan ticaret istegi gonderen bu kadar gold oder. Orijinal 5000.", 5000, 0, 10000000, 0)  \
-	X(PAZAR_TUS_Y, "08 Ticaret ve pazar", "Y tusu pazar panosunu acar (1 / 0)", "", 1, 0, 1, 1)                     \
+	X(PAZAR_TUS_Y, "08 Ticaret ve pazar", "Y tusu pazar penceresini acar (1 / 0)", "", 1, 0, 1, 1)                     \
 	/* ---------------- 09 Level up ---------------- */                                                            \
 	X(LEVELUP_EFEKT, "09 Level up", "Level up efekti (1 / 0)", "Seviye atlayinca karakterin uzerinde efekt.", 1, 0, \
 		1, 1)                                                                                                        \
