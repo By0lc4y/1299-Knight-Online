@@ -1369,7 +1369,7 @@ void CMykoPazar::Render(const POINT& ptCur)
 			}
 			int x = ptCur.x + 16, y = ptCur.y + 16;
 			if (bSola || x + w + 16 > static_cast<int>(CN3Base::s_CameraData.vp.Width))
-				x = std::max(0, ptCur.x - w - 36);
+				x = std::max<int>(0, ptCur.x - w - 36);
 			RECT r = { x, y, x + w + 16, y + h };
 			Doldur(r, 0xf0101010);
 			Cerceve(r, C_KENAR);
