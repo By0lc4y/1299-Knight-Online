@@ -6,6 +6,7 @@
 #include "GameProcCharacterCreate.h"
 #include "GameEng.h"
 #include "UICharacterCreate.h"
+#include <N3Base/N3UIEdit.h>
 #include "UIMessageBox.h"
 #include "UIMessageBoxManager.h"
 #include "PlayerMySelf.h"
@@ -153,6 +154,21 @@ void CGameProcCharacterCreate::Tick()
 
 	CGameProcedure::Tick();
 
+	// Myko: isimde Turkce (ASCII disi) karakter yazilirsa hemen silinir ve Ingilizce uyari cikar.
+	if (m_pUICharacterCreate != nullptr && m_pUICharacterCreate->m_pEdit_Name != nullptr)
+	{
+		const std::string szYazi = m_pUICharacterCreate->m_pEdit_Name->GetString();
+		std::string szTemiz;
+		for (char c : szYazi)
+			if (static_cast<unsigned char>(c) < 0x80)
+				szTemiz += c;
+		if (szTemiz != szYazi)
+		{
+			m_pUICharacterCreate->m_pEdit_Name->SetString(szTemiz);
+			MessageBoxPost("Turkish characters (c, g, i, o, s, u with marks) are not allowed in character names. Please use only English letters (A-Z, a-z) and numbers.", "Invalid name", MB_OK);
+		}
+	}
+
 	uint32_t dwMouseFlags = s_pLocalInput->MouseGetFlag();
 	m_pUICharacterCreate->Tick();
 	m_pUICharacterCreate->MouseProc(dwMouseFlags, s_pLocalInput->MouseGetPos(), s_pLocalInput->MouseGetPosOld());
@@ -203,6 +219,13 @@ bool CGameProcCharacterCreate::MsgSendCharacterCreate()
 		bool bHasSpecialLetter = false;
 		for (char c : szID)
 		{
+			// Myko: Turkce / ASCII disi harf yok
+			if (static_cast<unsigned char>(c) >= 0x80)
+			{
+				MessageBoxPost("Turkish characters (c, g, i, o, s, u with marks) are not allowed in character names. Please use only English letters (A-Z, a-z) and numbers.", "Invalid name", MB_OK);
+				return false;
+			}
+
 			// CompadmreString(LOCALE_USER_DEFAULT, NORM_IGNOREWIDTH, id, strlen(id), pUser->m_UserId, strlen(pUser->m_UserId) ) == CSTR_EQUAL )
 			switch (c)
 			{

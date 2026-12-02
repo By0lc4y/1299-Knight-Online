@@ -945,6 +945,17 @@ void CUser::NewCharToAgent(char* pBuf)
 	}
 
 	GetString(charid, pBuf, idlen, index);
+
+	// Myko: karakter isminde Turkce / ASCII disi harf olamaz (istemci de engeller)
+	for (int i = 0; i < idlen; i++)
+	{
+		if (static_cast<unsigned char>(charid[i]) >= 0x80)
+		{
+			result = 0x05;
+			goto fail_return;
+		}
+	}
+
 	race  = GetByte(pBuf, index);
 	Class = GetShort(pBuf, index);
 	face  = GetByte(pBuf, index);
