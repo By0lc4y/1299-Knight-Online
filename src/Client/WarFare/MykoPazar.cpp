@@ -960,6 +960,13 @@ void CMykoPazar::MsgRecvInOut(Packet& pkt)
 	// Myko: biri esya aldiginda sunucu vitrini yeniden yollar; bu saticinin penceresi aciksa liste de yenilenir.
 	const auto it      = m_Tezgahlar.find(iID);
 	const bool bDegisti = it != m_Tezgahlar.end() && it->second.Esyalar != t.Esyalar;
+	if (it != m_Tezgahlar.end())
+	{
+		// vitrin guncellemesi: tezgahin yeri / yonu degismez
+		t.bKonum = it->second.bKonum;
+		t.vKonum = it->second.vKonum;
+		t.fYaw   = it->second.fYaw;
+	}
 	m_Tezgahlar[iID]   = t;
 	if (bDegisti && m_eMod == MOD_BAKIS && m_iSaticiId == iID && m_eGiris == GIRIS_YOK)
 		BakisIste(iID);
@@ -971,22 +978,26 @@ void CMykoPazar::MsgRecvInOut(Packet& pkt)
 void CMykoPazar::TezgahKonumlari(std::vector<std::pair<__Vector3, float>>& v) const
 {
 	v.clear();
-	for (const auto& [iID, _] : m_Tezgahlar)
+	for (const auto& [iID, t] : m_Tezgahlar)
 	{
-		CPlayerBase* p = nullptr;
-		if (CGameBase::s_pPlayer != nullptr && iID == CGameBase::s_pPlayer->IDNumber())
-			p = CGameBase::s_pPlayer;
-		else if (CGameProcedure::s_pOPMgr != nullptr)
-			p = CGameProcedure::s_pOPMgr->UPCGetByID(iID, false);
-		if (p == nullptr)
-			continue;
+		if (!t.bKonum)
+		{
+			CPlayerBase* p = nullptr;
+			if (CGameBase::s_pPlayer != nullptr && iID == CGameBase::s_pPlayer->IDNumber())
+				p = CGameBase::s_pPlayer;
+			else if (CGameProcedure::s_pOPMgr != nullptr)
+				p = CGameProcedure::s_pOPMgr->UPCGetByID(iID, false);
+			if (p == nullptr)
+				continue;
 
-		__Vector3 vDir = p->Direction();
-		vDir.y         = 0;
-		if (vDir.Magnitude() < 0.01f)
-			vDir.Set(0, 0, 1);
-		vDir.Normalize();
-		v.emplace_back(p->Position() + vDir * 0.9f, p->Yaw());
+			// ilk gorulen yer ve yon saklanir; sonra karakter donse de tezgah yerinde kalir
+			t.bKonum = true;
+			t.vKonum = p->Position();
+			t.fYaw   = p->Yaw();
+		}
+
+		const __Vector3 vDir(std::sin(t.fYaw), 0, std::cos(t.fYaw));
+		v.emplace_back(t.vKonum + vDir * 0.9f, t.fYaw);
 	}
 }
 

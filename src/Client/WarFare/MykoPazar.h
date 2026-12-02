@@ -136,6 +136,11 @@ private:
 	struct __Tezgah
 	{
 		std::array<int, 4> Esyalar {};
+
+		// Tezgah kuruldugu andaki yerinde sabit kalir; karakter donse de tezgah donmez.
+		mutable bool bKonum = false;
+		mutable __Vector3 vKonum {};
+		mutable float fYaw = 0.0f;
 	};
 
 	void Yerlesim();
