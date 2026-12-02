@@ -8432,7 +8432,13 @@ bool CGameProcMain::OnMouseRBtnPress(POINT ptCur, POINT /*ptPrev*/)
 		CPlayerOther* pUPC  = s_pOPMgr->PickUPC(ptCur.x, ptCur.y, iUPC);
 		if (pUPC != nullptr && !pUPC->IsDead() && m_pMykoPazar->TezgahVar(pUPC->IDNumber()))
 		{
-			m_pMykoPazar->BakisIste(pUPC->IDNumber());
+			// Myko: pazar sadece satici once secilip (sol tik) sonra sag tiklaninca acilir
+			if (s_pPlayer->m_iIDTarget == pUPC->IDNumber())
+			{
+				m_pMykoPazar->BakisIste(pUPC->IDNumber());
+				return true;
+			}
+			MsgOutput("Pazari acmak icin once saticiyi secin (sol tik), sonra sag tiklayin.", 0xffffd27a);
 			return true;
 		}
 	}

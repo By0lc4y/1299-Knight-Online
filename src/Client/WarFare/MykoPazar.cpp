@@ -1163,10 +1163,8 @@ uint32_t CMykoPazar::VitrinYakala(uint32_t dwMouseFlags, const POINT& ptCur)
 		if (!Icinde(a.rc, ptCur))
 			continue;
 
-		// Myko: vitrindeki esyaya tiklamak pazari bozmaz (tik oyuna gitmez). Baskasinin vitrini ise pazari acilir.
-		const bool bBenim = CGameBase::s_pPlayer != nullptr && a.iSatici == CGameBase::s_pPlayer->IDNumber();
-		if (!bBenim && (dwMouseFlags & (MOUSE_LBCLICK | MOUSE_RBCLICK)))
-			BakisIste(a.iSatici);
+		// Myko: vitrine tiklamak hicbir sey yapmaz (pazari bozmaz, acmaz; tik oyuna gitmez).
+		// Pazar sadece satici secilip sag tiklaninca acilir.
 		return dwMouseFlags & dwTik;
 	}
 	return 0;
