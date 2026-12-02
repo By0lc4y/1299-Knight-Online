@@ -12,6 +12,228 @@
 #include <N3Base/LogWriter.h>
 
 #include <cfloat>
+#include <N3Base/N3Texture.h>
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <sstream>
+
+// ---------------------------------------------------------------------------------------------
+// Myko: pazar tezgahi modeli. 1299 istemci verisinde tezgah modeli yok; oyuncu kendi modelini
+// Blender vb. ile yapip su dosyalari KOVeri\Misc klasorune koyarsa tezgah olarak o cizilir:
+//   Misc\myko_tezgah.obj  (Wavefront OBJ, ucgen/dortgen yuzler, v / vt / vn)
+//   Misc\myko_tezgah.png  (doku; .bmp / .tga / .dds / .jpg de olur, kenarlari 2'nin kuvveti)
+//   Misc\myko_tezgah.ini  (istege bagli: OLCEK=1.0  DONUS=0  ILERI=0.9  YUKSEKLIK=0)
+// 1 birim = 1 metre, model zemine (y = 0) oturur, orijin tezgahin alt-ortasi. Dosya yoksa eski
+// kutu modeli (itembox.n3shape) kullanilir.
+namespace
+{
+struct MykoTezgahObj
+{
+	bool bDenendi = false;
+	bool bVar     = false;
+	std::vector<__VertexT1> Kose;
+	CN3Texture* pDoku = nullptr;
+	float fOlcek      = 1.0f;
+	float fDonus      = 0.0f; // derece
+	float fIleri      = 0.9f;
+	float fYukseklik  = 0.0f;
+};
+
+MykoTezgahObj& Tezgah()
+{
+	static MykoTezgahObj s;
+	return s;
+}
+
+void MykoTezgahYukle()
+{
+	MykoTezgahObj& t = Tezgah();
+	if (t.bDenendi)
+		return;
+	t.bDenendi              = true;
+
+	const std::string szDir = CN3Base::PathGet() + "Misc\\";
+	std::ifstream f(szDir + "myko_tezgah.obj");
+	if (!f)
+		return;
+
+	std::vector<__Vector3> P, N;
+	std::vector<std::pair<float, float>> T;
+	std::string line;
+	auto indeks = [](int i, size_t n) -> int
+	{
+		if (i < 0)
+			return static_cast<int>(n) + i;
+		return i - 1;
+	};
+
+	while (std::getline(f, line))
+	{
+		std::istringstream ss(line);
+		std::string tag;
+		ss >> tag;
+		if (tag == "v")
+		{
+			float x = 0, y = 0, z = 0;
+			ss >> x >> y >> z;
+			P.emplace_back(x, y, -z); // OBJ sag el -> D3D sol el
+		}
+		else if (tag == "vt")
+		{
+			float u = 0, v = 0;
+			ss >> u >> v;
+			T.emplace_back(u, 1.0f - v);
+		}
+		else if (tag == "vn")
+		{
+			float x = 0, y = 0, z = 0;
+			ss >> x >> y >> z;
+			N.emplace_back(x, y, -z);
+		}
+		else if (tag == "f")
+		{
+			std::vector<__VertexT1> yuz;
+			std::string tok;
+			while (ss >> tok)
+			{
+				int iv = 0, it = 0, in = 0;
+				const size_t a = tok.find('/');
+				iv             = std::atoi(tok.substr(0, a).c_str());
+				if (a != std::string::npos)
+				{
+					const size_t b = tok.find('/', a + 1);
+					if (b == std::string::npos)
+						it = std::atoi(tok.substr(a + 1).c_str());
+					else
+					{
+						if (b > a + 1)
+							it = std::atoi(tok.substr(a + 1, b - a - 1).c_str());
+						in = std::atoi(tok.substr(b + 1).c_str());
+					}
+				}
+				const int pv = indeks(iv, P.size());
+				if (pv < 0 || pv >= static_cast<int>(P.size()))
+					continue;
+				__VertexT1 k;
+				k.Set(P[pv], __Vector3(0, 1, 0), 0, 0);
+				const int pt = it != 0 ? indeks(it, T.size()) : -1;
+				if (pt >= 0 && pt < static_cast<int>(T.size()))
+				{
+					k.tu = T[pt].first;
+					k.tv = T[pt].second;
+				}
+				const int pn = in != 0 ? indeks(in, N.size()) : -1;
+				if (pn >= 0 && pn < static_cast<int>(N.size()))
+					k.n = N[pn];
+				yuz.push_back(k);
+			}
+			// cokgen -> ucgen yelpazesi; z ters cevrildigi icin sira da ters
+			for (size_t i = 2; i < yuz.size(); i++)
+			{
+				t.Kose.push_back(yuz[0]);
+				t.Kose.push_back(yuz[i]);
+				t.Kose.push_back(yuz[i - 1]);
+			}
+		}
+	}
+
+	if (t.Kose.size() < 3)
+	{
+		CLogWriter::Write("Myko tezgah: myko_tezgah.obj okundu ama ucgen yok");
+		t.Kose.clear();
+		return;
+	}
+
+	for (const char* szUzanti : { "png", "bmp", "tga", "dds", "jpg" })
+	{
+		const std::string szDoku = szDir + "myko_tezgah." + szUzanti;
+		if (std::ifstream(szDoku).good())
+		{
+			t.pDoku = new CN3Texture();
+			if (!t.pDoku->LoadFromFile(szDoku))
+			{
+				delete t.pDoku;
+				t.pDoku = nullptr;
+			}
+			break;
+		}
+	}
+
+	std::ifstream ini(szDir + "myko_tezgah.ini");
+	while (ini && std::getline(ini, line))
+	{
+		const size_t e = line.find('=');
+		if (e == std::string::npos)
+			continue;
+		std::string k = line.substr(0, e);
+		k.erase(std::remove_if(k.begin(), k.end(), [](unsigned char c) { return std::isspace(c) != 0; }), k.end());
+		for (char& c : k)
+			c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+		const float v = static_cast<float>(std::atof(line.substr(e + 1).c_str()));
+		if (k == "OLCEK" && v > 0.01f)
+			t.fOlcek = v;
+		else if (k == "DONUS")
+			t.fDonus = v;
+		else if (k == "ILERI")
+			t.fIleri = v;
+		else if (k == "YUKSEKLIK")
+			t.fYukseklik = v;
+	}
+
+	t.bVar = true;
+	CLogWriter::Write("Myko tezgah: myko_tezgah.obj yuklendi ({} ucgen, doku {})", t.Kose.size() / 3,
+		t.pDoku != nullptr ? "var" : "yok");
+}
+
+void MykoTezgahCiz(const __Vector3& vKarakter, float fYaw)
+{
+	MykoTezgahObj& t           = Tezgah();
+	LPDIRECT3DDEVICE9 dev      = CN3Base::s_lpD3DDev;
+	if (dev == nullptr)
+		return;
+
+	__Vector3 vDir(std::sin(fYaw), 0, std::cos(fYaw));
+	__Vector3 vPos = vKarakter + vDir * t.fIleri;
+	vPos.y += t.fYukseklik;
+
+	__Matrix44 mScale, mRot, mWorld;
+	mScale.Scale(t.fOlcek, t.fOlcek, t.fOlcek);
+	mRot.RotationY(fYaw + DegreesToRadians(t.fDonus));
+	mWorld = mScale * mRot;
+	mWorld.PosSet(vPos);
+
+	DWORD dwLight = 0, dwCull = 0, dwAlpha = 0;
+	dev->GetRenderState(D3DRS_LIGHTING, &dwLight);
+	dev->GetRenderState(D3DRS_CULLMODE, &dwCull);
+	dev->GetRenderState(D3DRS_ALPHABLENDENABLE, &dwAlpha);
+
+	D3DMATERIAL9 mtl {};
+	mtl.Diffuse = mtl.Ambient = { 1.0f, 1.0f, 1.0f, 1.0f };
+	dev->SetMaterial(&mtl);
+	dev->SetRenderState(D3DRS_LIGHTING, TRUE);
+	dev->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	dev->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+	dev->SetTransform(D3DTS_WORLD, mWorld.toD3D());
+	dev->SetTexture(0, t.pDoku != nullptr ? t.pDoku->Get() : nullptr);
+	dev->SetTextureStageState(0, D3DTSS_COLOROP, t.pDoku != nullptr ? D3DTOP_MODULATE : D3DTOP_SELECTARG2);
+	dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	dev->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+	dev->SetFVF(FVF_VNT1);
+
+	const size_t nUcgen = t.Kose.size() / 3;
+	for (size_t i = 0; i < nUcgen; i += 20000)
+	{
+		const size_t n = std::min<size_t>(20000, nUcgen - i);
+		dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, static_cast<UINT>(n), &t.Kose[i * 3], sizeof(__VertexT1));
+	}
+
+	dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+	dev->SetRenderState(D3DRS_LIGHTING, dwLight);
+	dev->SetRenderState(D3DRS_CULLMODE, dwCull);
+	dev->SetRenderState(D3DRS_ALPHABLENDENABLE, dwAlpha);
+}
+} // namespace
 
 CPlayerOtherMgr::CPlayerOtherMgr()
 {
@@ -279,6 +501,23 @@ void CPlayerOtherMgr::RenderItemBoxes()
 
 	if (m_ItemBoxes.empty() && s_Tezgahlar.empty())
 		return;
+
+	// Myko: oyuncunun yaptigi tezgah modeli (Misc\\myko_tezgah.obj) varsa tezgah olarak o cizilir
+	if (!s_Tezgahlar.empty())
+	{
+		MykoTezgahYukle();
+		if (Tezgah().bVar)
+		{
+			for (const auto& [vPos, fYaw] : s_Tezgahlar)
+			{
+				const __Vector3 vDir(std::sin(fYaw), 0, std::cos(fYaw));
+				MykoTezgahCiz(vPos - vDir * 0.9f, fYaw);
+			}
+			s_Tezgahlar.clear();
+			if (m_ItemBoxes.empty())
+				return;
+		}
+	}
 
 	if (!m_bItemBoxLoadTried)
 	{

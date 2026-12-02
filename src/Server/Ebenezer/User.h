@@ -178,6 +178,11 @@ public:
 	double m_fStartTime9                    = 0.0;
 
 	uint8_t m_bType4Buff[MAX_TYPE4_BUFF]    = {};
+
+	// Myko: Absolute Power (buff tipi 10) -> buyu hasari +% (bitis zamani TimeGet ile)
+	double m_fMykoMutlakBitis               = 0.0;
+	int m_iMykoMutlakYuzde                  = 0;
+	int MykoMutlakYuzde() const;
 	bool m_bType4Flag                       = false;
 
 	EbenezerApp* m_pMain                    = nullptr;
@@ -500,6 +505,7 @@ public:
 	std::shared_ptr<CUser> GetItemRoutingUser(int itemid, int16_t itemcount);
 	bool GetStartPosition(int16_t* x, int16_t* z, int zoneId) const;
 	static bool GetFixedTownSpawn(int zoneId, float* x, float* z);
+	bool MykoMoradonKoruma(const CUser* pHedef) const;
 
 	// Myko: fixed Moradon spawn point (X, Z ground coordinates).
 	static constexpr float MORADON_SPAWN_X = 262.1f;

@@ -352,6 +352,14 @@ void CMagicProcess::MagicPacket(char* pBuf)
 				SetShort(sendBuffer, data5, sendIndex);
 				SetShort(sendBuffer, data6, sendIndex);
 				int16_t total_cha = m_pSrcUser->m_pUserData->m_bCha + m_pSrcUser->m_sItemCham;
+				// Myko: Absolute Power -> mob'a giden buyu hasari da +% (AIServer: hasar ~ (zeka + ek))
+				const int iMykoMutlak = m_pSrcUser->MykoMutlakYuzde();
+				if (iMykoMutlak > 0)
+				{
+					const double ek = MykoDenge::Al(MykoDenge::PVE_BUYU_ZEKA_EK);
+					total_cha       = static_cast<int16_t>(
+                        std::clamp((total_cha + ek) * (100 + iMykoMutlak) / 100.0 - ek, 0.0, 30000.0));
+				}
 				SetShort(sendBuffer, total_cha, sendIndex);
 
 				// Does the magic user have a staff?
@@ -397,6 +405,8 @@ void CMagicProcess::MagicPacket(char* pBuf)
 							//
 						}
 
+						if (iMykoMutlak > 0)
+							total_magic_damage = total_magic_damage * (100 + iMykoMutlak) / 100;
 						SetShort(sendBuffer, total_magic_damage, sendIndex);
 					}
 					else
@@ -725,7 +735,11 @@ model::Magic* CMagicProcess::IsAvailable(
 			if (m_pSrcUser->m_sPartyIndex == -1 && sid != tid)
 				goto fail_return;
 
-			if (m_pSrcUser->m_pUserData->m_bNation != moral)
+			// Myko: Moradon'da kurulan karisik (Karus + El Morad) partide de parti skilleri
+			// (Summon Friend, parti buyuleri) karsi irktaki uyeye atilabilir.
+			if (m_pSrcUser->m_pUserData->m_bNation != moral
+				&& !(pUser != nullptr && m_pSrcUser->m_sPartyIndex != -1
+					 && pUser->m_sPartyIndex == m_pSrcUser->m_sPartyIndex))
 				goto fail_return;
 
 			if (pUser != nullptr && pUser->m_sPartyIndex != m_pSrcUser->m_sPartyIndex)
@@ -758,6 +772,10 @@ model::Magic* CMagicProcess::IsAvailable(
 			else
 			{
 				if (m_pSrcUser->m_pUserData->m_bNation == moral)
+					goto fail_return;
+
+				// Myko: Moradon'da karsi irka skil / ok vurulamaz.
+				if (pUser != nullptr && m_pSrcUser->MykoMoradonKoruma(pUser.get()))
 					goto fail_return;
 			}
 			break;
@@ -893,7 +911,26 @@ model::Magic* CMagicProcess::IsAvailable(
 			{
 				if (m_pMain->IsValidUserId(sid))
 				{
-					if (pTable->UseItem != 0)
+					// Myko: Absolute Power -> cantada Absolute Power Scroll + Stone of Mage olmali,
+					// her kullanimda 1 Stone of Mage gider (parsomen gitmez).
+					if (pTable->UseItem == MYKO_MUTLAK_PARSOMEN)
+					{
+						if (!m_pSrcUser->CheckExistItem(MYKO_MUTLAK_PARSOMEN, 1))
+						{
+							m_pSrcUser->SendGmFeedback("Absolute Power icin cantada Absolute Power Scroll olmali.");
+							type = MAGIC_CASTING;
+							goto fail_return;
+						}
+
+						if (!m_pSrcUser->CheckExistItem(MYKO_MAGE_TASI, 1)
+							|| !m_pSrcUser->RobItem(MYKO_MAGE_TASI, 1))
+						{
+							m_pSrcUser->SendGmFeedback("Absolute Power icin cantada Stone of Mage olmali.");
+							type = MAGIC_CASTING;
+							goto fail_return;
+						}
+					}
+					else if (pTable->UseItem != 0)
 					{
 						// 이것두 성래씨 요청에 의해 하는 짓입니다 --;
 						// This checks if such an item exists.
@@ -1731,6 +1768,54 @@ void CMagicProcess::ExecuteType4(int magicid, int sid, int tid, int data1, int /
 		casted_member.push_back(tid);
 	}
 
+	// Myko: buff tipi 10 (Absolute Power: buyu saldirisi %) orijinal kodda hic yoktu, buyu her zaman
+	// MAGIC_FAIL donuyordu (ve m_bType4Buff[9] dizinin disina tasiyordu). Ayri sayacla islenir.
+	if (pType->BuffType == MYKO_BUFF_MUTLAK)
+	{
+		for (int userId : casted_member)
+		{
+			auto pTUser = m_pMain->GetUserPtr(userId);
+			if (pTUser == nullptr || pTUser->m_bResHpType == USER_DEAD)
+				continue;
+
+			pTUser->m_iMykoMutlakYuzde = std::max(0, static_cast<int>(pType->MagicPower) - 100);
+			pTUser->m_fMykoMutlakBitis = TimeGet() + std::max<int>(1, pType->Duration);
+
+			sendIndex = 0;
+			SetByte(sendBuffer, WIZ_MAGIC_PROCESS, sendIndex);
+			SetByte(sendBuffer, MAGIC_EFFECTING, sendIndex);
+			SetDWORD(sendBuffer, magicid, sendIndex);
+			SetShort(sendBuffer, sid, sendIndex);
+			SetShort(sendBuffer, userId, sendIndex);
+			SetShort(sendBuffer, data1, sendIndex);
+			SetShort(sendBuffer, 1, sendIndex);
+			SetShort(sendBuffer, data3, sendIndex);
+			m_pMain->Send_Region(sendBuffer, sendIndex, pTUser->m_pUserData->m_bZone, pTUser->m_RegionX,
+				pTUser->m_RegionZ, nullptr, false);
+			pTUser->SendGmFeedback(fmt::format(
+				"Absolute Power: buyu hasari %{} artti ({} sn).", pTUser->m_iMykoMutlakYuzde, pType->Duration));
+		}
+		return;
+	}
+
+	if (pType->BuffType < 1 || pType->BuffType > MAX_TYPE4_BUFF)
+	{
+		// bilinmeyen buff tipi: dizinin disina yazmadan basarisiz say
+		if (m_pMain->IsValidUserId(sid))
+		{
+			sendIndex = 0;
+			SetByte(sendBuffer, WIZ_MAGIC_PROCESS, sendIndex);
+			SetByte(sendBuffer, MAGIC_FAIL, sendIndex);
+			SetDWORD(sendBuffer, magicid, sendIndex);
+			SetShort(sendBuffer, sid, sendIndex);
+			SetShort(sendBuffer, tid, sendIndex);
+			for (int z = 0; z < 6; z++)
+				SetShort(sendBuffer, 0, sendIndex);
+			m_pSrcUser->Send(sendBuffer, sendIndex);
+		}
+		return;
+	}
+
 	// THIS IS WHERE THE FUN STARTS!!!
 	for (int userId : casted_member)
 	{
@@ -2495,8 +2580,8 @@ void CMagicProcess::ExecuteType8(int magicid, int sid, int tid, int data1, int /
 
 			// Summon a target within the zone.
 			case 12:
-				// Same zone?
-				if (m_pSrcUser->m_pUserData->m_bZone != pTUser->m_pUserData->m_bZone)
+				// Same zone? Myko: kendini cagiramaz.
+				if (m_pSrcUser->m_pUserData->m_bZone != pTUser->m_pUserData->m_bZone || userId == sid)
 				{
 					result = 0;
 					goto packet_send;
@@ -2771,6 +2856,10 @@ int16_t CMagicProcess::GetMagicDamage(int sid, int tid, int total_hit, int attri
 	// Myko: son bolen (orijinal 3) denge editorunden
 	damage = static_cast<int16_t>(damage / std::max(0.1, MykoDenge::Al(MykoDenge::PVP_BUYU_BOLEN)));
 
+	// Myko: Absolute Power (buyu hasari +%)
+	if (sid < NPC_BAND && m_pSrcUser != nullptr && m_pSrcUser->MykoMutlakYuzde() > 0)
+		damage = static_cast<int16_t>(std::clamp(damage * (100 + m_pSrcUser->MykoMutlakYuzde()) / 100, -30000, 30000));
+
 	// Myko: kaynak bazli carpanlar (hasar burada eksi sayi: -100 = 100 hasar)
 	if (damage < 0)
 	{
@@ -2851,7 +2940,9 @@ bool CMagicProcess::UserRegionCheck(
 			if (!bFlag)
 			{
 				// Check that it's your enemy.
-				if (pTUser->m_pUserData->m_bNation != m_pSrcUser->m_pUserData->m_bNation)
+				// Myko: Moradon'da karsi irka alan skilleri de vurmaz.
+				if (pTUser->m_pUserData->m_bNation != m_pSrcUser->m_pUserData->m_bNation
+					&& !m_pSrcUser->MykoMoradonKoruma(pTUser.get()))
 					goto final_test;
 			}
 			else

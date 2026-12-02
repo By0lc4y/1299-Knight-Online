@@ -65,6 +65,7 @@ public:
 	bool m_bMykoComboOpen      = false;
 	float m_fMykoLastMelee     = -100.0f; // son yakin dovus skili (basarisiz deneme dahil) zamani
 	float m_fMykoFailLeft      = 0.0f;    // basarisiz kombo animasyonunun kesilmesine kalan sure
+	float m_fMykoCagirIptal    = 0.0f;    // Summon Friend kendine: 0.5 sn sonra iptal + "Skill failed"
 	bool m_bMykoSkillAnim      = false; // myko: skill animasyonu (kombo / birakma) gercekten oynuyor, bitene kadar sonraki skill yok
 	float m_fMykoSkillAnimTime = 0.0f;  // o animasyon baslayali gecen sure
 	int m_iMykoPrevAniCount    = 1;     // onceki karede siradaki hareket sayisi (son hareketin bittigini anlamak icin)

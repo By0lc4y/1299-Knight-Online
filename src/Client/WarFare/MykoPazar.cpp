@@ -24,17 +24,17 @@
 
 namespace
 {
-constexpr int SLOT         = 40;
+constexpr int SLOT         = 48; // Myko: pencere biraz buyutuldu (40 -> 48)
 constexpr int GAP          = 4;
 constexpr int PAD          = 14;
 constexpr int CANTA_KOLON  = 7;
 constexpr int KARE_KOLON   = 6;
-constexpr int FIYAT_H      = 14;
+constexpr int FIYAT_H      = 16;
 constexpr int PANEL_W      = PAD * 2 + CANTA_KOLON * (SLOT + GAP) - GAP;
 
-constexpr int FONT_BASLIK  = 11;
-constexpr int FONT_YAZI    = 9;
-constexpr int FONT_KUCUK   = 8;
+constexpr int FONT_BASLIK  = 13;
+constexpr int FONT_YAZI    = 10;
+constexpr int FONT_KUCUK   = 9;
 
 constexpr D3DCOLOR C_ZEMIN = 0xe0141210;
 constexpr D3DCOLOR C_KENAR = 0xffa08040;
@@ -46,6 +46,8 @@ constexpr D3DCOLOR C_SOLUK = 0xff9a8f80;
 constexpr D3DCOLOR C_BEYAZ = 0xffffffff;
 
 const char* const FONT_ADI = "Open Sans SemiBold";
+
+constexpr float TEZGAH_GORUNME_M = 5.0f; // kafa ustu vitrin bu mesafeden yakinda cizilir
 
 std::string Tr(const char* szUtf8)
 {
@@ -847,9 +849,8 @@ void CMykoPazar::MsgRecv(Packet& pkt)
 				m_bSatiyor = true;
 				m_eMod     = MOD_YOK;
 				m_eGiris   = GIRIS_YOK;
-				if (pMain != nullptr)
-					pMain->CommandSitDown(false, true, true); // satici oturur
-				Mesaj("Pazarınız açıldı. Kapatmak için hareket edin ya da Y tuşuna basın.");
+				// satici ayakta kalir (oturmaz); ileri / geri gidemez, sadece doner
+				Mesaj("Pazarınız açıldı. Sağa / sola dönebilirsiniz. Kapatmak için Y tuşuna basın.");
 			}
 			else
 			{
@@ -862,8 +863,6 @@ void CMykoPazar::MsgRecv(Packet& pkt)
 			if (m_bSatiyor)
 			{
 				Mesaj("Pazarınız kapandı.");
-				if (pMain != nullptr)
-					pMain->CommandSitDown(false, false, true); // satici kalkar
 			}
 			m_bSatiyor  = false;
 			m_bSoruAcik = false;
@@ -957,7 +956,13 @@ void CMykoPazar::MsgRecvInOut(Packet& pkt)
 	__Tezgah t;
 	for (int& e : t.Esyalar)
 		e = static_cast<int>(pkt.read<uint32_t>());
-	m_Tezgahlar[iID] = t;
+
+	// Myko: biri esya aldiginda sunucu vitrini yeniden yollar; bu saticinin penceresi aciksa liste de yenilenir.
+	const auto it      = m_Tezgahlar.find(iID);
+	const bool bDegisti = it != m_Tezgahlar.end() && it->second.Esyalar != t.Esyalar;
+	m_Tezgahlar[iID]   = t;
+	if (bDegisti && m_eMod == MOD_BAKIS && m_iSaticiId == iID && m_eGiris == GIRIS_YOK)
+		BakisIste(iID);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -998,11 +1003,12 @@ void CMykoPazar::RenderTezgahYazilari()
 			p = CGameBase::s_pPlayer;
 		else if (CGameProcedure::s_pOPMgr != nullptr)
 			p = CGameProcedure::s_pOPMgr->UPCGetByID(iID, false);
-		if (p == nullptr || (p->Position() - vBen).Magnitude() > 40.0f)
+		// Myko: vitrin 5 metreden yakinda gorunur
+		if (p == nullptr || (p->Position() - vBen).Magnitude() > TEZGAH_GORUNME_M)
 			continue;
 
 		__Vector3 vBas = p->Position();
-		vBas.y += p->Height() + 0.9f;
+		vBas.y += p->Height() + 0.5f;
 
 		__Vector3 vGoz = vBas;
 		vGoz *= CN3Base::s_CameraData.mtxView;
@@ -1012,18 +1018,16 @@ void CMykoPazar::RenderTezgahYazilari()
 		_POINT pt = ::_Convert3D_To_2DCoordinate(vBas, CN3Base::s_CameraData.mtxView, CN3Base::s_CameraData.mtxProjection,
 			CN3Base::s_CameraData.vp.Width, CN3Base::s_CameraData.vp.Height);
 
-		std::string szBaslik = Tr(p->IDString() + " - Pazar");
-		SIZE sz              = YaziBoyu(FONT_YAZI, szBaslik);
-		constexpr int IK     = 26;
-		const int w          = std::max<int>(sz.cx + 12, 4 * (IK + 3) + 9);
-		const int h          = sz.cy + IK + 14;
+		// Myko: "isim - Pazar" yazisi kaldirildi, sadece vitrin (4 esya) biraz daha buyuk
+		constexpr int IK     = 38;
+		const int w          = 4 * (IK + 4) + 10;
+		const int h          = IK + 12;
 		RECT rc              = { pt.x - w / 2, pt.y - h, pt.x + w / 2, pt.y };
 		Doldur(rc, 0xb0101010);
 		Cerceve(rc, C_KENAR);
-		YaziCiz(FONT_YAZI, szBaslik, pt.x, rc.top + 3, C_ALTIN, true);
 
-		int ix = pt.x - (4 * (IK + 3) - 3) / 2;
-		const int iy = rc.top + sz.cy + 8;
+		int ix = pt.x - (4 * (IK + 4) - 4) / 2;
+		const int iy = rc.top + 6;
 		for (int e : t.Esyalar)
 		{
 			RECT r = { ix, iy, ix + IK, iy + IK };
@@ -1036,7 +1040,7 @@ void CMykoPazar::RenderTezgahYazilari()
 				if (EsyaBilgi(e, szIcon, szName, bSayili))
 					IkonCiz(r, szIcon, 0, false);
 			}
-			ix += IK + 3;
+			ix += IK + 4;
 		}
 	}
 }

@@ -1449,6 +1449,21 @@ bool AIServerApp::GetMagicType3Data()
 		return false;
 	}
 
+	// Myko: zehir / yanma (TimeDamage) girilmis ama suresi 0 ya da 1 olan skiller (Frost Nova, Static Nova,
+	// Chain Lightning ... ve skill editorunde sonradan zehir verilenler) hic sureli hasar vurmuyordu:
+	// kod Duration == 0 ise skili "suresiz" sayiyor. Boyle satirlara 10 saniye verilir.
+	int iMykoZehir = 0;
+	for (auto& [_, pType3] : _magicType3TableMap.m_UserTypeMap)
+	{
+		if (pType3 != nullptr && pType3->TimeDamage < 0 && pType3->Duration < 2)
+		{
+			pType3->Duration = 10;
+			iMykoZehir++;
+		}
+	}
+	if (iMykoZehir > 0)
+		spdlog::info("Myko: {} skile zehir suresi (10 sn) verildi", iMykoZehir);
+
 	spdlog::info("AIServerApp::GetMagicType3Data: MAGIC_TYPE3 loaded");
 	return true;
 }
