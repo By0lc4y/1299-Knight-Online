@@ -359,6 +359,7 @@ enum e_MerchantOpcode : uint8_t
 	MERCHANT_INSERT         = 7,
 	MERCHANT_TRADE_CANCEL   = 8,
 	MERCHANT_ITEM_PURCHASED = 9,
+	MERCHANT_MYKO_ILAN      = 0x40, // Myko: pazar ilani (all chat, 3 dakikada bir)
 };
 
 // NOTE: This needs downgrading.

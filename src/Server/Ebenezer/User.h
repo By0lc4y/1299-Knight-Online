@@ -110,6 +110,8 @@ public:
 	static constexpr int MYKO_PAZAR_KARE                       = 12;
 	bool m_bMykoPazar                                          = false;
 	std::array<MykoPazarKare, MYKO_PAZAR_KARE> m_MykoPazar     = {};
+	std::string m_szMykoPazarIlan;          // Myko: pazar ilani (3 dakikada bir all chat)
+	double m_fMykoPazarIlanZaman = 0.0;     // son ilan zamani (TimeGet)
 
 	bool m_bMykoTicaretBasladi           = false; // Myko: iki taraf ticareti kabul etti (pencere acik)
 	double m_dMykoTicaretIstekZamani     = 0.0;   // Myko: son ticaret isteginin zamani (30 sn cevapsiz -> iptal)
@@ -571,6 +573,7 @@ public:
 	void MykoPazarListeGonder(int saticiId);
 	void MykoPazarListeGonderKime(CUser* pAlici);
 	void MykoPazarSatinAl(char* pBuf);
+	void MykoPazarIlanGonder();
 	void ExchangeDecide();
 	void ExchangeAdd(char* pBuf);
 	void ExchangeAgree(char* pBuf);
