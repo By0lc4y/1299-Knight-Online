@@ -216,7 +216,7 @@ void MykoTezgahCiz(const __Vector3& vKarakter, float fYaw)
 	dev->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
 	dev->SetTransform(D3DTS_WORLD, mWorld.toD3D());
 	dev->SetTexture(0, t.pDoku != nullptr ? t.pDoku->Get() : nullptr);
-	dev->SetTextureStageState(0, D3DTSS_COLOROP, t.pDoku != nullptr ? D3DTOP_MODULATE : D3DTOP_SELECTDIFFUSE);
+	dev->SetTextureStageState(0, D3DTSS_COLOROP, t.pDoku != nullptr ? D3DTOP_MODULATE : D3DTOP_SELECTARG2);
 	dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
 	dev->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
 	dev->SetFVF(FVF_VNT1);
