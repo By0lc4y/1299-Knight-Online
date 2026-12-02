@@ -221,6 +221,7 @@
     <ClCompile Include="WarMessage.cpp" />
     <ClCompile Include="MykoDropPanel.cpp" />
     <ClCompile Include="MykoPazar.cpp" />
+    <ClCompile Include="MykoGorunum.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="APISocket.h" />
@@ -335,6 +336,7 @@
     <ClInclude Include="WarMessage.h" />
     <ClInclude Include="MykoDropPanel.h" />
     <ClInclude Include="MykoPazar.h" />
+    <ClInclude Include="MykoGorunum.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
