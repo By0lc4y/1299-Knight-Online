@@ -5,7 +5,7 @@
 //
 // Paketler (WIZ_MERCHANT = 0x68):
 //   istemci -> sunucu
-//     MERCHANT_OPEN       u8 adet, adet x (u8 kare 0..11, u8 canta yeri 0..27, u32 esya, u16 adet, u32 birim fiyat)
+//     MERCHANT_OPEN       u8 adet, adet x (u8 kare 0..11, u8 canta yeri 0..27, u32 esya, u16 adet, u32 birim fiyat), u8 ilan uzunlugu, ilan
 //     MERCHANT_CLOSE      -
 //     MERCHANT_ITEM_LIST  u16 saticinin id'si                        (pazara bak)
 //     MERCHANT_ITEM_BUY   u16 satici, u8 kare, u32 esya, u16 adet     (satin al)
@@ -14,6 +14,7 @@
 //     MERCHANT_CLOSE      -                                          (pazarin kapandi)
 //     MERCHANT_ITEM_LIST  u16 satici, string2 ad, 12 x (u32 esya, u16 adet, u16 dayaniklilik, u32 birim fiyat)
 //     MERCHANT_ITEM_BUY   u8 sonuc (1 / 0)
+//     MERCHANT_MYKO_ILAN  string2 satici, string2 ilan              (herkese, 3 dakikada bir)
 //     MERCHANT_ITEM_PURCHASED (saticiya) u8 kare, u16 satilan, u16 kalan, u32 kazanilan gold, string2 alici
 //   WIZ_MERCHANT_INOUT (0x69, bolgeye): u8 1 acik / 0 kapali, u16 oyuncu, [acik ise] 4 x u32 vitrin esyasi + 4 x u32 birim fiyat
 
@@ -157,9 +158,29 @@ void CUser::MykoPazarAc(char* pBuf)
 		yeni[kare].Price     = static_cast<uint32_t>(fiyat);
 	}
 
+	// Myko: pazar ilani (sadece yazdirilabilir ingilizce karakterler, en cok 100)
+	m_szMykoPazarIlan.clear();
+	const int ilanUzunluk = GetByte(pBuf, index);
+	if (ilanUzunluk > 0 && ilanUzunluk <= 100)
+	{
+		char ilan[128] {};
+		GetString(ilan, pBuf, ilanUzunluk, index);
+		for (int c = 0; c < ilanUzunluk; c++)
+		{
+			const unsigned char h = static_cast<unsigned char>(ilan[c]);
+			if (h >= 0x20 && h < 0x7f)
+				m_szMykoPazarIlan.push_back(static_cast<char>(h));
+		}
+		while (!m_szMykoPazarIlan.empty() && m_szMykoPazarIlan.back() == ' ')
+			m_szMykoPazarIlan.pop_back();
+	}
+
 	m_MykoPazar  = yeni;
 	m_bMykoPazar = true;
 	cevap(1);
+
+	m_fMykoPazarIlanZaman = TimeGet();
+	MykoPazarIlanGonder();
 
 	char buf[64] {};
 	int idx = 0;
@@ -194,10 +215,26 @@ void CUser::MykoPazarGorunumPaketi(char* buf, int& idx) const
 		SetDWORD(buf, f, idx);
 }
 
+void CUser::MykoPazarIlanGonder()
+{
+	if (!m_bMykoPazar || m_szMykoPazarIlan.empty())
+		return;
+
+	char buf[256] {};
+	int idx = 0;
+	SetByte(buf, WIZ_MERCHANT, idx);
+	SetByte(buf, MERCHANT_MYKO_ILAN, idx);
+	SetString2(buf, m_pUserData->m_id, idx);
+	SetString2(buf, m_szMykoPazarIlan, idx);
+	m_pMain->Send_All(buf, idx);
+}
+
 void CUser::MykoPazarKapat(bool bBildir)
 {
 	if (!m_bMykoPazar)
 		return;
+
+	m_szMykoPazarIlan.clear();
 
 	m_bMykoPazar = false;
 	m_MykoPazar  = {};

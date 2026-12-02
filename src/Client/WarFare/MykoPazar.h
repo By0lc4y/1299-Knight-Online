@@ -211,6 +211,10 @@ private:
 	bool m_bIpucuBizde  = false; // onceki karede gosterdik
 	uint32_t m_dwIpucuFiyat = 0; // pazar esyasi ipucunun altindaki "coins" kutusu (0 = yok)
 	bool m_bGirisResmi = false;  // fiyat giris kutusu resmi yuklu
+	std::string m_szIlan;        // Myko: pazar ilani (kurulum penceresinin alt paneli)
+	bool m_bIlanOdak = false;    // ilan kutusuna yaziliyor
+	RECT m_rcIlan {};
+	bool IlanKlavye();
 
 	struct __VitrinAlan
 	{

@@ -833,6 +833,13 @@ void CUser::Parsing(int len, char* pData)
 	if (m_bType4Flag)
 		Type4Duration(currentTime);
 
+	// Myko: pazar ilani 3 dakikada bir all chat'e
+	if (m_bMykoPazar && !m_szMykoPazarIlan.empty() && currentTime - m_fMykoPazarIlanZaman >= 180.0)
+	{
+		m_fMykoPazarIlanZaman = currentTime;
+		MykoPazarIlanGonder();
+	}
+
 	// Myko: Absolute Power bitti -> istemcideki buff ikonu kalksin
 	if (m_iMykoMutlakYuzde > 0 && currentTime >= m_fMykoMutlakBitis)
 	{
