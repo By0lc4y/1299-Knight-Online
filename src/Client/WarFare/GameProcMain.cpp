@@ -732,6 +732,8 @@ void CGameProcMain::Render()
 	MykoPartiXCiz();
 	if (m_pMykoPazar != nullptr && m_pMykoPazar->PanelAcik())
 		m_pMykoPazar->Render(s_pLocalInput->MouseGetPos());
+	if (m_pMykoPazar != nullptr)
+		m_pMykoPazar->RenderVitrinIpucu(s_pLocalInput->MouseGetPos()); // Myko: vitrin esya bilgisi
 	if (m_pMykoDropPanel != nullptr && m_pMykoDropPanel->IsOpen() && m_pUIStateBarAndMiniMap != nullptr)
 	{
 		RECT rcD {};

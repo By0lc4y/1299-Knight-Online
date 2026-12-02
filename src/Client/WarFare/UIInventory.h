@@ -75,6 +75,12 @@ protected:
 	bool m_bRBtnProcessing;
 
 public:
+	// Myko: pazar vitrini / penceresi esya bilgisini oyunun kendi ipucu penceresiyle gosterir
+	CUIImageTooltipDlg* MykoIpucu() const
+	{
+		return m_pUITooltipDlg;
+	}
+
 	__IconItemSkill* m_pMySlot[ITEM_SLOT_COUNT];
 	__IconItemSkill* m_pMyInvWnd[MAX_ITEM_INVENTORY];
 
