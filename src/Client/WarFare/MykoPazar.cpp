@@ -46,13 +46,20 @@ constexpr D3DCOLOR C_YAZI  = 0xffe8e0d0;
 constexpr D3DCOLOR C_SOLUK = 0xff9a8f80;
 constexpr D3DCOLOR C_BEYAZ = 0xffffffff;
 
-const char* const FONT_ADI = "Open Sans SemiBold";
+const char* const FONT_ADI = "Arial"; // Myko: pazar yazilari Arial Bold
 
 constexpr float TEZGAH_GORUNME_M = 8.0f; // kafa ustu vitrin bu mesafeden yakinda cizilir
 
 // Myko: oyuncunun cizdigi pencere ve vitrin cercevesi (KOVeri\\Misc). Yoksa eski cizim kullanilir.
 const char* const PENCERE_RESMI = "Misc\\myko_pazar_pencere.png"; // 1050 x 1498 orani
 const char* const VITRIN_RESMI  = "Misc\\myko_pazar_vitrin.png";  // 1713 x 500 orani (4 kare)
+const char* const GIRIS_RESMI   = "Misc\\myko_pazar_giris.png";   // 1794 x 877 orani (adet / fiyat / onay kutusu)
+
+// giris kutusu resmindeki yerler (orijinal 1794 x 877)
+constexpr float GR_W = 1794.0f, GR_H = 877.0f;
+constexpr int GR_ALAN_L = 377, GR_ALAN_T = 360, GR_ALAN_R = 1543, GR_ALAN_B = 497; // siyah yazi alani
+constexpr int GR_D1_L = 183, GR_D1_R = 868, GR_D2_L = 925, GR_D2_R = 1610, GR_D_T = 531, GR_D_B = 705; // 2 dugme
+constexpr int GR_SORU_Y = 250; // soru yazisinin ortasi
 
 // pencere resmindeki yerler (orijinal 1050 x 1498 piksel)
 constexpr float PR_W = 1050.0f, PR_H = 1498.0f;
@@ -263,7 +270,7 @@ CDFont* CMykoPazar::Yazi(int iSize, const std::string& szText)
 	if (m_Yazilar.size() > 600)
 		Release();
 
-	CDFont* pFont = new CDFont(FONT_ADI, iSize);
+	CDFont* pFont = new CDFont(FONT_ADI, iSize, D3DFONT_BOLD);
 	pFont->InitDeviceObjects(CN3Base::s_lpD3DDev);
 	pFont->RestoreDeviceObjects();
 	pFont->SetText(szText);
@@ -404,13 +411,7 @@ bool CMykoPazar::ResimliYerlesim()
 	m_rcTamam    = { cx - bw - 8, by, cx - 8, by + 24 };
 	m_rcIptal    = { cx + 8, by, cx + 8 + bw, by + 24 };
 
-	const int gw  = 240;
-	const int gh  = 110;
-	const int gx  = cx - gw / 2;
-	const int gy  = y + static_cast<int>(400 * s);
-	m_rcGiris     = { gx, gy, gx + gw, gy + gh };
-	m_rcGirisTamam = { gx + 20, gy + gh - 32, gx + gw / 2 - 6, gy + gh - 10 };
-	m_rcGirisIptal = { gx + gw / 2 + 6, gy + gh - 32, gx + gw - 20, gy + gh - 10 };
+	GirisYerlesim(cx, y + static_cast<int>(400 * s) + 55);
 	return true;
 }
 
@@ -458,13 +459,36 @@ void CMykoPazar::Yerlesim()
 	m_rcTamam     = { x + PANEL_W / 2 - bw - 8, by, x + PANEL_W / 2 - 8, by + 24 };
 	m_rcIptal     = { x + PANEL_W / 2 + 8, by, x + PANEL_W / 2 + 8 + bw, by + 24 };
 
-	const int gw  = 240;
-	const int gh  = 110;
-	const int gx  = x + (PANEL_W - gw) / 2;
-	const int gy  = y + 70;
-	m_rcGiris     = { gx, gy, gx + gw, gy + gh };
-	m_rcGirisTamam = { gx + 20, gy + gh - 32, gx + gw / 2 - 6, gy + gh - 10 };
-	m_rcGirisIptal = { gx + gw / 2 + 6, gy + gh - 32, gx + gw - 20, gy + gh - 10 };
+	GirisYerlesim(x + PANEL_W / 2, y + 125);
+}
+
+// Myko: adet / fiyat / onay kutusu. Oyuncunun cizdigi resim (Misc\\myko_pazar_giris.png) varsa onun olculeri kullanilir.
+void CMykoPazar::GirisYerlesim(int cx, int cy)
+{
+	CN3Texture* pTex = Ikon(GIRIS_RESMI);
+	m_bGirisResmi    = pTex != nullptr && pTex->Get() != nullptr;
+	if (!m_bGirisResmi)
+	{
+		const int gw   = 240;
+		const int gh   = 110;
+		const int gx   = cx - gw / 2;
+		const int gy   = cy - gh / 2;
+		m_rcGiris      = { gx, gy, gx + gw, gy + gh };
+		m_rcGirisTamam = { gx + 20, gy + gh - 32, gx + gw / 2 - 6, gy + gh - 10 };
+		m_rcGirisIptal = { gx + gw / 2 + 6, gy + gh - 32, gx + gw - 20, gy + gh - 10 };
+		return;
+	}
+
+	constexpr int gw = 420;
+	const float s    = gw / GR_W;
+	const int gh     = static_cast<int>(GR_H * s);
+	const int gx     = cx - gw / 2;
+	const int gy     = cy - gh / 2;
+	auto X           = [&](int v) { return gx + static_cast<int>(v * s); };
+	auto Y           = [&](int v) { return gy + static_cast<int>(v * s); };
+	m_rcGiris        = { gx, gy, gx + gw, gy + gh };
+	m_rcGirisTamam   = { X(GR_D1_L), Y(GR_D_T), X(GR_D1_R), Y(GR_D_B) };
+	m_rcGirisIptal   = { X(GR_D2_L), Y(GR_D_T), X(GR_D2_R), Y(GR_D_B) };
 }
 
 int CMykoPazar::KareBul(const POINT& pt) const
@@ -1021,6 +1045,8 @@ void CMykoPazar::MsgRecvInOut(Packet& pkt)
 	__Tezgah t;
 	for (int& e : t.Esyalar)
 		e = static_cast<int>(pkt.read<uint32_t>());
+	for (uint32_t& f : t.Fiyatlar)
+		f = pkt.read<uint32_t>();
 
 	// Myko: biri esya aldiginda sunucu vitrini yeniden yollar; bu saticinin penceresi aciksa liste de yenilenir.
 	const auto it      = m_Tezgahlar.find(iID);
@@ -1119,7 +1145,7 @@ void CMykoPazar::RenderTezgahYazilari()
 				bool bSayili = false;
 				if (EsyaBilgi(e, szIcon, szName, bSayili))
 					IkonCiz(r, szIcon, 0, false);
-				m_VitrinAlanlari.push_back({ r, e, iID });
+				m_VitrinAlanlari.push_back({ r, e, iID, t.Fiyatlar[k] });
 			}
 			continue;
 		}
@@ -1134,8 +1160,9 @@ void CMykoPazar::RenderTezgahYazilari()
 
 		int ix = pt.x - (4 * (IK + 4) - 4) / 2;
 		const int iy = rc.top + 6;
-		for (int e : t.Esyalar)
+		for (int k = 0; k < 4; k++)
 		{
+			const int e = t.Esyalar[k];
 			RECT r = { ix, iy, ix + IK, iy + IK };
 			Doldur(r, C_KARE);
 			Cerceve(r, C_KAREK);
@@ -1145,7 +1172,7 @@ void CMykoPazar::RenderTezgahYazilari()
 				bool bSayili = false;
 				if (EsyaBilgi(e, szIcon, szName, bSayili))
 					IkonCiz(r, szIcon, 0, false);
-				m_VitrinAlanlari.push_back({ r, e, iID });
+				m_VitrinAlanlari.push_back({ r, e, iID, t.Fiyatlar[k] });
 			}
 			ix += IK + 4;
 		}
@@ -1170,7 +1197,7 @@ uint32_t CMykoPazar::VitrinYakala(uint32_t dwMouseFlags, const POINT& ptCur)
 	return 0;
 }
 
-void CMykoPazar::EsyaIpucu(int iItemID, int iCount, int iDurability, const POINT& pt)
+void CMykoPazar::EsyaIpucu(int iItemID, int iCount, int iDurability, const POINT& pt, uint32_t dwFiyat)
 {
 	CGameProcMain* pMain = CGameProcedure::s_pProcMain;
 	if (pMain == nullptr || pMain->m_pUIInventory == nullptr || pMain->m_pUIInventory->MykoIpucu() == nullptr)
@@ -1191,6 +1218,33 @@ void CMykoPazar::EsyaIpucu(int iItemID, int iCount, int iDurability, const POINT
 	s_Esya.iDurability = iDurability > 0 ? iDurability : pItem->siMaxDurability + pExt->siMaxDurability;
 	pMain->m_pUIInventory->MykoIpucu()->DisplayTooltipsEnable(pt.x, pt.y, &s_Esya);
 	m_bIpucuBuKare = true;
+	m_dwIpucuFiyat = dwFiyat;
+}
+
+// Myko: pazar esyasinin bilgi penceresinin en altina "1,250,000 coins" kutusu (normal canta ipucunda yok)
+void CMykoPazar::FiyatKutusuCiz()
+{
+	if (m_dwIpucuFiyat == 0)
+		return;
+	CGameProcMain* pMain = CGameProcedure::s_pProcMain;
+	if (pMain == nullptr || pMain->m_pUIInventory == nullptr || pMain->m_pUIInventory->MykoIpucu() == nullptr)
+		return;
+	CUIImageTooltipDlg* pIpucu = pMain->m_pUIInventory->MykoIpucu();
+	if (!pIpucu->IsVisible())
+		return;
+
+	const RECT rcI        = pIpucu->GetRegion();
+	const std::string sz  = Para(m_dwIpucuFiyat) + " coins";
+	const SIZE s          = YaziBoyu(FONT_YAZI, sz);
+	const int w           = std::max<int>(rcI.right - rcI.left, s.cx + 16);
+	const int h           = s.cy + 10;
+	int y                 = rcI.bottom + 2;
+	if (y + h > static_cast<int>(CN3Base::s_CameraData.vp.Height))
+		y = rcI.top - h - 2;
+	RECT r = { rcI.left, y, rcI.left + w, y + h };
+	Doldur(r, 0xf0101010);
+	Cerceve(r, C_KENAR);
+	YaziCiz(FONT_YAZI, sz, (r.left + r.right) / 2, r.top + 5, C_ALTIN, true);
 }
 
 void CMykoPazar::RenderVitrinIpucu(const POINT& ptCur)
@@ -1201,11 +1255,16 @@ void CMykoPazar::RenderVitrinIpucu(const POINT& ptCur)
 		{
 			if (Icinde(a.rc, ptCur))
 			{
-				EsyaIpucu(a.iItemID, 1, 0, ptCur);
+				EsyaIpucu(a.iItemID, 1, 0, ptCur, a.dwFiyat);
 				break;
 			}
 		}
 	}
+
+	if (m_bIpucuBuKare)
+		FiyatKutusuCiz();
+	else
+		m_dwIpucuFiyat = 0;
 
 	// sadece bizim actigimiz ipucunu kapat (canta acikken kendi ipucuna dokunma)
 	const bool bOnceki = m_bIpucuBizde;
@@ -1352,7 +1411,7 @@ void CMykoPazar::Render(const POINT& ptCur)
 		if (iUzerindeKare >= 0 && m_Kareler[iUzerindeKare].iItemID != 0)
 		{
 			const __Kare& k = m_Kareler[iUzerindeKare];
-			EsyaIpucu(k.iItemID, k.iCount, k.iDurability, ptCur);
+			EsyaIpucu(k.iItemID, k.iCount, k.iDurability, ptCur, k.dwPrice);
 			bSola = true;
 		}
 
@@ -1385,39 +1444,85 @@ void CMykoPazar::Render(const POINT& ptCur)
 	{
 		Doldur(P, 0x80000000);
 		const RECT& G = m_rcGiris;
-		Doldur(G, 0xf81a1612);
-		Cerceve(G, C_ALTIN);
-		const int gx = (G.left + G.right) / 2;
+		const int gx  = (G.left + G.right) / 2;
+		const float s = static_cast<float>(G.right - G.left) / GR_W;
 
-		std::string szSoru;
-		std::string szDeger = m_szGiris + ((GetTickCount() / 500) % 2 ? "_" : " ");
-		if (m_eGiris == GIRIS_ADET)
-			szSoru = Tr(fmt::format("Kaç adet? (en çok {})", m_iGirisEnCok));
-		else if (m_eGiris == GIRIS_FIYAT)
-			szSoru = Tr(m_iGirisAdet > 1 ? "Bir adedinin fiyatı (gold)?" : "Fiyatı (gold)?");
+		RECT rcKutu {};
+		int ySoru = 0;
+		if (m_bGirisResmi)
+		{
+			// Myko: oyuncunun cizdigi giris kutusu (coin ikonu + siyah yazi alani + 2 dugme)
+			CN3Texture* pTex = Ikon(GIRIS_RESMI);
+			Dortgen(pTex->Get(), (float) G.left, (float) G.top, (float) G.right, (float) G.bottom, 0, 0, 1, 1, 0xffffffff);
+			rcKutu = { G.left + static_cast<int>(GR_ALAN_L * s), G.top + static_cast<int>(GR_ALAN_T * s),
+				G.left + static_cast<int>(GR_ALAN_R * s), G.top + static_cast<int>(GR_ALAN_B * s) };
+			ySoru  = G.top + static_cast<int>(GR_SORU_Y * s);
+		}
+		else
+		{
+			Doldur(G, 0xf81a1612);
+			Cerceve(G, C_ALTIN);
+			rcKutu = { G.left + 30, G.top + 32, G.right - 30, G.top + 56 };
+			ySoru  = G.top + 18;
+		}
+
+		auto Dugme = [&](const RECT& rc, const std::string& sz)
+		{
+			const bool bUzerinde = Icinde(rc, ptCur);
+			if (!m_bGirisResmi)
+			{
+				DugmeCiz(rc, sz, bUzerinde);
+				return;
+			}
+			if (bUzerinde)
+				Doldur(rc, 0x30ffffff);
+			const SIZE t = YaziBoyu(FONT_BASLIK, sz);
+			YaziCiz(FONT_BASLIK, sz, (rc.left + rc.right) / 2, (rc.top + rc.bottom - t.cy) / 2, bUzerinde ? C_BEYAZ : C_ALTIN, true);
+		};
+		auto Orta = [&](int iSize, const std::string& sz, int yOrta, D3DCOLOR c)
+		{
+			const SIZE t = YaziBoyu(iSize, sz);
+			YaziCiz(iSize, sz, gx, yOrta - t.cy / 2, c, true);
+		};
 
 		if (m_eGiris == GIRIS_ONAY && m_iHedefKare >= 0)
 		{
 			const __Kare& k      = m_Kareler[m_iHedefKare];
 			const int64_t toplam = static_cast<int64_t>(k.dwPrice) * m_iGirisAdet;
-			YaziCiz(FONT_YAZI, k.szName + Tr(fmt::format("  x{}", m_iGirisAdet)), gx, G.top + 12, C_ALTIN, true);
-			YaziCiz(FONT_YAZI, Tr("Toplam: ") + Para(toplam) + Tr(" gold. Satın alınsın mı?"), gx, G.top + 34, C_YAZI, true);
-			DugmeCiz(m_rcGirisTamam, Tr("Evet"), Icinde(m_rcGirisTamam, ptCur));
-			DugmeCiz(m_rcGirisIptal, Tr("Hayır"), Icinde(m_rcGirisIptal, ptCur));
+			Orta(FONT_YAZI, k.szName + Tr(fmt::format("  x{}", m_iGirisAdet)), ySoru, C_ALTIN);
+			Orta(FONT_YAZI, Tr("Satın alınsın mı?"), (rcKutu.top + rcKutu.bottom) / 2 - (m_bGirisResmi ? 0 : 12), C_YAZI);
+			if (m_bGirisResmi)
+				Orta(FONT_BASLIK, Para(toplam) + " coins", (rcKutu.top + rcKutu.bottom) / 2 + 0, C_BEYAZ);
+			else
+				Orta(FONT_YAZI, Tr("Toplam: ") + Para(toplam) + " coins", (rcKutu.top + rcKutu.bottom) / 2 + 8, C_YAZI);
+			Dugme(m_rcGirisTamam, Tr("Evet"));
+			Dugme(m_rcGirisIptal, Tr("Hayır"));
+
+			// Myko: alirken de esyanin bilgi penceresi + altinda fiyat kutusu
+			EsyaIpucu(k.iItemID, m_iGirisAdet, k.iDurability, POINT { G.right + 8, G.top }, k.dwPrice);
 		}
 		else
 		{
-			YaziCiz(FONT_YAZI, szSoru, gx, G.top + 10, C_YAZI, true);
-			RECT rcKutu = { G.left + 30, G.top + 32, G.right - 30, G.top + 56 };
-			Doldur(rcKutu, 0xff000000);
-			Cerceve(rcKutu, C_KAREK);
+			std::string szSoru;
+			if (m_eGiris == GIRIS_ADET)
+				szSoru = Tr(fmt::format("Kaç adet? (en çok {})", m_iGirisEnCok));
+			else if (m_eGiris == GIRIS_FIYAT)
+				szSoru = Tr(m_iGirisAdet > 1 ? "Bir adedinin fiyatı (coins)?" : "Fiyatı (coins)?");
+			Orta(FONT_YAZI, szSoru, ySoru, C_YAZI);
+
+			if (!m_bGirisResmi)
+			{
+				Doldur(rcKutu, 0xff000000);
+				Cerceve(rcKutu, C_KAREK);
+			}
 			int64_t v = 0;
 			for (char c : m_szGiris)
 				v = std::min<int64_t>(v * 10 + (c - '0'), 2100000000);
-			std::string szGoster = m_szGiris.empty() ? szDeger : Para(v) + ((GetTickCount() / 500) % 2 ? "_" : " ");
-			YaziCiz(FONT_BASLIK, szGoster, gx, rcKutu.top + 4, C_BEYAZ, true);
-			DugmeCiz(m_rcGirisTamam, Tr("Tamam"), Icinde(m_rcGirisTamam, ptCur));
-			DugmeCiz(m_rcGirisIptal, Tr("İptal"), Icinde(m_rcGirisIptal, ptCur));
+			const char* szImlec  = (GetTickCount() / 500) % 2 ? "_" : " ";
+			std::string szGoster = m_szGiris.empty() ? std::string(szImlec) : Para(v) + szImlec;
+			Orta(FONT_BASLIK, szGoster, (rcKutu.top + rcKutu.bottom) / 2, C_BEYAZ);
+			Dugme(m_rcGirisTamam, Tr("Tamam"));
+			Dugme(m_rcGirisIptal, Tr("İptal"));
 		}
 	}
 }

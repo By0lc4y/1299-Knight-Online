@@ -138,6 +138,7 @@ private:
 	struct __Tezgah
 	{
 		std::array<int, 4> Esyalar {};
+		std::array<uint32_t, 4> Fiyatlar {};
 
 		// Tezgah kuruldugu andaki yerinde sabit kalir; karakter donse de tezgah donmez.
 		mutable bool bKonum = false;
@@ -148,7 +149,9 @@ private:
 	void Yerlesim();
 	bool ResimliYerlesim(); // Misc\\myko_pazar_pencere.png varsa pencere o resme gore yerlesir
 	uint32_t VitrinYakala(uint32_t dwMouseFlags, const POINT& ptCur);
-	void EsyaIpucu(int iItemID, int iCount, int iDurability, const POINT& pt);
+	void EsyaIpucu(int iItemID, int iCount, int iDurability, const POINT& pt, uint32_t dwFiyat = 0);
+	void FiyatKutusuCiz();
+	void GirisYerlesim(int cx, int cy);
 	int KareBul(const POINT& pt) const;  // ust 12 kare
 	int CantaBul(const POINT& pt) const; // alt 28 kare
 	const __IconItemSkill* CantaEsya(int i) const;
@@ -206,12 +209,15 @@ private:
 	bool m_bResim = false;   // pencere resmi yuklu
 	bool m_bIpucuBuKare = false; // bu karede esya ipucu gosterdik
 	bool m_bIpucuBizde  = false; // onceki karede gosterdik
+	uint32_t m_dwIpucuFiyat = 0; // pazar esyasi ipucunun altindaki "coins" kutusu (0 = yok)
+	bool m_bGirisResmi = false;  // fiyat giris kutusu resmi yuklu
 
 	struct __VitrinAlan
 	{
 		RECT rc;
 		int iItemID;
 		int iSatici;
+		uint32_t dwFiyat;
 	};
 	std::vector<__VitrinAlan> m_VitrinAlanlari; // son karede cizilen kafa ustu vitrin kareleri
 

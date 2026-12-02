@@ -15,7 +15,7 @@
 //     MERCHANT_ITEM_LIST  u16 satici, string2 ad, 12 x (u32 esya, u16 adet, u16 dayaniklilik, u32 birim fiyat)
 //     MERCHANT_ITEM_BUY   u8 sonuc (1 / 0)
 //     MERCHANT_ITEM_PURCHASED (saticiya) u8 kare, u16 satilan, u16 kalan, u32 kazanilan gold, string2 alici
-//   WIZ_MERCHANT_INOUT (0x69, bolgeye): u8 1 acik / 0 kapali, u16 oyuncu, [acik ise] 4 x u32 vitrin esyasi
+//   WIZ_MERCHANT_INOUT (0x69, bolgeye): u8 1 acik / 0 kapali, u16 oyuncu, [acik ise] 4 x u32 vitrin esyasi + 4 x u32 birim fiyat
 
 #include "pch.h"
 #include "Define.h"
@@ -177,16 +177,21 @@ void CUser::MykoPazarGorunumPaketi(char* buf, int& idx) const
 	if (!m_bMykoPazar)
 		return;
 
+	// Myko: 4 vitrin esyasi, ardindan ayni sirayla 4 birim fiyat (vitrin ipucundaki "coins" kutusu icin)
+	uint32_t fiyat[4] {};
 	int yazilan = 0;
 	for (const MykoPazarKare& k : m_MykoPazar)
 	{
 		if (k.ItemId == 0 || yazilan >= 4)
 			continue;
 		SetDWORD(buf, k.ItemId, idx);
+		fiyat[yazilan] = k.Price;
 		yazilan++;
 	}
 	for (; yazilan < 4; yazilan++)
 		SetDWORD(buf, 0, idx);
+	for (uint32_t f : fiyat)
+		SetDWORD(buf, f, idx);
 }
 
 void CUser::MykoPazarKapat(bool bBildir)
