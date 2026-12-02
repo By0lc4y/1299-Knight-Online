@@ -23,7 +23,7 @@
 // Blender vb. ile yapip su dosyalari KOVeri\Misc klasorune koyarsa tezgah olarak o cizilir:
 //   Misc\myko_tezgah.obj  (Wavefront OBJ, ucgen/dortgen yuzler, v / vt / vn)
 //   Misc\myko_tezgah.png  (doku; .bmp / .tga / .dds / .jpg de olur, kenarlari 2'nin kuvveti)
-//   Misc\myko_tezgah.ini  (istege bagli: OLCEK=1.0  DONUS=0  ILERI=1.2  YUKSEKLIK=0)
+//   Misc\myko_tezgah.ini  (istege bagli: OLCEK=1.0  DONUS=0  ILERI=0.95  YUKSEKLIK=0)
 // 1 birim = 1 metre, model zemine (y = 0) oturur, orijin tezgahin alt-ortasi. Dosya yoksa eski
 // kutu modeli (itembox.n3shape) kullanilir.
 namespace
@@ -36,7 +36,7 @@ struct MykoTezgahObj
 	CN3Texture* pDoku = nullptr;
 	float fOlcek      = 1.0f;
 	float fDonus      = 0.0f; // derece
-	float fIleri      = 1.2f; // karakterden tezgah ortasina (m)
+	float fIleri      = 0.95f; // karakterden tezgah ortasina (m)
 	float fYukseklik  = 0.0f;
 };
 
