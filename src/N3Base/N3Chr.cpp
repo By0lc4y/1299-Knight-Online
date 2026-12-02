@@ -571,6 +571,7 @@ CN3CPlug::CN3CPlug()
 	m_mtxMykoFX.Identity();
 	m_bMykoFXOdunc = false;
 	m_bMykoGorunum = false;
+	m_dwMykoFXRenk = 0;
 
 	for (int i = 0; i < MAX_FXTAIL; i++)
 		m_pFXTailBundle[i] = nullptr;
@@ -613,6 +614,7 @@ void CN3CPlug::Release()
 	m_mtxMykoFX.Identity();
 	m_bMykoFXOdunc = false;
 	m_bMykoGorunum = false;
+	m_dwMykoFXRenk = 0;
 
 	if (m_pFXMainBundle)
 	{
@@ -636,13 +638,15 @@ void CN3CPlug::MykoFXSifirla()
 		m_PMeshInstFX.Release(); // odunc alinan parlama mesh'ini birak
 	m_bMykoFXOdunc = false;
 	m_bMykoGorunum = false;
+	m_dwMykoFXRenk = 0;
 	m_mtxMykoFX.Identity();
 }
 
-void CN3CPlug::MykoFXAyarla(const CN3CPlug* pKaynak, float fOlcek)
+void CN3CPlug::MykoFXAyarla(const CN3CPlug* pKaynak, float fOlcek, uint32_t dwRenk)
 {
 	MykoFXSifirla();
 	m_bMykoGorunum = true;
+	m_dwMykoFXRenk = dwRenk;
 
 	if (fOlcek <= 0.0f)
 		fOlcek = 1.0f;
@@ -958,6 +962,7 @@ void CN3CPlug::RenderFX(const __Matrix44& mtxParent, const __Matrix44& mtxJoint)
 			pAP->MtxWorld        = mtx;
 			pAP->pVertices       = m_PMeshInstFX.GetVertices();
 			pAP->pwIndices       = m_PMeshInstFX.GetIndices();
+			pAP->dwMykoRenk      = m_dwMykoFXRenk;
 		}
 
 		float fArg1     = m_pFXMainBundle->m_fLife * 1.2f;
@@ -994,6 +999,7 @@ void CN3CPlug::RenderFX(const __Matrix44& mtxParent, const __Matrix44& mtxJoint)
 			pAP->MtxWorld        = mtx;
 			pAP->pVertices       = m_PMeshInstFX.GetVertices();
 			pAP->pwIndices       = m_PMeshInstFX.GetIndices();
+			pAP->dwMykoRenk      = m_dwMykoFXRenk;
 		}
 
 		mtx.Identity();
@@ -1004,7 +1010,7 @@ void CN3CPlug::RenderFX(const __Matrix44& mtxParent, const __Matrix44& mtxJoint)
 		mtx *= mtxJoint;
 		mtx *= mtxParent;
 
-		pAP  = s_AlphaMgr.Add();
+		pAP  = (m_dwMykoFXRenk != 0) ? nullptr : s_AlphaMgr.Add(); // Myko: renkli parlama daha seyrek (2 kat)
 		if (pAP)
 		{
 			pAP->bUseVB          = FALSE;
@@ -1026,6 +1032,7 @@ void CN3CPlug::RenderFX(const __Matrix44& mtxParent, const __Matrix44& mtxJoint)
 			pAP->MtxWorld        = mtx;
 			pAP->pVertices       = m_PMeshInstFX.GetVertices();
 			pAP->pwIndices       = m_PMeshInstFX.GetIndices();
+			pAP->dwMykoRenk      = m_dwMykoFXRenk;
 		}
 		/*
 		fArg1 = m_pFXMainBundle->m_fLife * 1.2f;

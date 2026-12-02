@@ -58,6 +58,9 @@ void CN3AlphaPrimitiveManager::Render()
 
 	RS_current = RS_old;
 
+	DWORD dwMykoEskiTFactor = 0;
+	CN3Base::s_lpD3DDev->GetRenderState(D3DRS_TEXTUREFACTOR, &dwMykoEskiTFactor);
+
 	if (TRUE != RS_current.dwAlpha)
 	{
 		RS_current.dwAlpha = TRUE;
@@ -158,6 +161,18 @@ void CN3AlphaPrimitiveManager::Render()
 			CN3Base::s_lpD3DDev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
 		}
 
+		// Myko: renk/yogunluk ayari (ornek: Hell Breaker parlamasi daha kirmizi ve seyrek)
+		if (pBuffs[i]->dwMykoRenk != 0 && pBuffs[i]->lpTex)
+		{
+			CN3Base::s_lpD3DDev->SetRenderState(D3DRS_TEXTUREFACTOR, pBuffs[i]->dwMykoRenk);
+			CN3Base::s_lpD3DDev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+			CN3Base::s_lpD3DDev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TFACTOR);
+			CN3Base::s_lpD3DDev->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_TEXTURE);
+			CN3Base::s_lpD3DDev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+			CN3Base::s_lpD3DDev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TFACTOR);
+			CN3Base::s_lpD3DDev->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_TEXTURE);
+		}
+
 		if (pBuffs[i]->pwIndices && pBuffs[i]->nPrimitiveCount > 0) // Index 가 있으면..
 		{
 			if (pBuffs[i]->bUseVB)
@@ -200,6 +215,7 @@ void CN3AlphaPrimitiveManager::Render()
 	m_nToDrawCount = 0; // 다 그렸다...
 
 	// restore
+	CN3Base::s_lpD3DDev->SetRenderState(D3DRS_TEXTUREFACTOR, dwMykoEskiTFactor);
 	CN3Base::s_lpD3DDev->SetRenderState(D3DRS_ALPHABLENDENABLE, RS_old.dwAlpha);
 	CN3Base::s_lpD3DDev->SetRenderState(D3DRS_FOGENABLE, RS_old.dwFog);
 	CN3Base::s_lpD3DDev->SetRenderState(D3DRS_CULLMODE, RS_old.dwCull);
@@ -409,6 +425,7 @@ __AlphaPrimitive* CN3AlphaPrimitiveManager::Add()
 	if (m_nToDrawCount >= MAX_ALPHAPRIMITIVE_BUFFER)
 		return nullptr;
 	m_nToDrawCount++;
+	m_Buffers[m_nToDrawCount - 1].dwMykoRenk = 0;
 	return &(m_Buffers[m_nToDrawCount - 1]);
 }
 

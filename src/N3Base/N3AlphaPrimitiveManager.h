@@ -25,6 +25,7 @@ struct __AlphaPrimitive
 	int nVertexCount                = 0;
 	const void* pVertices           = nullptr;
 	__Matrix44 MtxWorld             = __Matrix44::GetIdentity();
+	uint32_t dwMykoRenk             = 0; // Myko: 0 degilse doku rengi/alfasi bu renkle carpilir (TFACTOR)
 };
 
 inline constexpr int MAX_ALPHAPRIMITIVE_BUFFER = 1024;
