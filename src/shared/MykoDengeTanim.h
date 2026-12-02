@@ -218,7 +218,7 @@
 		1)                                                                                                           \
 	X(PAZAR_UZAK_UCRET, "08 Ticaret ve pazar", "Panodan uzaktan ticaret ucreti (gold)",                             \
 		"Panodaki ilana uzaktan ticaret istegi gonderen bu kadar gold oder. Orijinal 5000.", 5000, 0, 10000000, 0)  \
-	X(PAZAR_TUS_Y, "08 Ticaret ve pazar", "Y tusu pazar penceresini acar (1 / 0)", "", 1, 0, 1, 1)                     \
+	X(PAZAR_TUS_Y, "08 Ticaret ve pazar", "(kullanilmiyor) eski Y tusu pazar ayari", "", 1, 0, 1, 1)                     \
 	/* ---------------- 09 Level up ---------------- */                                                            \
 	X(LEVELUP_EFEKT, "09 Level up", "Level up efekti (1 / 0)", "Seviye atlayinca karakterin uzerinde efekt.", 1, 0, \
 		1, 1)                                                                                                        \

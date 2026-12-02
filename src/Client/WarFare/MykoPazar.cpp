@@ -9,6 +9,7 @@
 #include "PlayerOther.h"
 #include "PlayerOtherMgr.h"
 #include "UIInventory.h"
+#include "UIImageTooltipDlg.h"
 #include "UIPartyOrForce.h"
 #include "PacketDef.h"
 #include "resource.h"
@@ -48,6 +49,22 @@ constexpr D3DCOLOR C_BEYAZ = 0xffffffff;
 const char* const FONT_ADI = "Open Sans SemiBold";
 
 constexpr float TEZGAH_GORUNME_M = 5.0f; // kafa ustu vitrin bu mesafeden yakinda cizilir
+
+// Myko: oyuncunun cizdigi pencere ve vitrin cercevesi (KOVeri\\Misc). Yoksa eski cizim kullanilir.
+const char* const PENCERE_RESMI = "Misc\\myko_pazar_pencere.png"; // 1050 x 1498 orani
+const char* const VITRIN_RESMI  = "Misc\\myko_pazar_vitrin.png";  // 1713 x 500 orani (4 kare)
+
+// pencere resmindeki yerler (orijinal 1050 x 1498 piksel)
+constexpr float PR_W = 1050.0f, PR_H = 1498.0f;
+constexpr int PR_UST_X[6] = { 87, 237, 386, 534, 682, 830 };
+constexpr int PR_UST_Y[2] = { 75, 225 };
+constexpr int PR_ALT_X[7] = { 47, 188, 326, 463, 602, 740, 878 };
+constexpr int PR_ALT_Y[4] = { 472, 624, 776, 928 };
+
+// vitrin resmindeki 4 kare (orijinal 1713 x 500)
+constexpr float VR_W = 1713.0f, VR_H = 500.0f;
+constexpr int VR_KARE_X[4] = { 158, 521, 883, 1246 };
+constexpr int VR_KARE_Y = 84, VR_KARE_W = 318, VR_KARE_H = 335;
 
 std::string Tr(const char* szUtf8)
 {
@@ -353,8 +370,56 @@ bool CMykoPazar::CantaKullanimda(int iInvPos) const
 // ---------------------------------------------------------------------------------------------
 // yerlesim
 
+bool CMykoPazar::ResimliYerlesim()
+{
+	CN3Texture* pTex = Ikon(PENCERE_RESMI);
+	m_bResim         = pTex != nullptr && pTex->Get() != nullptr;
+	if (!m_bResim)
+		return false;
+
+	const int W     = static_cast<int>(CN3Base::s_CameraData.vp.Width);
+	const int H     = static_cast<int>(CN3Base::s_CameraData.vp.Height);
+	const float ph  = std::clamp(H * 0.8f, 420.0f, 660.0f);
+	const float s   = ph / PR_H;
+	const int pw    = static_cast<int>(PR_W * s);
+	const int x     = std::max(0, (W - pw) / 2);
+	const int y     = std::max(0, (H - static_cast<int>(ph)) / 2 - 20);
+	auto R          = [&](float l, float t, float w, float h) -> RECT
+	{
+		return { x + static_cast<int>(l * s), y + static_cast<int>(t * s), x + static_cast<int>((l + w) * s),
+			y + static_cast<int>((t + h) * s) };
+	};
+
+	m_rcPanel = R(0, 0, PR_W, PR_H);
+	for (int i = 0; i < KARE; i++)
+		m_rcKareler[i] = R(static_cast<float>(PR_UST_X[i % 6] + 10), static_cast<float>(PR_UST_Y[i / 6] + 10), 115, 113);
+	for (int i = 0; i < MAX_ITEM_INVENTORY; i++)
+		m_rcCanta[i] = R(static_cast<float>(PR_ALT_X[i % 7] + 9), static_cast<float>(PR_ALT_Y[i / 7] + 9), 110, 117);
+	m_rcAlt   = R(45, 1133, 963, 264);
+	m_rcKapat = R(965, 4, 76, 76);
+
+	const int cx = (m_rcPanel.left + m_rcPanel.right) / 2;
+	const int by = m_rcAlt.bottom - 32;
+	const int bw = 110;
+	m_rcTamam    = { cx - bw - 8, by, cx - 8, by + 24 };
+	m_rcIptal    = { cx + 8, by, cx + 8 + bw, by + 24 };
+
+	const int gw  = 240;
+	const int gh  = 110;
+	const int gx  = cx - gw / 2;
+	const int gy  = y + static_cast<int>(400 * s);
+	m_rcGiris     = { gx, gy, gx + gw, gy + gh };
+	m_rcGirisTamam = { gx + 20, gy + gh - 32, gx + gw / 2 - 6, gy + gh - 10 };
+	m_rcGirisIptal = { gx + gw / 2 + 6, gy + gh - 32, gx + gw - 20, gy + gh - 10 };
+	return true;
+}
+
 void CMykoPazar::Yerlesim()
 {
+	if (ResimliYerlesim())
+		return;
+	m_rcKapat = {};
+
 	const int W     = static_cast<int>(CN3Base::s_CameraData.vp.Width);
 	const int H     = static_cast<int>(CN3Base::s_CameraData.vp.Height);
 
@@ -690,7 +755,7 @@ void CMykoPazar::SurukBirak(const POINT& pt)
 uint32_t CMykoPazar::FareYakala(uint32_t dwMouseFlags, const POINT& ptCur)
 {
 	if (!PanelAcik())
-		return 0;
+		return VitrinYakala(dwMouseFlags, ptCur);
 
 	const uint32_t dwTik     = dwMouseFlags & (MOUSE_LBCLICK | MOUSE_RBCLICK | MOUSE_LBDBLCLK);
 	const uint32_t dwTumFare = MOUSE_LBCLICK | MOUSE_LBCLICKED | MOUSE_LBDOWN | MOUSE_LBDBLCLK | MOUSE_RBCLICK
@@ -731,7 +796,7 @@ uint32_t CMykoPazar::FareYakala(uint32_t dwMouseFlags, const POINT& ptCur)
 
 	if (dwMouseFlags & MOUSE_LBCLICK)
 	{
-		if (Icinde(m_rcIptal, ptCur))
+		if (Icinde(m_rcIptal, ptCur) || (m_bResim && Icinde(m_rcKapat, ptCur)))
 		{
 			PanelKapat();
 		}
@@ -850,7 +915,7 @@ void CMykoPazar::MsgRecv(Packet& pkt)
 				m_eMod     = MOD_YOK;
 				m_eGiris   = GIRIS_YOK;
 				// satici ayakta kalir (oturmaz); ileri / geri gidemez, sadece doner
-				Mesaj("Pazarınız açıldı. Sağa / sola dönebilirsiniz. Kapatmak için Y tuşuna basın.");
+				Mesaj("Pazarınız açıldı. Sağa / sola dönebilirsiniz. Kapatmak için komut listesi > Trade > Merchant.");
 			}
 			else
 			{
@@ -1003,8 +1068,12 @@ void CMykoPazar::TezgahKonumlari(std::vector<std::pair<__Vector3, float>>& v) co
 
 void CMykoPazar::RenderTezgahYazilari()
 {
+	m_VitrinAlanlari.clear();
 	if (m_Tezgahlar.empty() || CN3Base::s_lpD3DDev == nullptr)
 		return;
+
+	CN3Texture* pVitrin = Ikon(VITRIN_RESMI);
+	const bool bVitrinResmi = pVitrin != nullptr && pVitrin->Get() != nullptr;
 
 	const __Vector3 vBen = CGameBase::s_pPlayer != nullptr ? CGameBase::s_pPlayer->Position() : __Vector3(0, 0, 0);
 	for (const auto& [iID, t] : m_Tezgahlar)
@@ -1029,6 +1098,32 @@ void CMykoPazar::RenderTezgahYazilari()
 		_POINT pt = ::_Convert3D_To_2DCoordinate(vBas, CN3Base::s_CameraData.mtxView, CN3Base::s_CameraData.mtxProjection,
 			CN3Base::s_CameraData.vp.Width, CN3Base::s_CameraData.vp.Height);
 
+		if (bVitrinResmi)
+		{
+			// oyuncunun cizdigi 4 kareli cerceve
+			constexpr float fW = 240.0f;
+			const float s      = fW / VR_W;
+			const int w        = static_cast<int>(fW);
+			const int h        = static_cast<int>(VR_H * s);
+			RECT rc            = { pt.x - w / 2, pt.y - h, pt.x - w / 2 + w, pt.y };
+			Dortgen(pVitrin->Get(), (float) rc.left, (float) rc.top, (float) rc.right, (float) rc.bottom, 0, 0, 1, 1, 0xffffffff);
+			for (int k = 0; k < 4; k++)
+			{
+				RECT r = { rc.left + static_cast<int>((VR_KARE_X[k] + 18) * s), rc.top + static_cast<int>((VR_KARE_Y + 18) * s),
+					rc.left + static_cast<int>((VR_KARE_X[k] + VR_KARE_W - 18) * s),
+					rc.top + static_cast<int>((VR_KARE_Y + VR_KARE_H - 18) * s) };
+				const int e = t.Esyalar[k];
+				if (e == 0)
+					continue;
+				std::string szIcon, szName;
+				bool bSayili = false;
+				if (EsyaBilgi(e, szIcon, szName, bSayili))
+					IkonCiz(r, szIcon, 0, false);
+				m_VitrinAlanlari.push_back({ r, e, iID });
+			}
+			continue;
+		}
+
 		// Myko: "isim - Pazar" yazisi kaldirildi, sadece vitrin (4 esya) biraz daha buyuk
 		constexpr int IK     = 38;
 		const int w          = 4 * (IK + 4) + 10;
@@ -1050,9 +1145,79 @@ void CMykoPazar::RenderTezgahYazilari()
 				bool bSayili = false;
 				if (EsyaBilgi(e, szIcon, szName, bSayili))
 					IkonCiz(r, szIcon, 0, false);
+				m_VitrinAlanlari.push_back({ r, e, iID });
 			}
 			ix += IK + 4;
 		}
+	}
+}
+
+uint32_t CMykoPazar::VitrinYakala(uint32_t dwMouseFlags, const POINT& ptCur)
+{
+	constexpr uint32_t dwTik = MOUSE_LBCLICK | MOUSE_LBCLICKED | MOUSE_LBDOWN | MOUSE_LBDBLCLK | MOUSE_RBCLICK | MOUSE_RBCLICKED;
+	if ((dwMouseFlags & dwTik) == 0)
+		return 0;
+
+	for (const __VitrinAlan& a : m_VitrinAlanlari)
+	{
+		if (!Icinde(a.rc, ptCur))
+			continue;
+
+		// Myko: vitrindeki esyaya tiklamak pazari bozmaz (tik oyuna gitmez). Baskasinin vitrini ise pazari acilir.
+		const bool bBenim = CGameBase::s_pPlayer != nullptr && a.iSatici == CGameBase::s_pPlayer->IDNumber();
+		if (!bBenim && (dwMouseFlags & (MOUSE_LBCLICK | MOUSE_RBCLICK)))
+			BakisIste(a.iSatici);
+		return dwMouseFlags & dwTik;
+	}
+	return 0;
+}
+
+void CMykoPazar::EsyaIpucu(int iItemID, int iCount, int iDurability, const POINT& pt)
+{
+	CGameProcMain* pMain = CGameProcedure::s_pProcMain;
+	if (pMain == nullptr || pMain->m_pUIInventory == nullptr || pMain->m_pUIInventory->MykoIpucu() == nullptr)
+		return;
+
+	__TABLE_ITEM_BASIC* pItem = CGameBase::s_pTbl_Items_Basic.Find(iItemID / 1000 * 1000);
+	if (pItem == nullptr || pItem->byExtIndex >= MAX_ITEM_EXTENSION)
+		return;
+	__TABLE_ITEM_EXT* pExt = CGameBase::s_pTbl_Items_Exts[pItem->byExtIndex].Find(iItemID % 1000);
+	if (pExt == nullptr)
+		return;
+
+	static __IconItemSkill s_Esya;
+	s_Esya.pUIIcon     = nullptr;
+	s_Esya.pItemBasic  = pItem;
+	s_Esya.pItemExt    = pExt;
+	s_Esya.iCount      = std::max(1, iCount);
+	s_Esya.iDurability = iDurability > 0 ? iDurability : pItem->siMaxDurability + pExt->siMaxDurability;
+	pMain->m_pUIInventory->MykoIpucu()->DisplayTooltipsEnable(pt.x, pt.y, &s_Esya);
+	m_bIpucuBuKare = true;
+}
+
+void CMykoPazar::RenderVitrinIpucu(const POINT& ptCur)
+{
+	if (!PanelAcik())
+	{
+		for (const __VitrinAlan& a : m_VitrinAlanlari)
+		{
+			if (Icinde(a.rc, ptCur))
+			{
+				EsyaIpucu(a.iItemID, 1, 0, ptCur);
+				break;
+			}
+		}
+	}
+
+	// sadece bizim actigimiz ipucunu kapat (canta acikken kendi ipucuna dokunma)
+	const bool bOnceki = m_bIpucuBizde;
+	m_bIpucuBizde      = m_bIpucuBuKare;
+	m_bIpucuBuKare     = false;
+	if (bOnceki && !m_bIpucuBizde)
+	{
+		CGameProcMain* pMain = CGameProcedure::s_pProcMain;
+		if (pMain != nullptr && pMain->m_pUIInventory != nullptr && pMain->m_pUIInventory->MykoIpucu() != nullptr)
+			pMain->m_pUIInventory->MykoIpucu()->DisplayTooltipsDisable();
 	}
 }
 
@@ -1063,43 +1228,71 @@ void CMykoPazar::Render(const POINT& ptCur)
 
 	Yerlesim();
 	const RECT& P = m_rcPanel;
-	Doldur(P, C_ZEMIN);
-	Cerceve(P, C_KENAR);
-	Cerceve({ P.left + 2, P.top + 2, P.right - 2, P.bottom - 2 }, 0x80a08040);
-
 	const int cx = (P.left + P.right) / 2;
 	std::string szBaslik = m_eMod == MOD_KURULUM ? Tr("Pazar Kur") : Tr(m_szSaticiAd + " - Pazar");
-	YaziCiz(FONT_BASLIK, szBaslik, cx, P.top + 9, C_ALTIN, true);
+	const std::string szIpucuSatiri = Tr(m_eMod == MOD_KURULUM ? "Çantadan eşyayı üstteki karelere sürükleyin"
+															   : "Almak istediğiniz eşyayı çantaya sürükleyin");
+	if (m_bResim)
+	{
+		// Myko: oyuncunun cizdigi pencere resmi; baslik ve bilgiler alttaki panelde
+		CN3Texture* pTex = Ikon(PENCERE_RESMI);
+		Dortgen(pTex->Get(), (float) P.left, (float) P.top, (float) P.right, (float) P.bottom, 0, 0, 1, 1, 0xffffffff);
+		YaziCiz(FONT_BASLIK, szBaslik, cx, m_rcAlt.top + 8, C_ALTIN, true);
+		YaziCiz(FONT_KUCUK, szIpucuSatiri, cx, m_rcAlt.top + 30, C_SOLUK, true);
+		if (Icinde(m_rcKapat, ptCur))
+			Cerceve(m_rcKapat, C_ALTIN);
+	}
+	else
+	{
+		Doldur(P, C_ZEMIN);
+		Cerceve(P, C_KENAR);
+		Cerceve({ P.left + 2, P.top + 2, P.right - 2, P.bottom - 2 }, 0x80a08040);
+		YaziCiz(FONT_BASLIK, szBaslik, cx, P.top + 9, C_ALTIN, true);
+	}
 
 	// --- ust 12 kare ---
 	int iUzerindeKare = KareBul(ptCur);
 	for (int i = 0; i < KARE; i++)
 	{
 		const RECT& r = m_rcKareler[i];
-		Doldur(r, C_KARE);
-		Cerceve(r, i == iUzerindeKare ? C_ALTIN : C_KAREK);
+		if (!m_bResim)
+			Doldur(r, C_KARE);
+		if (!m_bResim || i == iUzerindeKare)
+			Cerceve(r, i == iUzerindeKare ? C_ALTIN : C_KAREK);
 		const __Kare& k = m_Kareler[i];
 		if (k.iItemID == 0)
 			continue;
 
 		if (!(m_eMod == MOD_BAKIS && m_iSurukKare == i))
 			IkonCiz(r, k.szIconFN, k.iCount, false);
-		YaziCiz(FONT_KUCUK, Para(k.dwPrice), (r.left + r.right) / 2, r.bottom + 1, C_ALTIN, true);
+		if (m_bResim)
+		{
+			Doldur({ r.left + 1, r.bottom - 13, r.right - 1, r.bottom - 1 }, 0xb0000000);
+			YaziCiz(FONT_KUCUK, Para(k.dwPrice), (r.left + r.right) / 2, r.bottom - 14, C_ALTIN, true);
+		}
+		else
+		{
+			YaziCiz(FONT_KUCUK, Para(k.dwPrice), (r.left + r.right) / 2, r.bottom + 1, C_ALTIN, true);
+		}
 	}
 
 	// --- ayrac ---
-	const int ayracY = m_rcCanta[0].top - 16;
-	Doldur({ P.left + PAD, ayracY, P.right - PAD, ayracY + 1 }, 0x80a08040);
-	YaziCiz(FONT_KUCUK, Tr(m_eMod == MOD_KURULUM ? "Çanta: eşyayı üstteki karelere sürükleyin" : "Çanta: almak istediğiniz eşyayı buraya sürükleyin"),
-		cx, ayracY + 3, C_SOLUK, true);
+	if (!m_bResim)
+	{
+		const int ayracY = m_rcCanta[0].top - 16;
+		Doldur({ P.left + PAD, ayracY, P.right - PAD, ayracY + 1 }, 0x80a08040);
+		YaziCiz(FONT_KUCUK, szIpucuSatiri, cx, ayracY + 3, C_SOLUK, true);
+	}
 
 	// --- canta ---
 	int iUzerindeCanta = CantaBul(ptCur);
 	for (int i = 0; i < MAX_ITEM_INVENTORY; i++)
 	{
 		const RECT& r = m_rcCanta[i];
-		Doldur(r, C_KARE);
-		Cerceve(r, (m_eMod == MOD_KURULUM && i == iUzerindeCanta) ? C_ALTIN : C_KAREK);
+		if (!m_bResim)
+			Doldur(r, C_KARE);
+		if (!m_bResim || (m_eMod == MOD_KURULUM && i == iUzerindeCanta))
+			Cerceve(r, (m_eMod == MOD_KURULUM && i == iUzerindeCanta) ? C_ALTIN : C_KAREK);
 		const __IconItemSkill* e = CantaEsya(i);
 		if (e == nullptr || (m_eMod == MOD_KURULUM && m_iSurukCanta == i))
 			continue;
@@ -1107,7 +1300,7 @@ void CMykoPazar::Render(const POINT& ptCur)
 	}
 
 	// --- para + dugmeler ---
-	const int paraY = m_rcCanta[27].bottom + 6;
+	const int paraY = m_bResim ? m_rcAlt.top + 48 : m_rcCanta[27].bottom + 6;
 	YaziCiz(FONT_YAZI, Tr("Para: ") + Para(CGameBase::s_pPlayer->m_InfoExt.iGold), P.right - PAD - 4, paraY, C_ALTIN, false);
 	{
 		std::string sz = Tr("Para: ") + Para(CGameBase::s_pPlayer->m_InfoExt.iGold);
@@ -1156,6 +1349,15 @@ void CMykoPazar::Render(const POINT& ptCur)
 				satirlar.push_back(Tr(fmt::format("Adet: {}", e->iCount)));
 		}
 
+		// Myko: ustteki karelerde oyunun kendi esya bilgi penceresi de acilir (fiyat kutusu solda)
+		bool bSola = false;
+		if (iUzerindeKare >= 0 && m_Kareler[iUzerindeKare].iItemID != 0)
+		{
+			const __Kare& k = m_Kareler[iUzerindeKare];
+			EsyaIpucu(k.iItemID, k.iCount, k.iDurability, ptCur);
+			bSola = true;
+		}
+
 		if (!satirlar.empty())
 		{
 			int w = 0, h = 8;
@@ -1166,8 +1368,8 @@ void CMykoPazar::Render(const POINT& ptCur)
 				h      += sz.cy + 2;
 			}
 			int x = ptCur.x + 16, y = ptCur.y + 16;
-			if (x + w + 16 > static_cast<int>(CN3Base::s_CameraData.vp.Width))
-				x = ptCur.x - w - 20;
+			if (bSola || x + w + 16 > static_cast<int>(CN3Base::s_CameraData.vp.Width))
+				x = std::max<int>(0, ptCur.x - w - 36);
 			RECT r = { x, y, x + w + 16, y + h };
 			Doldur(r, 0xf0101010);
 			Cerceve(r, C_KENAR);

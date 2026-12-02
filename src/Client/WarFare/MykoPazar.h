@@ -6,7 +6,7 @@
 // "Pazar" yazisi ve ilk 4 esyanin ikonu gorunur.
 //
 // Kullanim
-//   Satici : komut listesi > Trade > Merchant (ya da Y tusu) -> pencere acilir. Asagidaki cantadan
+//   Satici : komut listesi > Trade > Merchant -> pencere acilir. Asagidaki cantadan
 //            esyayi ustteki 12 kareden birine surukle. Sayili esyada once adet, sonra BIRIM fiyat
 //            sorulur. "Pazari Ac" -> karakter oturur, tezgah kurulur.
 //            Hareket tusu, bos yere sol tik, skill -> "Pazar kapansin mi?" sorusu.
@@ -98,6 +98,8 @@ public:
 	void Render(const POINT& ptCur);
 	/// Tezgahlarin kafa ustu yazisi + ikonlari (dunya cizildikten sonra, UI'dan once).
 	void RenderTezgahYazilari();
+	/// Kafa ustu vitrindeki esyanin uzerine gelince oyunun esya bilgi penceresi (UI'dan sonra).
+	void RenderVitrinIpucu(const POINT& ptCur);
 	/// Tezgah modelinin konacagi yerler (PlayerOtherMgr cizer).
 	void TezgahKonumlari(std::vector<std::pair<__Vector3, float>>& v) const;
 
@@ -144,6 +146,9 @@ private:
 	};
 
 	void Yerlesim();
+	bool ResimliYerlesim(); // Misc\\myko_pazar_pencere.png varsa pencere o resme gore yerlesir
+	uint32_t VitrinYakala(uint32_t dwMouseFlags, const POINT& ptCur);
+	void EsyaIpucu(int iItemID, int iCount, int iDurability, const POINT& pt);
 	int KareBul(const POINT& pt) const;  // ust 12 kare
 	int CantaBul(const POINT& pt) const; // alt 28 kare
 	const __IconItemSkill* CantaEsya(int i) const;
@@ -196,6 +201,19 @@ private:
 	RECT m_rcGiris;
 	RECT m_rcGirisTamam;
 	RECT m_rcGirisIptal;
+	RECT m_rcKapat {};
+	RECT m_rcAlt {};         // resimli pencere: alttaki bilgi paneli
+	bool m_bResim = false;   // pencere resmi yuklu
+	bool m_bIpucuBuKare = false; // bu karede esya ipucu gosterdik
+	bool m_bIpucuBizde  = false; // onceki karede gosterdik
+
+	struct __VitrinAlan
+	{
+		RECT rc;
+		int iItemID;
+		int iSatici;
+	};
+	std::vector<__VitrinAlan> m_VitrinAlanlari; // son karede cizilen kafa ustu vitrin kareleri
 
 	std::map<int, __Tezgah> m_Tezgahlar; // oyuncu id -> vitrin
 

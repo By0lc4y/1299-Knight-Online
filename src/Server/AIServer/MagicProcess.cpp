@@ -1073,8 +1073,7 @@ int16_t CMagicProcess::GetWeatherDamage(int16_t damage, int16_t attribute)
 	return damage;
 }
 
-// Myko: sureli hasar (zehir / yanma / donma). Ayni oyuncunun ayni mobdaki eski zehri yenilenir
-// (ust uste binmez), yoksa bos yere yazilir. Tik 2 saniyede bir.
+// Myko: sureli hasar (zehir / yanma / donma). Her atis ayri bir zehir ekler (ust uste biner). Tik 2 saniyede bir.
 void CMagicProcess::MykoZehirEkle(CNpc* pNpc, const model::MagicType3* pType, int dexpoint, int righthand_damage)
 {
 	if (pNpc == nullptr || pType == nullptr || m_pSrcUser == nullptr || pType->TimeDamage >= 0
@@ -1088,19 +1087,21 @@ void CMagicProcess::MykoZehirEkle(CNpc* pNpc, const model::MagicType3* pType, in
 
 	const int tik = std::min(-1, toplam / std::max(1, pType->Duration / 2));
 
-	int bos = -1;
+	// Myko: zehirler ust uste biner (her yeni skil oncekini silmeden yeni bir zehir ekler).
+	// Bos yer yoksa en eski zehrin yerine yazilir.
+	int bos = -1, enEski = 0;
 	for (int i = 0; i < MAX_MAGIC_TYPE3; i++)
 	{
-		if (pNpc->m_MagicType3[i].sHPAttackUserID == m_pSrcUser->m_iUserId && pNpc->m_MagicType3[i].byHPDuration != 0)
+		if (pNpc->m_MagicType3[i].sHPAttackUserID == -1 && pNpc->m_MagicType3[i].byHPDuration == 0)
 		{
 			bos = i;
 			break;
 		}
-		if (bos < 0 && pNpc->m_MagicType3[i].sHPAttackUserID == -1 && pNpc->m_MagicType3[i].byHPDuration == 0)
-			bos = i;
+		if (pNpc->m_MagicType3[i].fStartTime < pNpc->m_MagicType3[enEski].fStartTime)
+			enEski = i;
 	}
 	if (bos < 0)
-		return;
+		bos = enEski;
 
 	pNpc->m_MagicType3[bos].sHPAttackUserID = m_pSrcUser->m_iUserId;
 	pNpc->m_MagicType3[bos].fStartTime      = TimeGet();
