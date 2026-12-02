@@ -833,6 +833,19 @@ void CUser::Parsing(int len, char* pData)
 	if (m_bType4Flag)
 		Type4Duration(currentTime);
 
+	// Myko: Absolute Power bitti -> istemcideki buff ikonu kalksin
+	if (m_iMykoMutlakYuzde > 0 && currentTime >= m_fMykoMutlakBitis)
+	{
+		m_iMykoMutlakYuzde = 0;
+		m_fMykoMutlakBitis = 0.0;
+		char buf[8] {};
+		int idx = 0;
+		SetByte(buf, WIZ_MAGIC_PROCESS, idx);
+		SetByte(buf, MAGIC_TYPE4_END, idx);
+		SetByte(buf, MYKO_BUFF_MUTLAK, idx);
+		Send(buf, idx);
+	}
+
 	// Should you stop blinking?
 	if (m_bAbnormalType == ABNORMAL_BLINKING)
 		BlinkTimeCheck(currentTime);
@@ -1790,7 +1803,8 @@ void CUser::Attack(char* pBuf)
 		pTUser = m_pMain->GetUserPtr(tid);
 		if (pTUser == nullptr || pTUser->m_bResHpType == USER_DEAD
 			|| pTUser->m_bAbnormalType == ABNORMAL_BLINKING
-			|| pTUser->m_pUserData->m_bNation == m_pUserData->m_bNation)
+			|| pTUser->m_pUserData->m_bNation == m_pUserData->m_bNation
+			|| MykoMoradonKoruma(pTUser.get())) // Myko: Moradon'da iki irk birbirine vuramaz
 		{
 			result = 0x00;
 		}
@@ -15373,6 +15387,20 @@ void CUser::MykoTicaretKaydiTemizle()
 
 	if (!m_bMykoTicaretBasladi && TimeGet() - m_dMykoTicaretIstekZamani > 30.0)
 		ExchangeCancel(); // iki tarafi da iptal eder ve istemcilere EXCHANGE_CANCEL gider
+}
+
+
+int CUser::MykoMutlakYuzde() const
+{
+	return m_iMykoMutlakYuzde > 0 && TimeGet() < m_fMykoMutlakBitis ? m_iMykoMutlakYuzde : 0;
+}
+
+// Myko: Moradon'da Karus ve El Morad birbirine hic saldiramaz (tek hedef, ok, alan skilleri).
+bool CUser::MykoMoradonKoruma(const CUser* pHedef) const
+{
+	return pHedef != nullptr && pHedef != this && m_pUserData->m_bZone == ZONE_MORADON
+		   && pHedef->m_pUserData->m_bZone == ZONE_MORADON
+		   && pHedef->m_pUserData->m_bNation != m_pUserData->m_bNation;
 }
 
 } // namespace Ebenezer

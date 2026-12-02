@@ -449,6 +449,12 @@ void CUser::MykoPazarSatinAl(char* pBuf)
 	else
 	{
 		pSatici->MykoPazarListeGonderKime(this);
+
+		// Myko: tezgahin ustundeki vitrin (ilk 4 esya) cevredeki herkeste guncellensin
+		char vb[64] {};
+		int vi = 0;
+		pSatici->MykoPazarGorunumPaketi(vb, vi);
+		m_pMain->Send_Region(vb, vi, pSatici->m_pUserData->m_bZone, pSatici->m_RegionX, pSatici->m_RegionZ);
 	}
 }
 

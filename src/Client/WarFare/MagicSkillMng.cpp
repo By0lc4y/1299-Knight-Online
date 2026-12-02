@@ -251,6 +251,17 @@ bool CMagicSkillMng::HasRequiredExhaustItem(const __TABLE_UPC_SKILL* pSkill, boo
 		}
 	}
 
+	// Myko: Absolute Power -> parsomenin yaninda Stone of Mage da olmali (sunucu 1 tas dusurur)
+	if (pSkill->dwExhaustItem == 379065000 && m_pGameProcMain->m_pUIInventory->GetCountInInvByID(379061000) < 1)
+	{
+		if (reportError != nullptr)
+		{
+			*reportError = true;
+			m_pGameProcMain->MsgOutput("Absolute Power: cantada Stone of Mage olmali.", 0xffff8080);
+		}
+		return false;
+	}
+
 	__TABLE_ITEM_BASIC* pItem  = nullptr;
 	__TABLE_ITEM_EXT* pItemExt = nullptr;
 
@@ -877,6 +888,31 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 		case SKILLMAGIC_TARGET_PARTY:
 		{
 			__InfoPartyOrForce* pInfo = (__InfoPartyOrForce*) m_pGameProcMain->m_pUIPartyOrForce->MemberInfoGetSelected();
+
+			// Myko: Summon Friend -> parti penceresinde secili uye (ayni haritada nerede olursa olsun, Moradon'da
+			// karsi irktan da olsa) cagrilir. Kendini cagirmaya calisirsa 0.5 sn sonra iptal + "Skill failed".
+			if (pSkill->dw1stTableType == 8 && (pSkill->dwID % 1000) == 4)
+			{
+				if (m_fMykoCagirIptal > 0.0f)
+					return false;
+
+				int iHedef = pInfo != nullptr ? pInfo->iID : -1;
+				int iUye   = -1;
+				if (iHedef < 0 && pTarget != nullptr && pTarget->IDNumber() != s_pPlayer->IDNumber()
+					&& m_pGameProcMain->m_pUIPartyOrForce->MemberInfoGetByID(pTarget->IDNumber(), iUye))
+					iHedef = pTarget->IDNumber();
+
+				if (iHedef < 0 || iHedef == s_pPlayer->IDNumber())
+				{
+					m_fMykoCagirIptal = 0.5f;
+					if (pSkill->iSelfAnimID1 > 0)
+						s_pPlayer->AnimationAdd(static_cast<e_Ani>(pSkill->iSelfAnimID1), true);
+					return false;
+				}
+
+				StartSkillMagicAtTargetPacket(pSkill, static_cast<int16_t>(iHedef));
+				return true;
+			}
 			if (!pInfo && iTargetID == -1)
 				pTarget = (CPlayerBase*) s_pPlayer;
 
@@ -1592,6 +1628,22 @@ void CMagicSkillMng::Tick()
 			it = m_NonActionRecastTimes.erase(it);
 		else
 			++it;
+	}
+
+	// myko: Summon Friend kendine -> 0.5 sn sonra iptal
+	if (m_fMykoCagirIptal > 0.0f)
+	{
+		m_fMykoCagirIptal -= CN3Base::s_fSecPerFrm;
+		if (m_fMykoCagirIptal <= 0.0f)
+		{
+			m_fMykoCagirIptal = 0.0f;
+			if (!s_pPlayer->IsDead() && s_pPlayer->m_dwMagicID == 0xffffffff)
+			{
+				s_pPlayer->AnimationClear();
+				s_pPlayer->Action(PSA_BASIC, true);
+			}
+			m_pGameProcMain->MsgOutput("Skill failed", 0xffff4040);
+		}
 	}
 
 	// myko: skill arasi gizli bekleme / kombo animasyonu

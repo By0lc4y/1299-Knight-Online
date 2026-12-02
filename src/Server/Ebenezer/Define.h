@@ -21,6 +21,11 @@ inline constexpr int MAX_AI_SOCKET         = 10;
 inline constexpr int MAX_TYPE3_REPEAT      = 20;
 inline constexpr int MAX_TYPE4_BUFF        = 9;
 
+// Myko: Absolute Power (mage master) -> buff tipi 10, Absolute Power Scroll + Stone of Mage
+inline constexpr int MYKO_BUFF_MUTLAK      = 10;
+inline constexpr int MYKO_MUTLAK_PARSOMEN  = 379065000; // Absolute Power Scroll (cantada durmali)
+inline constexpr int MYKO_MAGE_TASI        = 379061000; // Stone of Mage (her kullanimda 1 adet gider)
+
 inline constexpr int MAX_ITEM              = 28;
 
 inline constexpr int NPC_HAVE_ITEM_LIST    = 6;

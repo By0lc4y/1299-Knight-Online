@@ -392,23 +392,8 @@ void CMagicProcess::ExecuteType3(int magicid, int tid, int data1, int data2, int
 			}
 		}
 
-		damage = GetMagicDamage(
-			tid, pType->TimeDamage, pType->Attribute, dexpoint, righthand_damage);
-
-		// The duration magic routine.
-		for (int i = 0; i < MAX_MAGIC_TYPE3; i++)
-		{
-			if (pNpc->m_MagicType3[i].sHPAttackUserID == -1
-				&& pNpc->m_MagicType3[i].byHPDuration == 0)
-			{
-				pNpc->m_MagicType3[i].sHPAttackUserID = m_pSrcUser->m_iUserId;
-				pNpc->m_MagicType3[i].fStartTime      = TimeGet();
-				pNpc->m_MagicType3[i].byHPDuration    = pType->Duration;
-				pNpc->m_MagicType3[i].byHPInterval    = 2;
-				pNpc->m_MagicType3[i].sHPAmount       = damage / (pType->Duration / 2);
-				break;
-			}
-		}
+		if (pNpc->m_NpcState != NPC_DEAD && pNpc->m_iHP > 0)
+			MykoZehirEkle(pNpc, pType, dexpoint, righthand_damage);
 	}
 
 	m_pSrcUser->SendMagicAttackResult(MAGIC_EFFECTING, magicid, tid, data1, result, data3, moral);
@@ -941,6 +926,9 @@ void CMagicProcess::AreaAttackDamage(int magictype, int rx, int rz, int magicid,
 				{
 					m_pSrcUser->SendAttackSuccess(
 						pNpc->m_sNid + NPC_BAND, ATTACK_SUCCESS, damage, pNpc->m_iHP);
+
+					// Myko: alan skillerinde zehir / yanma (TimeDamage) hic islenmiyordu.
+					MykoZehirEkle(pNpc, pType3, dexpoint, righthand_damage);
 				}
 			}
 
@@ -1083,6 +1071,42 @@ int16_t CMagicProcess::GetWeatherDamage(int16_t damage, int16_t attribute)
 		damage = (damage * 110) / 100;
 
 	return damage;
+}
+
+// Myko: sureli hasar (zehir / yanma / donma). Ayni oyuncunun ayni mobdaki eski zehri yenilenir
+// (ust uste binmez), yoksa bos yere yazilir. Tik 2 saniyede bir.
+void CMagicProcess::MykoZehirEkle(CNpc* pNpc, const model::MagicType3* pType, int dexpoint, int righthand_damage)
+{
+	if (pNpc == nullptr || pType == nullptr || m_pSrcUser == nullptr || pType->TimeDamage >= 0
+		|| pType->Duration < 2)
+		return;
+
+	const int toplam = GetMagicDamage(
+		pNpc->m_sNid + NPC_BAND, pType->TimeDamage, pType->Attribute, dexpoint, righthand_damage);
+	if (toplam >= 0) // hasar eksi sayidir (DurationMagic_3 eksi bekler)
+		return;
+
+	const int tik = std::min(-1, toplam / std::max(1, pType->Duration / 2));
+
+	int bos = -1;
+	for (int i = 0; i < MAX_MAGIC_TYPE3; i++)
+	{
+		if (pNpc->m_MagicType3[i].sHPAttackUserID == m_pSrcUser->m_iUserId && pNpc->m_MagicType3[i].byHPDuration != 0)
+		{
+			bos = i;
+			break;
+		}
+		if (bos < 0 && pNpc->m_MagicType3[i].sHPAttackUserID == -1 && pNpc->m_MagicType3[i].byHPDuration == 0)
+			bos = i;
+	}
+	if (bos < 0)
+		return;
+
+	pNpc->m_MagicType3[bos].sHPAttackUserID = m_pSrcUser->m_iUserId;
+	pNpc->m_MagicType3[bos].fStartTime      = TimeGet();
+	pNpc->m_MagicType3[bos].byHPDuration    = pType->Duration;
+	pNpc->m_MagicType3[bos].byHPInterval    = 2;
+	pNpc->m_MagicType3[bos].sHPAmount       = static_cast<int16_t>(std::max(-30000, tik));
 }
 
 } // namespace AIServer

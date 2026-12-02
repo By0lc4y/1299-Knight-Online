@@ -1185,24 +1185,64 @@ void CGameProcMain::ProcessLocalInput(uint32_t dwMouseFlags)
 	if (m_pMykoPazar != nullptr && m_pMykoPazar->PanelAcik() && m_pMykoPazar->KlavyeIsle())
 		return;
 
-	// Myko: pazari acik satici tezgahin basinda oturur. Hareket, bos yere sol tik ya da skill
-	// tusu -> "pazar kapansin mi?" sorusu. Kamera (sag tus / kenar) serbest.
+	// Myko: pazari acik satici ayakta, tezgahin basinda durur. Ileri / geri gidemez (tus yutulur),
+	// saga / sola (A / D, ok tuslari) donebilir; tezgah da onunle doner. Kamera sag tusla ve fare
+	// ekranin sag / sol kenarina gidince doner. Bos yere sol tik ya da skill -> "pazar kapansin mi?",
+	// Y tusu da ayni soruyu sorar.
 	if (m_pMykoPazar != nullptr && m_pMykoPazar->Satiyor())
 	{
-		const bool bHareket = s_pLocalInput->IsKeyDown(KM_MOVE_FOWARD) || s_pLocalInput->IsKeyDown(KM_MOVE_BACKWARD)
-							  || s_pLocalInput->IsKeyDown(DIK_UP) || s_pLocalInput->IsKeyDown(DIK_DOWN)
-							  || s_pLocalInput->IsKeyPress(KM_TOGGLE_MOVE_CONTINOUS)
-							  || s_pLocalInput->IsKeyPress(KM_TOGGLE_SITDOWN);
+		const bool bHareket = s_pLocalInput->IsKeyPress(KM_MOVE_FOWARD) || s_pLocalInput->IsKeyPress(KM_MOVE_BACKWARD)
+							  || s_pLocalInput->IsKeyPress(DIK_UP) || s_pLocalInput->IsKeyPress(DIK_DOWN)
+							  || s_pLocalInput->IsKeyPress(KM_TOGGLE_MOVE_CONTINOUS);
 		const bool bTik = (dwMouseFlags & MOUSE_LBCLICK) && !s_pUIMgr->m_bDoneSomething;
 		bool bSkill     = false;
 		for (int k = KM_HOTKEY1; k <= KM_HOTKEY8; k++)
 			bSkill = bSkill || s_pLocalInput->IsKeyPress(k);
 
-		if (bHareket || bTik || bSkill)
+		if (bHareket)
+		{
+			static float s_fUyari = -10.0f;
+			if (CN3Base::TimeGet() - s_fUyari > 3.0f)
+			{
+				s_fUyari = CN3Base::TimeGet();
+				MsgOutput("Pazardayken ileri / geri gidemezsiniz (sadece donebilirsiniz). Kapatmak icin Y.", 0xffffd27a);
+			}
+		}
+
+		if (bTik || bSkill)
 			m_pMykoPazar->KapatmaSor();
 
+		if (s_pPlayer->IsAlive())
+		{
+			constexpr float fDon = DegreesToRadians(60);
+			if (s_pLocalInput->IsKeyDown(KM_ROTATE_LEFT) || s_pLocalInput->IsKeyDown(DIK_LEFT))
+				s_pPlayer->RotAdd(-fDon);
+			if (s_pLocalInput->IsKeyDown(KM_ROTATE_RIGHT) || s_pLocalInput->IsKeyDown(DIK_RIGHT))
+				s_pPlayer->RotAdd(fDon);
+		}
+
+		const POINT ptFare = s_pLocalInput->MouseGetPos();
 		if (dwMouseFlags & MOUSE_RBDOWN)
-			OnMouseRbtnDown(s_pLocalInput->MouseGetPos(), s_pLocalInput->MouseGetPosOld());
+		{
+			OnMouseRbtnDown(ptFare, s_pLocalInput->MouseGetPosOld());
+		}
+		else
+		{
+			// ekran kenari: pencere modunda fare tam 0'a gelmeyebilir, 3 piksel pay
+			const int iGen = static_cast<int>(s_CameraData.vp.Width);
+			float fRotY    = 0.0f;
+			if (ptFare.x <= 2)
+				fRotY = -2.0f;
+			else if (ptFare.x >= iGen - 3)
+				fRotY = 2.0f;
+			if (fRotY != 0.0f)
+			{
+				if (VP_THIRD_PERSON == s_pEng->ViewPoint())
+					s_pEng->CameraYawAdd(fRotY);
+				else
+					s_pPlayer->RotAdd(fRotY);
+			}
+		}
 		return;
 	}
 
@@ -8299,6 +8339,11 @@ bool CGameProcMain::OnMouseLBtnPressd(POINT /*ptCur*/, POINT /*ptPrev*/)
 bool CGameProcMain::OnMouseLbtnDown(POINT ptCur, POINT /*ptPrev*/)
 {
 	if (s_pUIMgr->m_bDoneSomething)
+		return false;
+
+	// myko: R (otomatik saldiri) acikken sol tus basili tutulursa karakter fareye donmez, saldiri
+	// hedefe bakmaya devam eder (R kapanmaz). Tek tik (OnMouseLBtnPress) eskisi gibi calisir.
+	if (s_pPlayer->m_bAttackContinous && s_pPlayer->m_iIDTarget >= 0)
 		return false;
 
 	// myko: basili tutulan sol tus kombo yapmaz; kombo sadece her yeni tikta (OnMouseLBtnPress) olusur.

@@ -43,6 +43,7 @@ public:
 		int dexpoint, int righthand_damage);
 	void AreaAttackDamage(int magictype, int rx, int rz, int magicid, int moral, int data1,
 		int data2, int data3, int dexpoint, int righthand_damage);
+	void MykoZehirEkle(CNpc* pNpc, const model::MagicType3* pType, int dexpoint, int righthand_damage);
 
 	model::Magic* IsAvailable(int magicid, int tid, uint8_t type);
 	void MagicPacket(char* pBuf);
