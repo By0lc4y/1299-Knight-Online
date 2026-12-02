@@ -915,7 +915,7 @@ void CMykoPazar::MsgRecv(Packet& pkt)
 				m_eMod     = MOD_YOK;
 				m_eGiris   = GIRIS_YOK;
 				// satici ayakta kalir (oturmaz); ileri / geri gidemez, sadece doner
-				Mesaj("Pazarınız açıldı. Sağa / sola dönebilirsiniz. Kapatmak için Y tuşuna basın.");
+				Mesaj("Pazarınız açıldı. Sağa / sola dönebilirsiniz. Kapatmak için komut listesi > Trade > Merchant.");
 			}
 			else
 			{

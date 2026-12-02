@@ -1190,7 +1190,7 @@ void CGameProcMain::ProcessLocalInput(uint32_t dwMouseFlags)
 	// Myko: pazari acik satici ayakta, tezgahin basinda durur. Ileri / geri gidemez (tus yutulur),
 	// saga / sola (A / D, ok tuslari) donebilir; tezgah da onunle doner. Kamera sag tusla ve fare
 	// ekranin sag / sol kenarina gidince doner. Bos yere sol tik ya da skill -> "pazar kapansin mi?",
-	// Y tusu da ayni soruyu sorar.
+	// Komut listesi > Trade > Merchant da ayni soruyu sorar.
 	if (m_pMykoPazar != nullptr && m_pMykoPazar->Satiyor())
 	{
 		const bool bHareket = s_pLocalInput->IsKeyPress(KM_MOVE_FOWARD) || s_pLocalInput->IsKeyPress(KM_MOVE_BACKWARD)
@@ -1207,7 +1207,7 @@ void CGameProcMain::ProcessLocalInput(uint32_t dwMouseFlags)
 			if (CN3Base::TimeGet() - s_fUyari > 3.0f)
 			{
 				s_fUyari = CN3Base::TimeGet();
-				MsgOutput("Pazardayken ileri / geri gidemezsiniz (sadece donebilirsiniz). Kapatmak icin Y.", 0xffffd27a);
+				MsgOutput("Pazardayken ileri / geri gidemezsiniz (sadece donebilirsiniz). Kapatmak icin Trade > Merchant.", 0xffffd27a);
 			}
 		}
 
@@ -8592,17 +8592,8 @@ void CGameProcMain::ProcessUIKeyInput(bool /*bEnable*/)
 		{
 			m_pUIChatDlg->SetFocus();
 		}
-		else if (s_pLocalInput->IsKeyPress(DIK_Y) && !s_bKeyPress
-				 && CMagicSkillMng::MykoDengeAl(MykoDenge::PAZAR_TUS_Y) >= 0.5)
-		{
-			// Myko: Y -> pazar (merchant) panosu
-			if (m_pUITradeBBSSelector != nullptr && m_pUITradeBBSSelector->IsVisible())
-				m_pUITradeBBSSelector->SetVisible(false);
-			else if (m_pUITradeBBS != nullptr && m_pUITradeBBS->IsVisible())
-				m_pUITradeBBS->SetVisible(false);
-			else
-				MykoPazarAc();
-		}
+		// Myko: Y tusu pazar atamasi kaldirildi (oyuncu istemeden tus atamasi yapilmaz).
+		// Pazar: komut listesi > Trade > Merchant.
 		else if (s_pLocalInput->IsKeyPress(DIK_J) && !s_bKeyPress
 				 && s_pPlayer->m_InfoBase.iAuthority == AUTHORITY_MANAGER)
 		{

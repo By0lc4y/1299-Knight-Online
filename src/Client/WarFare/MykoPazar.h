@@ -6,7 +6,7 @@
 // "Pazar" yazisi ve ilk 4 esyanin ikonu gorunur.
 //
 // Kullanim
-//   Satici : komut listesi > Trade > Merchant (ya da Y tusu) -> pencere acilir. Asagidaki cantadan
+//   Satici : komut listesi > Trade > Merchant -> pencere acilir. Asagidaki cantadan
 //            esyayi ustteki 12 kareden birine surukle. Sayili esyada once adet, sonra BIRIM fiyat
 //            sorulur. "Pazari Ac" -> karakter oturur, tezgah kurulur.
 //            Hareket tusu, bos yere sol tik, skill -> "Pazar kapansin mi?" sorusu.
