@@ -48,7 +48,7 @@ constexpr D3DCOLOR C_BEYAZ = 0xffffffff;
 
 const char* const FONT_ADI = "Open Sans SemiBold";
 
-constexpr float TEZGAH_GORUNME_M = 5.0f; // kafa ustu vitrin bu mesafeden yakinda cizilir
+constexpr float TEZGAH_GORUNME_M = 8.0f; // kafa ustu vitrin bu mesafeden yakinda cizilir
 
 // Myko: oyuncunun cizdigi pencere ve vitrin cercevesi (KOVeri\\Misc). Yoksa eski cizim kullanilir.
 const char* const PENCERE_RESMI = "Misc\\myko_pazar_pencere.png"; // 1050 x 1498 orani
@@ -1083,7 +1083,7 @@ void CMykoPazar::RenderTezgahYazilari()
 			p = CGameBase::s_pPlayer;
 		else if (CGameProcedure::s_pOPMgr != nullptr)
 			p = CGameProcedure::s_pOPMgr->UPCGetByID(iID, false);
-		// Myko: vitrin 5 metreden yakinda gorunur
+		// Myko: vitrin 8 metreden yakinda gorunur
 		if (p == nullptr || (p->Position() - vBen).Magnitude() > TEZGAH_GORUNME_M)
 			continue;
 
