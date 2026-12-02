@@ -19,6 +19,7 @@ struct Ayar
 	int iHedefResrc     = 0; // Hedef esyanin model numarasi
 	int iHedefIcon      = 0; // Hedef esyanin simge numarasi
 	float fParlama      = 1.35f;
+	uint32_t dwRenk     = 0;
 };
 
 Ayar s_Ayar;
@@ -56,6 +57,21 @@ void Hazirla()
 	int iYuzde              = ini.GetInt("MYKO_GORUNUM", "ParlamaYuzde", 135);
 	iYuzde                  = std::clamp(iYuzde, 50, 300);
 	s_Ayar.fParlama         = static_cast<float>(iYuzde) / 100.0f;
+
+	// Renk: yogunluk tum kanallari, sari orani yesil (ve biraz mavi) kanali azaltir -> kirmiziya kayar
+	int iYogunluk           = std::clamp(ini.GetInt("MYKO_GORUNUM", "ParlamaYogunluk", 60), 10, 100);
+	int iSari               = std::clamp(ini.GetInt("MYKO_GORUNUM", "ParlamaSari", 35), 0, 100);
+	if (iYogunluk < 100 || iSari < 100)
+	{
+		auto kanal = [](int iDeger) { return static_cast<uint32_t>(std::clamp(iDeger, 0, 255)); };
+		uint32_t a = kanal(255 * iYogunluk / 100);
+		uint32_t r = a;
+		uint32_t g = kanal(255 * iYogunluk * iSari / 10000);
+		uint32_t b = kanal(255 * iYogunluk * iSari / 20000);
+		s_Ayar.dwRenk = (a << 24) | (r << 16) | (g << 8) | b;
+		if (s_Ayar.dwRenk == 0)
+			s_Ayar.dwRenk = 0x01000000;
+	}
 
 	s_Ayar.szKaynak         = Normallestir(szKaynak);
 	std::string szHedefNorm = Normallestir(szHedef);
@@ -126,5 +142,11 @@ float ParlamaOlcek()
 {
 	Hazirla();
 	return s_Ayar.fParlama;
+}
+
+uint32_t ParlamaRenk()
+{
+	Hazirla();
+	return s_Ayar.dwRenk;
 }
 } // namespace MykoGorunum

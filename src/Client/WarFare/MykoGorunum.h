@@ -9,8 +9,11 @@
 //   Kaynak=Hell Breaker      ; gorunumu degisecek esyanin adi
 //   Hedef=Iron Impact        ; gorunumu alinacak esyanin adi
 //   ParlamaYuzde=135         ; parlama buyutme (100 = ayni boy)
+//   ParlamaYogunluk=60       ; parlama parlakligi/yogunlugu % (100 = orijinal, dusuk = seyrek, silah gorunur)
+//   ParlamaSari=35           ; sari tonun ne kadari kalsin % (dusuk = daha kirmizi, 100 = orijinal renk)
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 struct __TABLE_ITEM_BASIC;
@@ -29,4 +32,7 @@ std::string OrijinalPlugDosyasi(const __TABLE_ITEM_BASIC* pItem, const __TABLE_I
 
 // Parlama buyutme carpani (1.0 = ayni boy).
 float ParlamaOlcek();
+
+// Parlama dokusunun carpilacagi renk (ARGB). Hepsi 100 ise 0 doner (degistirme).
+uint32_t ParlamaRenk();
 } // namespace MykoGorunum

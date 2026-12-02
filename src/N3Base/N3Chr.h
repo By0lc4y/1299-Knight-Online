@@ -253,11 +253,13 @@ public:
 	__Matrix44 m_mtxMykoFX;
 	bool m_bMykoFXOdunc;  // FX mesh baska bir plug'dan (orijinal esya modeli) alindi
 	bool m_bMykoGorunum;  // bu plug gorunumu degistirilmis bir esyayi gosteriyor
+	uint32_t m_dwMykoFXRenk; // parlama renk/yogunluk carpani (0 = degistirme)
 
 public:
 	// Myko: pKaynak'in (eski modelin) parlama mesh'ini bu modele oturtur, fOlcek kadar buyutur.
 	// Bu modelin kendi FX mesh'i varsa o kullanilir (zaten modele oturur), sadece buyutulur.
-	void MykoFXAyarla(const CN3CPlug* pKaynak, float fOlcek);
+	// dwRenk: parlama dokusu bu renkle carpilir (0 = degistirme); ayarliysa 3 kat yerine 2 kat cizilir (seyrek).
+	void MykoFXAyarla(const CN3CPlug* pKaynak, float fOlcek, uint32_t dwRenk = 0);
 	void MykoFXSifirla();
 
 	bool Load(File& file) override;

@@ -1888,7 +1888,7 @@ CN3CPlugBase* CPlayerBase::PlugSet(e_PlugPosition ePos, const std::string& szFN,
 			}
 		}
 
-		static_cast<CN3CPlug*>(pPlug)->MykoFXAyarla(pKaynak, MykoGorunum::ParlamaOlcek());
+		static_cast<CN3CPlug*>(pPlug)->MykoFXAyarla(pKaynak, MykoGorunum::ParlamaOlcek(), MykoGorunum::ParlamaRenk());
 	}
 
 	return pPlug;
