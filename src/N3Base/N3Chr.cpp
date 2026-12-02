@@ -568,6 +568,10 @@ CN3CPlug::CN3CPlug()
 	m_pFXMainBundle = nullptr;
 	m_pFXPart       = nullptr;
 
+	m_mtxMykoFX.Identity();
+	m_bMykoFXOdunc = false;
+	m_bMykoGorunum = false;
+
 	for (int i = 0; i < MAX_FXTAIL; i++)
 		m_pFXTailBundle[i] = nullptr;
 
@@ -606,6 +610,9 @@ void CN3CPlug::Release()
 	m_fTrace1      = 0;          // 궤적 위치..
 
 	m_PMeshInstFX.Release();     // FX 에 쓸 PMesh Instance
+	m_mtxMykoFX.Identity();
+	m_bMykoFXOdunc = false;
+	m_bMykoGorunum = false;
 
 	if (m_pFXMainBundle)
 	{
@@ -623,8 +630,69 @@ void CN3CPlug::Release()
 	}
 }
 
+void CN3CPlug::MykoFXSifirla()
+{
+	if (m_bMykoFXOdunc)
+		m_PMeshInstFX.Release(); // odunc alinan parlama mesh'ini birak
+	m_bMykoFXOdunc = false;
+	m_bMykoGorunum = false;
+	m_mtxMykoFX.Identity();
+}
+
+void CN3CPlug::MykoFXAyarla(const CN3CPlug* pKaynak, float fOlcek)
+{
+	MykoFXSifirla();
+	m_bMykoGorunum = true;
+
+	if (fOlcek <= 0.0f)
+		fOlcek = 1.0f;
+
+	const CN3PMesh* pHedefAna = m_PMeshInst.GetMesh();
+	if (m_PMeshInstFX.GetMesh() == nullptr && pKaynak != nullptr && pKaynak->m_PMeshInstFX.GetMesh() != nullptr
+		&& pKaynak->m_PMeshInst.GetMesh() != nullptr && pHedefAna != nullptr)
+	{
+		// Bu modelin kendi parlama mesh'i yok: eski modelinkini al, yeni modelin kutusuna oturt
+		const CN3PMesh* pKaynakFX = pKaynak->m_PMeshInstFX.GetMesh();
+		CN3PMesh* pRef            = s_MngPMesh.Get(pKaynakFX->FileName()); // referans sayisini artirir
+		if (pRef == nullptr)
+			return;
+
+		m_PMeshInstFX.Create(pRef);
+		m_bMykoFXOdunc          = true;
+
+		const CN3PMesh* pKaynakAna = pKaynak->m_PMeshInst.GetMesh();
+		__Vector3 vKMin = pKaynakAna->Min(), vKMax = pKaynakAna->Max();
+		__Vector3 vHMin = pHedefAna->Min(), vHMax = pHedefAna->Max();
+		__Vector3 vKBoy = vKMax - vKMin, vHBoy = vHMax - vHMin;
+		__Vector3 vKOrta = (vKMin + vKMax) * 0.5f, vHOrta = (vHMin + vHMax) * 0.5f;
+
+		auto oran = [](float fH, float fK) { return (fK > 0.0001f && fH > 0.0001f) ? fH / fK : 1.0f; };
+		__Vector3 vOlcek(oran(vHBoy.x, vKBoy.x) * fOlcek, oran(vHBoy.y, vKBoy.y) * fOlcek,
+			oran(vHBoy.z, vKBoy.z) * fOlcek);
+
+		// v' = (v - KaynakOrta) * olcek + HedefOrta
+		m_mtxMykoFX.Identity();
+		m_mtxMykoFX.Scale(vOlcek);
+		m_mtxMykoFX.PosSet(
+			vHOrta.x - vKOrta.x * vOlcek.x, vHOrta.y - vKOrta.y * vOlcek.y, vHOrta.z - vKOrta.z * vOlcek.z);
+		return;
+	}
+
+	// Kendi parlama mesh'i var: onu kendi merkezinden buyut
+	const CN3PMesh* pFX = m_PMeshInstFX.GetMesh();
+	if (pFX == nullptr)
+		return;
+	__Vector3 vOrta = (pFX->Min() + pFX->Max()) * 0.5f;
+	m_mtxMykoFX.Identity();
+	m_mtxMykoFX.Scale(fOlcek, fOlcek, fOlcek);
+	m_mtxMykoFX.PosSet(vOrta.x - vOrta.x * fOlcek, vOrta.y - vOrta.y * fOlcek, vOrta.z - vOrta.z * fOlcek);
+}
+
 bool CN3CPlug::Load(File& file)
 {
+	// Myko: onceki modelden odunc alinan parlama/donusum yeni modele tasinmasin
+	MykoFXSifirla();
+
 	CN3CPlugBase::Load(file);
 
 	file.Read(&m_nTraceStep, 4); // 궤적 갯수..
@@ -830,7 +898,7 @@ void CN3CPlug::RenderFX(const __Matrix44& mtxParent, const __Matrix44& mtxJoint)
 	float fHeight = vMax.y - vMin.y;
 	if (m_pFXTailBundle[0])
 	{
-		mtx.Identity();
+		mtx = m_mtxMykoFX;
 		mtx *= m_Matrix;
 		mtx *= mtxJoint;
 		mtx *= mtxParent;
@@ -860,7 +928,8 @@ void CN3CPlug::RenderFX(const __Matrix44& mtxParent, const __Matrix44& mtxJoint)
 	if (m_pFXPart->m_dwRenderFlag & RF_ALPHABLENDING) // Alpha 사용
 	{
 		int iTexIdx        = m_pFXPart->m_iTexIdx;
-		mtx                = m_Matrix;
+		mtx                = m_mtxMykoFX;
+		mtx               *= m_Matrix;
 		mtx               *= mtxJoint;
 		mtx               *= mtxParent;
 
@@ -898,6 +967,7 @@ void CN3CPlug::RenderFX(const __Matrix44& mtxParent, const __Matrix44& mtxJoint)
 		mtx.Identity();
 		mtx.RotationY(-__PI / 36.0f);
 		mtx += vArg2;
+		mtx *= m_mtxMykoFX;
 		mtx *= m_Matrix;
 		mtx *= mtxJoint;
 		mtx *= mtxParent;
@@ -929,6 +999,7 @@ void CN3CPlug::RenderFX(const __Matrix44& mtxParent, const __Matrix44& mtxJoint)
 		mtx.Identity();
 		mtx.RotationY(__PI / 36.0f);
 		mtx -= vArg2;
+		mtx *= m_mtxMykoFX;
 		mtx *= m_Matrix;
 		mtx *= mtxJoint;
 		mtx *= mtxParent;

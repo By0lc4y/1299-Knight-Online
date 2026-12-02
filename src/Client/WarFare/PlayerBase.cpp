@@ -6,12 +6,16 @@
 #include "PlayerBase.h"
 #include "N3WorldManager.h"
 #include "N3FXMgr.h"
+#include "MykoGorunum.h"
 
 #include "text_resources.h"
 
 #include <N3Base/DFont.h>
 #include <N3Base/N3ShapeExtra.h>
 #include <N3Base/N3SndObj.h>
+
+#include <map>
+#include <string>
 
 static const __Vector3 s_vLightOffset = { 10.0f, 40.0f, 30.0f };
 CN3SndObj* CPlayerBase::m_pSnd_MyMove = nullptr;
@@ -1746,6 +1750,14 @@ CN3CPlugBase* CPlayerBase::PlugSet(e_PlugPosition ePos, const std::string& szFN,
 		__ASSERT(0, "Invalid Plug Item position");
 	}
 
+	// Myko gorunum: gorunumu degisen esya (Hell Breaker) ile gercek esya (Iron Impact) ayni model
+	// dosyasini kullanir. Durum degisince plug'i bosaltip yeniden yukle ki parlama karismasin.
+	const bool bMykoGorunum = (PLUG_POS_LEFTHAND == ePos || PLUG_POS_RIGHTHAND == ePos)
+							  && MykoGorunum::DegisenEsya(pItemBasic, pItemExt);
+	if (CN3CPlug* pEskiPlug = m_Chr.Plug(ePos);
+		pEskiPlug != nullptr && !szFN.empty() && pEskiPlug->m_bMykoGorunum != bMykoGorunum)
+		m_Chr.PlugSet(ePos, "");
+
 	CN3CPlugBase* pPlug = m_Chr.PlugSet(ePos, szFN);
 	if (nullptr == pPlug)
 		return nullptr;
@@ -1848,6 +1860,36 @@ CN3CPlugBase* CPlayerBase::PlugSet(e_PlugPosition ePos, const std::string& szFN,
 	}
 	//
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+	// Myko gorunum: eski modelin parlamasini yeni modele oturt ve buyut
+	if (bMykoGorunum && !szFN.empty())
+	{
+		// orijinal modeller (sadece parlama mesh'i icin) bir kere yuklenir, oyun boyunca tutulur
+		static std::map<std::string, CN3CPlug*> s_mapMykoKaynak;
+
+		CN3CPlug* pKaynak = nullptr;
+		std::string szOrj = MykoGorunum::OrijinalPlugDosyasi(pItemBasic, pItemExt);
+		if (!szOrj.empty())
+		{
+			auto it = s_mapMykoKaynak.find(szOrj);
+			if (it == s_mapMykoKaynak.end())
+			{
+				pKaynak = new CN3CPlug();
+				if (!pKaynak->LoadFromFile(szOrj))
+				{
+					delete pKaynak;
+					pKaynak = nullptr;
+				}
+				s_mapMykoKaynak[szOrj] = pKaynak;
+			}
+			else
+			{
+				pKaynak = it->second;
+			}
+		}
+
+		static_cast<CN3CPlug*>(pPlug)->MykoFXAyarla(pKaynak, MykoGorunum::ParlamaOlcek());
+	}
 
 	return pPlug;
 }

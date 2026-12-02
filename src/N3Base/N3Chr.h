@@ -249,7 +249,17 @@ public:
 	std::string m_strFXMainName;
 	std::string m_strFXTailName;
 
+	// Myko gorunum: FX (parlama) mesh'ine ek donusum; baska plug'dan odunc alinmis olabilir.
+	__Matrix44 m_mtxMykoFX;
+	bool m_bMykoFXOdunc;  // FX mesh baska bir plug'dan (orijinal esya modeli) alindi
+	bool m_bMykoGorunum;  // bu plug gorunumu degistirilmis bir esyayi gosteriyor
+
 public:
+	// Myko: pKaynak'in (eski modelin) parlama mesh'ini bu modele oturtur, fOlcek kadar buyutur.
+	// Bu modelin kendi FX mesh'i varsa o kullanilir (zaten modele oturur), sadece buyutulur.
+	void MykoFXAyarla(const CN3CPlug* pKaynak, float fOlcek);
+	void MykoFXSifirla();
+
 	bool Load(File& file) override;
 #ifdef _N3TOOL
 	bool Save(File& file) override;

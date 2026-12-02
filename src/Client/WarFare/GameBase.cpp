@@ -8,6 +8,7 @@
 #include "N3WorldManager.h"
 #include "PlayerOtherMgr.h"
 #include "PlayerMySelf.h"
+#include "MykoGorunum.h"
 
 #include <N3Base/N3ShapeMgr.h>
 
@@ -590,6 +591,9 @@ e_ItemType CGameBase::MakeResrcFileNameForUPC(__TABLE_ITEM_BASIC* pItem, __TABLE
 		iIDIcon = pItemExt->dwIDIcon;
 	else
 		iIDIcon = pItem->dwIDIcon;
+
+	// Myko: Hell Breaker gibi secilen esya baska bir esyanin (Iron Impact) model/simgesini kullanir
+	MykoGorunum::Uygula(pItem, pItemExt, iIDResrc, iIDIcon);
 
 	if (pszResrcFN)
 	{
