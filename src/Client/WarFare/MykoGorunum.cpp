@@ -20,6 +20,7 @@ struct Ayar
 	int iHedefIcon      = 0; // Hedef esyanin simge numarasi
 	float fParlama      = 1.35f;
 	uint32_t dwRenk     = 0;
+	bool bPatlama       = false;
 };
 
 Ayar s_Ayar;
@@ -59,6 +60,8 @@ void Hazirla()
 	s_Ayar.fParlama         = static_cast<float>(iYuzde) / 100.0f;
 
 	// Renk: yogunluk tum kanallari, sari orani yesil (ve biraz mavi) kanali azaltir -> kirmiziya kayar
+	s_Ayar.bPatlama         = ini.GetInt("MYKO_GORUNUM", "ParlamaPatlama", 0) != 0;
+
 	int iYogunluk           = std::clamp(ini.GetInt("MYKO_GORUNUM", "ParlamaYogunluk", 60), 10, 100);
 	int iSari               = std::clamp(ini.GetInt("MYKO_GORUNUM", "ParlamaSari", 35), 0, 100);
 	if (iYogunluk < 100 || iSari < 100)
@@ -148,5 +151,11 @@ uint32_t ParlamaRenk()
 {
 	Hazirla();
 	return s_Ayar.dwRenk;
+}
+
+bool ParlamaPatlama()
+{
+	Hazirla();
+	return s_Ayar.bPatlama;
 }
 } // namespace MykoGorunum

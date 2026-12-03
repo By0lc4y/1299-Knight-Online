@@ -10,6 +10,7 @@
 //   Hedef=Iron Impact        ; gorunumu alinacak esyanin adi
 //   ParlamaYuzde=135         ; parlama buyutme (100 = ayni boy)
 //   ParlamaYogunluk=60       ; parlama parlakligi/yogunlugu % (100 = orijinal, dusuk = seyrek, silah gorunur)
+//   ParlamaPatlama=0         ; 1 = parlamadaki patlayan sari efektler de cizilsin (varsayilan kapali)
 //   ParlamaSari=35           ; sari tonun ne kadari kalsin % (dusuk = daha kirmizi, 100 = orijinal renk)
 #pragma once
 
@@ -35,4 +36,7 @@ float ParlamaOlcek();
 
 // Parlama dokusunun carpilacagi renk (ARGB). Hepsi 100 ise 0 doner (degistirme).
 uint32_t ParlamaRenk();
+
+// Parlamadaki patlayan efektler (tail) cizilsin mi?
+bool ParlamaPatlama();
 } // namespace MykoGorunum
