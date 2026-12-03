@@ -572,6 +572,7 @@ CN3CPlug::CN3CPlug()
 	m_bMykoFXOdunc = false;
 	m_bMykoGorunum = false;
 	m_dwMykoFXRenk = 0;
+	m_bMykoPatlamaYok = false;
 
 	for (int i = 0; i < MAX_FXTAIL; i++)
 		m_pFXTailBundle[i] = nullptr;
@@ -615,6 +616,7 @@ void CN3CPlug::Release()
 	m_bMykoFXOdunc = false;
 	m_bMykoGorunum = false;
 	m_dwMykoFXRenk = 0;
+	m_bMykoPatlamaYok = false;
 
 	if (m_pFXMainBundle)
 	{
@@ -639,14 +641,16 @@ void CN3CPlug::MykoFXSifirla()
 	m_bMykoFXOdunc = false;
 	m_bMykoGorunum = false;
 	m_dwMykoFXRenk = 0;
+	m_bMykoPatlamaYok = false;
 	m_mtxMykoFX.Identity();
 }
 
-void CN3CPlug::MykoFXAyarla(const CN3CPlug* pKaynak, float fOlcek, uint32_t dwRenk)
+void CN3CPlug::MykoFXAyarla(const CN3CPlug* pKaynak, float fOlcek, uint32_t dwRenk, bool bPatlama)
 {
 	MykoFXSifirla();
-	m_bMykoGorunum = true;
-	m_dwMykoFXRenk = dwRenk;
+	m_bMykoGorunum    = true;
+	m_dwMykoFXRenk    = dwRenk;
+	m_bMykoPatlamaYok = !bPatlama;
 
 	if (fOlcek <= 0.0f)
 		fOlcek = 1.0f;
@@ -900,7 +904,7 @@ void CN3CPlug::RenderFX(const __Matrix44& mtxParent, const __Matrix44& mtxJoint)
 	__Vector3 vInterval = vMax - vMin;
 	__Vector3 vTmp;
 	float fHeight = vMax.y - vMin.y;
-	if (m_pFXTailBundle[0])
+	if (m_pFXTailBundle[0] && !m_bMykoPatlamaYok) // Myko: patlayan efekt kapatilabilir
 	{
 		mtx = m_mtxMykoFX;
 		mtx *= m_Matrix;
