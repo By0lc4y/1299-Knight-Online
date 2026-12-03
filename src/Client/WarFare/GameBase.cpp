@@ -81,6 +81,15 @@ void CGameBase::StaticMemberInit()
 	s_pTbl_NPC_Looks.LoadFromFile(szFN);
 	szFN = "Data\\skill_magic_main" + szLangTail;
 	s_pTbl_Skill.LoadFromFile(szFN);
+
+	// Myko: mage master agaci pasif aciklamalari (master5 "absoluteness", master10 "matchless")
+	for (uint32_t dwAile : { 109u, 110u, 209u, 210u })
+	{
+		if (__TABLE_UPC_SKILL* pSkill = s_pTbl_Skill.Find(dwAile * 1000 + 805); pSkill != nullptr)
+			pSkill->szDesc = "Passive skill; reduces all damage taken by 10%.";
+		if (__TABLE_UPC_SKILL* pSkill = s_pTbl_Skill.Find(dwAile * 1000 + 810); pSkill != nullptr)
+			pSkill->szDesc = "Passive skill; reduces all damage taken by 15%.";
+	}
 	szFN = "Data\\fx.tbl";
 	s_pTbl_FXSource.LoadFromFile(szFN);
 

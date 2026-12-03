@@ -185,6 +185,9 @@ public:
 	double m_fMykoMutlakBitis               = 0.0;
 	int m_iMykoMutlakYuzde                  = 0;
 	int MykoMutlakYuzde() const;
+	// Myko: mage master agaci pasifleri (master5 = alinan hasar %10 az, master10 = %15 az)
+	int MykoHasarAzaltmaYuzde() const;
+	int MykoAlinanHasar(int hasar) const;
 	bool m_bType4Flag                       = false;
 
 	EbenezerApp* m_pMain                    = nullptr;
@@ -507,6 +510,8 @@ public:
 	std::shared_ptr<CUser> GetItemRoutingUser(int itemid, int16_t itemcount);
 	bool GetStartPosition(int16_t* x, int16_t* z, int zoneId) const;
 	static bool GetFixedTownSpawn(int zoneId, float* x, float* z);
+	// Myko: Summon Friend baska haritadan cagirinca Moradon sabit dogma noktasina degil, cagirana gitsin
+	bool m_bMykoSabitDogmaAtla = false;
 	bool MykoMoradonKoruma(const CUser* pHedef) const;
 
 	// Myko: fixed Moradon spawn point (X, Z ground coordinates).

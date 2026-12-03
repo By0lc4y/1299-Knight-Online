@@ -63,6 +63,7 @@ public:
 	float m_fAvoidrate;              // 방어 민첩률
 	int16_t m_sAC;                   // 방어율
 	int16_t m_sItemAC;               // 아이템 방어률
+	uint8_t m_byMykoHasarAzalt = 0;  // Myko: alinan hasar azaltma % (mage master5/master10 pasifi)
 
 	int16_t m_sSurroundNpcNumber[8]; // Npc 다굴~
 

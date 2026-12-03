@@ -4224,6 +4224,10 @@ int CNpc::GetFinalDamage(CUser* pUser, int /*type*/)
 		damage = (int16_t) std::clamp<double>(damage * carpan + 0.5, 0, 30000);
 	}
 
+	// Myko: mage master5 / master10 pasifi -> alinan hasar %10 / %15 az
+	if (damage > 0 && pUser != nullptr && pUser->m_byMykoHasarAzalt > 0)
+		damage = (int16_t) std::max(1, damage * (100 - pUser->m_byMykoHasarAzalt) / 100);
+
 	// sungyong test
 	return damage;
 	//return 1;

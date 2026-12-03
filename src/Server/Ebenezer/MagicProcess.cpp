@@ -5,6 +5,9 @@
 #include "Npc.h"
 #include "GameDefine.h"
 
+#include <algorithm>
+#include <vector>
+
 #include <shared/packets.h>
 #include <shared-server/MykoDenge.h>
 #include <spdlog/spdlog.h>
@@ -1110,6 +1113,8 @@ uint8_t CMagicProcess::ExecuteType1(int magicid, int sid, int tid, int data1, in
 		goto packet_send;
 	}
 
+	damage = pTUser->MykoAlinanHasar(damage); // Myko: mage master5/10 pasifi
+
 	pTUser->HpChange(-damage); // Reduce target health point.
 
 	// Check if the target is dead.
@@ -1231,6 +1236,7 @@ uint8_t CMagicProcess::ExecuteType2(
 	}
 
 	damage = m_pSrcUser->GetDamage(tid, magicid); // Get damage points of enemy.
+	damage = pTUser->MykoAlinanHasar(damage);     // Myko: mage master5/10 pasifi
 
 	pTUser->HpChange(-damage);                    // Reduce target health point.
 
@@ -1440,6 +1446,10 @@ void CMagicProcess::ExecuteType3(int magicid, int sid, int tid, int data1, int /
 		if (m_pSrcUser != nullptr && m_pSrcUser->m_pUserData->m_bZone == ZONE_SNOW_BATTLE
 			&& m_pMain->m_byBattleOpen == SNOW_BATTLE)
 			damage = -10;
+
+		// Myko: mage master5/10 pasifi (hasar burada eksi sayi)
+		if (damage < 0 && pType->DirectType == 1)
+			damage = -pTUser->MykoAlinanHasar(-damage);
 
 		// Non-Durational Spells.
 		if (pType->Duration == 0)
@@ -2374,6 +2384,124 @@ void CMagicProcess::ExecuteType7(int /*magicid*/)
 {
 }
 
+// Myko: mage isinlanma skilleri (109/110/209/210 x 004 / 015 / 035).
+//  - Summon Friend (x004): ayni partideki oyuncu, mesafe / harita siniri olmadan cagirana gelir.
+//  - Gate (x015): cagiran, bulundugu haritanin town koordinatina (/town ile ayni nokta) gider.
+//  - Escape (x035): Moradon, Luferson (Karus), El Morad, Eslant'ta (iki taraf) butun parti (ayni
+//    haritadaki uyeler, mesafe farketmez) town koordinatina gider; diger haritalarda yalniz cagiran.
+// Orijinal tip 8 kodu Warp()'a 10 kat koordinat veriyordu (Warp metre bekler), bu yuzden
+// isinlanma hic calismiyordu.
+bool CMagicProcess::MykoMageIsinlanma(int magicid, int sid, int tid, int data1, int data3)
+{
+	const int iAile = (magicid / 1000) % 100; // 9 = mage, 10 = mage master
+	const int iNo   = magicid % 1000;
+	if ((iAile != 9 && iAile != 10) || (iNo != 4 && iNo != 15 && iNo != 35))
+		return false;
+
+	if (m_pSrcUser == nullptr || m_pSrcUser->GetSocketID() != sid)
+		return true;
+
+	int sendIndex = 0;
+	char sendBuffer[128] {};
+
+	auto paketYolla = [&](int userId, int result, const CUser* pBolge)
+	{
+		sendIndex = 0;
+		memset(sendBuffer, 0, sizeof(sendBuffer));
+		SetByte(sendBuffer, WIZ_MAGIC_PROCESS, sendIndex);
+		SetByte(sendBuffer, MAGIC_EFFECTING, sendIndex);
+		SetDWORD(sendBuffer, magicid, sendIndex);
+		SetShort(sendBuffer, sid, sendIndex);
+		SetShort(sendBuffer, userId, sendIndex);
+		SetShort(sendBuffer, data1, sendIndex);
+		SetShort(sendBuffer, result, sendIndex);
+		SetShort(sendBuffer, data3, sendIndex);
+		m_pMain->Send_Region(sendBuffer, sendIndex, pBolge->m_pUserData->m_bZone,
+			pBolge->m_RegionX, pBolge->m_RegionZ, nullptr, false);
+	};
+
+	auto uygunMu = [](const CUser* pUser)
+	{ return pUser != nullptr && pUser->m_bResHpType != USER_DEAD && !pUser->m_bWarp; };
+
+	// Summon Friend
+	if (iNo == 4)
+	{
+		auto pTUser = m_pMain->GetUserPtr(tid);
+		bool bOk    = uygunMu(pTUser.get()) && tid != sid && m_pSrcUser->m_sPartyIndex != -1
+					&& pTUser->m_sPartyIndex == m_pSrcUser->m_sPartyIndex;
+
+		if (bOk)
+		{
+			paketYolla(tid, 1, pTUser.get());
+
+			const int iZone = m_pSrcUser->m_pUserData->m_bZone;
+			const float fX  = m_pSrcUser->m_pUserData->m_curx;
+			const float fZ  = m_pSrcUser->m_pUserData->m_curz;
+
+			if (pTUser->m_pUserData->m_bZone == iZone)
+			{
+				pTUser->Warp(fX, fZ);
+			}
+			else
+			{
+				pTUser->m_bMykoSabitDogmaAtla = true;
+				pTUser->ZoneChange(iZone, fX, fZ);
+				pTUser->m_bMykoSabitDogmaAtla = false;
+
+				if (pTUser->m_pUserData->m_bZone == iZone)
+					pTUser->UserInOut(USER_REGENE);
+				else
+					bOk = false; // hedef bu haritaya giremiyor (ulus / seviye / savas kurali)
+			}
+		}
+
+		paketYolla(tid, bOk ? 1 : 0, m_pSrcUser);
+		if (!bOk)
+			m_pSrcUser->SendGmFeedback("Summon Friend: hedef partinizde degil ya da cagrilamiyor.");
+		return true;
+	}
+
+	// Gate / Escape
+	std::vector<int> hedefler;
+	const int iZone      = m_pSrcUser->m_pUserData->m_bZone;
+	const bool bPartiTum = iNo == 35
+						   && (iZone == ZONE_MORADON || iZone == ZONE_KARUS || iZone == ZONE_ELMORAD
+							   || iZone == ZONE_ESLANT_KARUS || iZone == ZONE_ESLANT_ELMORAD);
+
+	if (bPartiTum && m_pSrcUser->m_sPartyIndex != -1)
+	{
+		_PARTY_GROUP* pParty = m_pMain->m_PartyMap.GetData(m_pSrcUser->m_sPartyIndex);
+		if (pParty != nullptr)
+		{
+			for (int i = 0; i < MAX_PARTY_SIZE; i++)
+			{
+				if (pParty->userSocketIds[i] >= 0)
+					hedefler.push_back(pParty->userSocketIds[i]);
+			}
+		}
+	}
+
+	if (std::find(hedefler.begin(), hedefler.end(), sid) == hedefler.end())
+		hedefler.insert(hedefler.begin(), sid);
+
+	for (int userId : hedefler)
+	{
+		auto pTUser = m_pMain->GetUserPtr(userId);
+		if (!uygunMu(pTUser.get()) || pTUser->m_pUserData->m_bZone != iZone)
+		{
+			if (userId == sid)
+				paketYolla(userId, 0, m_pSrcUser);
+			continue;
+		}
+
+		paketYolla(userId, 1, pTUser.get());
+		pTUser->Home(); // town koordinati (/town ile ayni)
+		paketYolla(userId, 1, m_pSrcUser);
+	}
+
+	return true;
+}
+
 void CMagicProcess::ExecuteType8(int magicid, int sid, int tid, int data1, int /*data2*/,
 	int data3)                     // Warp, resurrection, and summon spells.
 {
@@ -2385,6 +2513,10 @@ void CMagicProcess::ExecuteType8(int magicid, int sid, int tid, int data1, int /
 	model::MagicType8* pType = m_pMain->m_MagicType8TableMap.GetData(
 		magicid); // Get magic skill table type 8.
 	if (pType == nullptr)
+		return;
+
+	// Myko: mage Summon Friend / Gate / Escape kendi kurallariyla calisir.
+	if (MykoMageIsinlanma(magicid, sid, tid, data1, data3))
 		return;
 
 	// If the target was the source's party...
