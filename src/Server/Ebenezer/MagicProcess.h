@@ -36,6 +36,8 @@ public:
 	void ExecuteType10(int magicid);
 	void ExecuteType9(int magicid);
 	void ExecuteType8(int magicid, int sid, int tid, int data1, int data2, int data3);
+	// Myko: mage Summon Friend / Gate / Escape (bkz. MagicProcess.cpp)
+	bool MykoMageIsinlanma(int magicid, int sid, int tid, int data1, int data3);
 	void ExecuteType7(int magicid);
 	void ExecuteType6(int magicid);
 	void ExecuteType5(int magicid, int sid, int tid, int data1, int data2, int data3);

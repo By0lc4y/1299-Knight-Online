@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "pch.h"
+#include <algorithm>
 #include <cstdlib>
 #include "GameSocket.h"
 #include "Extern.h"
@@ -803,6 +804,8 @@ void CGameSocket::RecvUserUpdate(char* pBuf)
 	bTypeRight   = GetByte(pBuf, index);
 	sAmountLeft  = GetShort(pBuf, index);
 	sAmountRight = GetShort(pBuf, index);
+	// Myko: alinan hasar azaltma % (mage master5 = 10, master10 = 15)
+	const uint8_t byMykoHasarAzalt = GetByte(pBuf, index);
 	//
 
 	// User List에서 User정보,, 삭제...
@@ -831,6 +834,7 @@ void CGameSocket::RecvUserUpdate(char* pBuf)
 	pUser->m_bMagicTypeRightHand   = bTypeRight;
 	pUser->m_sMagicAmountLeftHand  = sAmountLeft;
 	pUser->m_sMagicAmountRightHand = sAmountRight;
+	pUser->m_byMykoHasarAzalt      = std::min<uint8_t>(byMykoHasarAzalt, 90);
 	//
 	//TCHAR buff[256] {};
 	//wsprintf(buff, _T("**** RecvUserUpdate -- uid = (%hs,%d), HP = %d, level=%d->%d"), pUser->m_strUserID, pUser->m_iUserId, pUser->m_sHP, byLevel, pUser->m_sLevel);

@@ -1839,6 +1839,7 @@ void CUser::Attack(char* pBuf)
 			}
 			//
 			damage = GetDamage(tid, 0);
+			damage = pTUser->MykoAlinanHasar(damage); // Myko: mage master5/10 pasifi
 
 			// 눈싸움전쟁존에서 눈싸움중이라면 공격은 눈을 던지는 것만 가능하도록,,,
 			if (m_pUserData->m_bZone == ZONE_SNOW_BATTLE && m_pMain->m_byBattleOpen == SNOW_BATTLE)
@@ -2203,6 +2204,7 @@ void CUser::SendMyInfo(int type)
 	SetByte(ai_send_buff, m_pUserData->m_bAuthority, ai_send_index);
 	//
 	m_pMain->Send_AIServer(m_pUserData->m_bZone, ai_send_buff, ai_send_index);
+	Send2AI_UserUpdateInfo(); // Myko: mage master5/10 hasar azaltma % AI'ya
 
 	//	if( m_pUserData->m_bKnights > 0 )	{
 	//		m_pMain->m_KnightsManager.ModifyKnightsUser( m_pUserData->m_bKnights, m_pUserData->m_id, m_pUserData->m_bFame, m_pUserData->m_bLevel, m_pUserData->m_sClass, 1);
@@ -2727,7 +2729,7 @@ void CUser::ZoneChange(int zone, float x, float z)
 
 	// Myko: arriving in Moradon from another zone (gate, warp list, NPC, quest, GM)
 	// always lands on the fixed Moradon spawn point.
-	if (zone != m_pUserData->m_bZone)
+	if (zone != m_pUserData->m_bZone && !m_bMykoSabitDogmaAtla)
 		GetFixedTownSpawn(zone, &x, &z);
 
 	// Zone changes within the same zone should just warp instead.
@@ -4189,6 +4191,7 @@ void CUser::Send2AI_UserUpdateInfo()
 	SetByte(sendBuffer, m_bMagicTypeRightHand, sendIndex);
 	SetShort(sendBuffer, m_sMagicAmountLeftHand, sendIndex);
 	SetShort(sendBuffer, m_sMagicAmountRightHand, sendIndex);
+	SetByte(sendBuffer, static_cast<uint8_t>(MykoHasarAzaltmaYuzde()), sendIndex); // Myko
 	//
 
 	m_pMain->Send_AIServer(m_pUserData->m_bZone, sendBuffer, sendIndex);
@@ -7288,6 +7291,10 @@ void CUser::SkillPointChange(char* pBuf)
 	m_pUserData->m_bstrSkill[0]    -= 1;
 	m_pUserData->m_bstrSkill[type] += 1;
 
+	// Myko: master agacina puan -> master5/10 pasifi AI'da da gecerli olsun
+	if (type == 8)
+		Send2AI_UserUpdateInfo();
+
 	return;
 
 fail_return:
@@ -8154,7 +8161,8 @@ void CUser::HPTimeChangeType3(double currentTime)
 
 	for (int h = 0; h < MAX_TYPE3_REPEAT; h++)
 	{
-		HpChange(m_bHPAmount[h]); // Reduce HP...
+		// Myko: mage master5/10 pasifi zehir / yanma hasarini da azaltir
+		HpChange(m_bHPAmount[h] < 0 ? -MykoAlinanHasar(-m_bHPAmount[h]) : m_bHPAmount[h]); // Reduce HP...
 
 		// Send report to the source...
 		auto pUser = m_pMain->GetUserPtr(m_sSourceID[h]);
@@ -9648,6 +9656,7 @@ void CUser::SkillPointResetRequest(bool isFree)
 	SetDWORD(sendBuffer, m_pUserData->m_iGold, sendIndex);
 	SetByte(sendBuffer, m_pUserData->m_bstrSkill[0], sendIndex);
 	Send(sendBuffer, sendIndex);
+	Send2AI_UserUpdateInfo(); // Myko: master pasifleri sifirlandi
 
 	spdlog::debug("User::SkillPointResetRequest: completed successfully "
 				  "[charId={} goldSpent={} level={}]",
@@ -15411,6 +15420,29 @@ void CUser::MykoTicaretKaydiTemizle()
 int CUser::MykoMutlakYuzde() const
 {
 	return m_iMykoMutlakYuzde > 0 && TimeGet() < m_fMykoMutlakBitis ? m_iMykoMutlakYuzde : 0;
+}
+
+// Myko: mage master agaci (Skill 1108 / 2108 -> m_bstrSkill[8]) master5 "absoluteness" = alinan
+// butun hasar %10 az; master10 "matchless" acilinca master5 devre disi, %15 az.
+int CUser::MykoHasarAzaltmaYuzde() const
+{
+	if (m_pUserData == nullptr || (m_pUserData->m_sClass % 100) != 10) // 110 / 210 = mage master
+		return 0;
+
+	const int iPuan = m_pUserData->m_bstrSkill[8];
+	if (iPuan >= 10)
+		return 15;
+	if (iPuan >= 5)
+		return 10;
+	return 0;
+}
+
+int CUser::MykoAlinanHasar(int hasar) const
+{
+	const int iYuzde = MykoHasarAzaltmaYuzde();
+	if (hasar <= 0 || iYuzde <= 0)
+		return hasar;
+	return std::max(1, hasar * (100 - iYuzde) / 100);
 }
 
 // Myko: Moradon'da Karus ve El Morad birbirine hic saldiramaz (tek hedef, ok, alan skilleri).

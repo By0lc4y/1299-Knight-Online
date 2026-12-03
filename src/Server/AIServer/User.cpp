@@ -115,6 +115,7 @@ void CUser::Initialize()
 	m_sHitDamage       = 0;     // Hit
 	m_sAC              = 0;
 	m_sItemAC          = 0;
+	m_byMykoHasarAzalt = 0;
 	m_fHitrate         = 0.0f;  // 타격 성공률
 	m_fAvoidrate       = 0;     // 회피 성공률
 	m_bLogOut          = false; // Logout 중인가?
