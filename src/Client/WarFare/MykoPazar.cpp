@@ -322,9 +322,14 @@ void CMykoPazar::IkonCiz(const RECT& rc, const std::string& szIconFN, int iCount
 	CN3Texture* p = Ikon(szIconFN);
 	if (p != nullptr && p->Get() != nullptr)
 	{
+		// Myko: envanterdeki gibi kareyi dolduran, kare (en = boy) ve ortalanmis ikon
 		constexpr float UV = 45.0f / 64.0f;
-		Dortgen(p->Get(), (float) rc.left + 2, (float) rc.top + 2, (float) rc.right - 2, (float) rc.bottom - 2, 0, 0, UV, UV,
-			bSoluk ? 0x70ffffff : 0xffffffff);
+		const float w  = static_cast<float>(rc.right - rc.left) - 2.0f;
+		const float h  = static_cast<float>(rc.bottom - rc.top) - 2.0f;
+		const float k  = std::min(w, h);
+		const float l  = rc.left + 1.0f + (w - k) / 2.0f;
+		const float t  = rc.top + 1.0f + (h - k) / 2.0f;
+		Dortgen(p->Get(), l, t, l + k, t + k, 0, 0, UV, UV, bSoluk ? 0x70ffffff : 0xffffffff);
 	}
 
 	if (iCount > 1)
@@ -406,7 +411,7 @@ bool CMykoPazar::ResimliYerlesim()
 
 	const int W     = static_cast<int>(CN3Base::s_CameraData.vp.Width);
 	const int H     = static_cast<int>(CN3Base::s_CameraData.vp.Height);
-	const float ph  = std::clamp(H * 0.8f, 420.0f, 660.0f);
+	const float ph  = std::clamp(H * 0.68f, 380.0f, 560.0f); // Myko: kurulum penceresi biraz kucuk
 	const float s   = ph / PR_H;
 	const int pw    = static_cast<int>(PR_W * s);
 	const int x     = std::max(0, (W - pw) / 2);
@@ -419,9 +424,9 @@ bool CMykoPazar::ResimliYerlesim()
 
 	m_rcPanel = R(0, 0, PR_W, PR_H);
 	for (int i = 0; i < KARE; i++)
-		m_rcKareler[i] = R(static_cast<float>(PR_UST_X[i % 6] + 10), static_cast<float>(PR_UST_Y[i / 6] + 10), 115, 113);
+		m_rcKareler[i] = R(static_cast<float>(PR_UST_X[i % 6] + 6), static_cast<float>(PR_UST_Y[i / 6] + 5), 124, 123); // resimdeki karenin ici
 	for (int i = 0; i < MAX_ITEM_INVENTORY; i++)
-		m_rcCanta[i] = R(static_cast<float>(PR_ALT_X[i % 7] + 9), static_cast<float>(PR_ALT_Y[i / 7] + 9), 110, 117);
+		m_rcCanta[i] = R(static_cast<float>(PR_ALT_X[i % 7] + 5), static_cast<float>(PR_ALT_Y[i / 7] + 3), 118, 127); // resimdeki karenin ici
 	m_rcAlt   = R(45, 1133, 963, 264);
 	m_rcKapat = R(965, 4, 76, 76);
 
