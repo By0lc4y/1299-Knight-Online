@@ -77,7 +77,7 @@ constexpr int PR_ALT_Y[4] = { 472, 624, 776, 928 };
 constexpr float VR_W = 980.0f, VR_H = 241.0f; // Myko: yeni vitrin resmi (980 x 241, ic kareler)
 constexpr int VR_KARE_X[4] = { 83, 300, 515, 728 };
 constexpr int VR_KARE_Y = 41, VR_KARE_W = 172, VR_KARE_H = 158;
-constexpr int VR_ICERI = 10;
+constexpr int VR_ICERI = 2; // Myko: esya ikonu kareyi tam doldursun
 
 std::string Tr(const char* szUtf8)
 {
@@ -1466,15 +1466,7 @@ void CMykoPazar::Render(const POINT& ptCur)
 
 		if (!(m_eMod == MOD_BAKIS && m_iSurukKare == i))
 			IkonCiz(r, k.szIconFN, k.iCount, false);
-		if (m_bResim)
-		{
-			Doldur({ r.left + 1, r.bottom - 13, r.right - 1, r.bottom - 1 }, 0xb0000000);
-			YaziCiz(FONT_KUCUK, Para(k.dwPrice), (r.left + r.right) / 2, r.bottom - 14, C_ALTIN, true);
-		}
-		else
-		{
-			YaziCiz(FONT_KUCUK, Para(k.dwPrice), (r.left + r.right) / 2, r.bottom + 1, C_ALTIN, true);
-		}
+		// Myko: fiyat karenin altinda yazmaz, sadece esya bilgi penceresinin altindaki kutuda
 	}
 
 	// --- ayrac ---
@@ -1526,60 +1518,18 @@ void CMykoPazar::Render(const POINT& ptCur)
 	}
 
 	// --- ipucu ---
+	// Myko: oyunun kendi esya bilgi penceresi. Pazar karelerinde altinda "coins" kutusu, cantada fiyatsiz.
 	if (m_eGiris == GIRIS_YOK && m_iSurukCanta < 0 && m_iSurukKare < 0)
 	{
-		std::vector<std::string> satirlar;
-		if (iUzerindeKare >= 0 && m_Kareler[iUzerindeKare].iItemID != 0)
-		{
-			const __Kare& k = m_Kareler[iUzerindeKare];
-			satirlar.push_back(k.szName);
-			satirlar.push_back(Tr(fmt::format("Adet: {}", k.iCount)));
-			satirlar.push_back(Tr("Birim fiyat: ") + Para(k.dwPrice));
-			if (k.iCount > 1)
-				satirlar.push_back(Tr("Toplam: ") + Para(static_cast<int64_t>(k.dwPrice) * k.iCount));
-			satirlar.push_back(Tr(m_eMod == MOD_KURULUM ? "(tıkla: çantaya geri al)" : "(sürükle ya da çift tıkla: satın al)"));
-		}
-		else if (iUzerindeCanta >= 0 && CantaEsya(iUzerindeCanta) != nullptr)
-		{
-			const __IconItemSkill* e = CantaEsya(iUzerindeCanta);
-			std::string szIcon, szName;
-			bool bSayili = false;
-			EsyaBilgi(e->GetItemID(), szIcon, szName, bSayili);
-			satirlar.push_back(szName);
-			if (e->iCount > 1)
-				satirlar.push_back(Tr(fmt::format("Adet: {}", e->iCount)));
-		}
-
-		// Myko: ustteki karelerde oyunun kendi esya bilgi penceresi de acilir (fiyat kutusu solda)
-		bool bSola = false;
 		if (iUzerindeKare >= 0 && m_Kareler[iUzerindeKare].iItemID != 0)
 		{
 			const __Kare& k = m_Kareler[iUzerindeKare];
 			EsyaIpucu(k.iItemID, k.iCount, k.iDurability, ptCur, k.dwPrice);
-			bSola = true;
 		}
-
-		if (!satirlar.empty())
+		else if (iUzerindeCanta >= 0 && CantaEsya(iUzerindeCanta) != nullptr)
 		{
-			int w = 0, h = 8;
-			for (const std::string& s : satirlar)
-			{
-				SIZE sz = YaziBoyu(FONT_YAZI, s);
-				w       = std::max<int>(w, sz.cx);
-				h      += sz.cy + 2;
-			}
-			int x = ptCur.x + 16, y = ptCur.y + 16;
-			if (bSola || x + w + 16 > static_cast<int>(CN3Base::s_CameraData.vp.Width))
-				x = std::max<int>(0, ptCur.x - w - 36);
-			RECT r = { x, y, x + w + 16, y + h };
-			Doldur(r, 0xf0101010);
-			Cerceve(r, C_KENAR);
-			int yy = y + 4;
-			for (size_t i = 0; i < satirlar.size(); i++)
-			{
-				YaziCiz(FONT_YAZI, satirlar[i], x + 8, yy, i == 0 ? C_ALTIN : C_YAZI);
-				yy += YaziBoyu(FONT_YAZI, satirlar[i]).cy + 2;
-			}
+			const __IconItemSkill* e = CantaEsya(iUzerindeCanta);
+			EsyaIpucu(e->GetItemID(), e->iCount, e->iDurability, ptCur, 0);
 		}
 	}
 

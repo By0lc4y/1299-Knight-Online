@@ -194,6 +194,7 @@ public:
 	void NpcInOutForMe(CUser* pSendUser); // 9 Regions All Npcs NPCINOUT Packet Packaging Function
 	void Send_Region(char* pBuf, int len, int zone, int x, int z, CUser* pExceptUser = nullptr,
 		bool bDirect = true);             // zone == real zone number
+	void MykoPazarlariGoster(CUser* pSendUser); // Myko: cevredeki acik pazarlari bu oyuncuya gonder
 	void Send_All(char* pBuf, int len, CUser* pExceptUser = nullptr,
 		int nation = 0);                  // pointer != nullptr don`t send to that user pointer
 	void Send_AIServer(int zone, char* pBuf, int len);

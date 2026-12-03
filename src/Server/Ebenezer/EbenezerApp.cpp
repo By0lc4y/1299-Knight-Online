@@ -1633,6 +1633,26 @@ void EbenezerApp::UserInOutForMe(CUser* pSendUser)
 	SetShort(sendBuffer, t_count, temp_index);
 
 	pSendUser->SendCompressingPacket(sendBuffer, sendIndex);
+
+	// Myko: oyuna yeni giren / bolgeye gelen oyuncu, cevrede onceden kurulmus pazarlari da gorsun
+	MykoPazarlariGoster(pSendUser);
+}
+
+void EbenezerApp::MykoPazarlariGoster(CUser* pSendUser)
+{
+	if (pSendUser == nullptr)
+		return;
+
+	int socketCount = GetUserSocketCount();
+	for (int i = 0; i < socketCount; i++)
+	{
+		auto pUser = GetUserPtrUnchecked(i);
+		if (pUser == nullptr || pUser.get() == pSendUser || pUser->GetState() != CONNECTION_STATE_GAMESTART
+			|| !pUser->m_bMykoPazar || pUser->m_pUserData->m_bZone != pSendUser->m_pUserData->m_bZone
+			|| std::abs(pUser->m_RegionX - pSendUser->m_RegionX) > 1 || std::abs(pUser->m_RegionZ - pSendUser->m_RegionZ) > 1)
+			continue;
+		pUser->MykoPazarBolgeyeGoster(pSendUser);
+	}
 }
 
 void EbenezerApp::RegionUserInOutForMe(CUser* pSendUser)
