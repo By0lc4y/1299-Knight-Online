@@ -45,6 +45,7 @@ public:
 	void Release();
 
 	// --- durum ---
+	bool YaziGirisiAcik() const { return m_eGiris != GIRIS_YOK || m_bIlanOdak; } // adet / fiyat / ilan yaziliyor
 	bool PanelAcik() const
 	{
 		return m_eMod == MOD_KURULUM || m_eMod == MOD_BAKIS;

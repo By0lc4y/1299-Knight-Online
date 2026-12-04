@@ -289,6 +289,9 @@ void CPlayerBase::BalloonStringSet(const std::string& szBalloon, D3DCOLOR crFont
 	m_pBalloonFont->SetFontColor(crFont);
 }
 
+// Myko: GameProcMain.cpp - bu oyuncu bizim partimizde mi (nick sari gorunur)
+bool MykoPartiUyesi(int iID);
+
 void CPlayerBase::IDSet(int iID, const std::string& szID, D3DCOLOR crID)
 {
 	m_InfoBase.iID  = iID;
@@ -863,6 +866,8 @@ void CPlayerBase::Render(float fSunAngle)
 			SIZE size        = m_pIDFont->GetSize();
 			pt.y            -= size.cy + 5;
 			D3DCOLOR crFont  = m_pIDFont->GetFontColor();
+			if (m_ePlayerType == PLAYER_OTHER && MykoPartiUyesi(m_InfoBase.iID))
+				crFont = 0xffffff00; // Myko: parti uyesinin nicki sari (kendi nickimiz haric)
 
 			m_pIDFont->DrawText(pt.x - (size.cx / 2.0f) - 1.0f, pt.y - 1.0f, 0xff000000, 0);
 			m_pIDFont->DrawText(pt.x - (size.cx / 2.0f) + 1.0f, pt.y + 1.0f, 0xff000000, 0);
