@@ -3,6 +3,7 @@
 #include "Map.h"
 #include "OperationMessage.h"
 #include "MykoGm.h"
+#include "MykoSistem.h"
 #include "User.h"
 #include "db_resources.h"
 
@@ -543,6 +544,10 @@ void CUser::Parsing(int len, char* pData)
 			MykoPazarPaket(pData + index);
 			break;
 
+		case WIZ_MYKO_PENCERE:
+			MykoSistem::PaketAl(m_pMain, this, pData + index);
+			break;
+
 		case WIZ_LOGIN:
 			LoginProcess(pData + index);
 			break;
@@ -855,7 +860,7 @@ void CUser::Parsing(int len, char* pData)
 		BlinkTimeCheck(currentTime);
 
 	// Myko: rogue Stealth / Hide / Cat's Eyes / Lupine Eyes sureleri
-	if (m_byMykoGizli > 0 || m_byMykoGoz > 0)
+	if (m_byMykoGizli > 0 || m_byMykoGoz > 0 || m_sMykoDonusum != 0)
 		MykoGizlilikKontrol(currentTime);
 }
 
@@ -1746,6 +1751,10 @@ void CUser::UserInOut(uint8_t Type)
 	// Myko: gizlenmis rogue bolge degistirince yeni bolgedekiler de bilsin.
 	if (m_byMykoGizli > 0 && Type != USER_OUT)
 		MykoGizlilikGonder(nullptr);
+
+	// Myko: donusmus oyuncuyu yeni bolgedekiler de mob kiliginda gorsun.
+	if (m_sMykoDonusum != 0 && Type != USER_OUT)
+		MykoDonusumGonder(nullptr);
 }
 
 void CUser::Rotate(char* pBuf)
@@ -1791,6 +1800,10 @@ void CUser::Attack(char* pBuf)
 	// Myko: gizlenmis rogue saldirinca gorunur olur.
 	if (m_byMykoGizli > 0)
 		MykoGizlenmeBitir();
+
+	// Myko: donusmus oyuncu saldirinca donusum biter.
+	if (m_sMykoDonusum != 0)
+		MykoDonusumBitir();
 
 	if (m_bResHpType == USER_DEAD || m_pUserData->m_sHp == 0)
 	{
@@ -2254,6 +2267,10 @@ void CUser::Chat(char* pBuf)
 			return;
 		}
 	}
+
+	// Myko: herkesin kullanabildigi pencere komutlari (+kral, +kira, +kale, +klan, +donusum, +ic)
+	if (chatstr[0] == '+' && MykoSistem::OyuncuKomutu(m_pMain, this, chatstr))
+		return;
 
 	if (m_pUserData->m_bAuthority == AUTHORITY_MANAGER && chatstr[0] == '+')
 	{
@@ -3229,6 +3246,8 @@ void CUser::RequestUserIn(char* pBuf)
 			MykoGm::OnUserInfoSent(this, pUser.get());
 			if (pUser->m_byMykoGizli > 0)
 				pUser->MykoGizlilikGonder(this); // Myko: gizlenmis rogue
+			if (pUser->m_sMykoDonusum != 0)
+				pUser->MykoDonusumGonder(this); // Myko: donusum
 			pUser->MykoPazarBolgeyeGoster(this); // Myko: bu oyuncunun acik pazari varsa tezgahi gorunsun
 		}
 	}
@@ -4209,7 +4228,9 @@ void CUser::Send2AI_UserUpdateInfo()
 	SetShort(sendBuffer, m_sMagicAmountLeftHand, sendIndex);
 	SetShort(sendBuffer, m_sMagicAmountRightHand, sendIndex);
 	SetByte(sendBuffer, static_cast<uint8_t>(MykoHasarAzaltmaYuzde()), sendIndex); // Myko
-	SetByte(sendBuffer, m_byMykoGizli, sendIndex); // Myko: rogue gizliligi (moblar fark etmez)
+	// Myko: rogue gizliligi ya da donusum (3): moblar fark etmez / saldirmaz
+	SetByte(sendBuffer, m_byMykoGizli > 0 ? m_byMykoGizli : static_cast<uint8_t>(m_sMykoDonusum != 0 ? 3 : 0),
+		sendIndex);
 	//
 
 	m_pMain->Send_AIServer(m_pUserData->m_bZone, sendBuffer, sendIndex);
@@ -5216,6 +5237,14 @@ void CUser::ItemTrade(char* pBuf)
 	if (itemid >= ITEM_NO_TRADE)
 		goto fail_return;
 
+	// Myko: kiralik esya NPC'ye satilamaz
+	if (type == 0x02 && pos < HAVE_MAX
+		&& MykoSistem::KiralikMi(m_pUserData->m_sItemArray[SLOT_MAX + pos].nSerialNum))
+	{
+		MykoSistem::KiralikUyari(this);
+		goto fail_return;
+	}
+
 	// item inven to inven move
 	if (type == 0x03)
 	{
@@ -5237,6 +5266,10 @@ void CUser::ItemTrade(char* pBuf)
 
 		int16_t duration  = m_pUserData->m_sItemArray[SLOT_MAX + pos].sDuration;
 		int16_t itemcount = m_pUserData->m_sItemArray[SLOT_MAX + pos].sCount;
+
+		// Myko: seri numarasi da yer degistirsin (kiralik esya takibi bunu kullanir)
+		std::swap(m_pUserData->m_sItemArray[SLOT_MAX + pos].nSerialNum,
+			m_pUserData->m_sItemArray[SLOT_MAX + destpos].nSerialNum);
 
 		m_pUserData->m_sItemArray[SLOT_MAX + pos]
 			.nNum = m_pUserData->m_sItemArray[SLOT_MAX + destpos].nNum;
@@ -5365,6 +5398,7 @@ void CUser::ItemTrade(char* pBuf)
 		m_pUserData->m_sItemArray[SLOT_MAX + pos].sDuration = pTable->Durability;
 
 		CurrencyChange(m_pUserData->m_iGold, -static_cast<int>(buyPrice));
+		MykoSistem::NpcAlisVergisi(this, buyPrice); // Myko: kralin hazinesine pay
 
 		// count 개념이 있는 아이템
 		if (pTable->Countable && count > 0)
@@ -6847,6 +6881,13 @@ void CUser::ExchangeAdd(char* pBuf)
 	if (itemid != ITEM_GOLD && pos >= HAVE_MAX)
 		goto add_fail;
 
+	// Myko: kiralik esya takas edilemez
+	if (itemid != ITEM_GOLD && MykoSistem::KiralikMi(m_pUserData->m_sItemArray[SLOT_MAX + pos].nSerialNum))
+	{
+		MykoSistem::KiralikUyari(this);
+		goto add_fail;
+	}
+
 	if (m_bExchangeOK)
 		goto add_fail;
 
@@ -7839,9 +7880,11 @@ void CUser::LoyaltyDivide(int tid)
 
 void CUser::Dead()
 {
-	// Myko: olunce gizlilik ve goz skilleri biter.
+	// Myko: olunce gizlilik, goz skilleri ve donusum biter.
 	if (m_byMykoGizli > 0)
 		MykoGizlenmeBitir();
+	if (m_sMykoDonusum != 0)
+		MykoDonusumBitir();
 	m_byMykoGoz = 0;
 
 	// Myko: savas bolgesindeki olumler sayilir (sure dolunca daha az olen irk kazanir).
@@ -8714,6 +8757,12 @@ void CUser::ItemRemove(char* pBuf)
 		if (m_pUserData->m_sItemArray[pos].nNum != itemid)
 			goto fail_return;
 
+		if (MykoSistem::KiralikMi(m_pUserData->m_sItemArray[pos].nSerialNum))
+		{
+			MykoSistem::KiralikUyari(this);
+			goto fail_return;
+		}
+
 		count                                     = m_pUserData->m_sItemArray[pos].sCount;
 		durability                                = m_pUserData->m_sItemArray[pos].sDuration;
 		serial                                    = m_pUserData->m_sItemArray[pos].nSerialNum;
@@ -8730,6 +8779,12 @@ void CUser::ItemRemove(char* pBuf)
 
 		if (m_pUserData->m_sItemArray[SLOT_MAX + pos].nNum != itemid)
 			goto fail_return;
+
+		if (MykoSistem::KiralikMi(m_pUserData->m_sItemArray[SLOT_MAX + pos].nSerialNum))
+		{
+			MykoSistem::KiralikUyari(this);
+			goto fail_return;
+		}
 
 		count      = m_pUserData->m_sItemArray[SLOT_MAX + pos].sCount;
 		durability = m_pUserData->m_sItemArray[SLOT_MAX + pos].sDuration;
@@ -8999,6 +9054,13 @@ void CUser::WarehouseProcess(char* pBuf)
 
 			if (m_pUserData->m_sItemArray[SLOT_MAX + srcpos].nNum != itemid)
 				goto fail_return;
+
+			// Myko: kiralik esya depoya konamaz
+			if (MykoSistem::KiralikMi(m_pUserData->m_sItemArray[SLOT_MAX + srcpos].nSerialNum))
+			{
+				MykoSistem::KiralikUyari(this);
+				goto fail_return;
+			}
 
 			if (reference_pos + destpos > WAREHOUSE_MAX)
 				goto fail_return;
@@ -13845,6 +13907,14 @@ void CUser::ItemUpgrade(char* pBuf)
 		return;
 	}
 
+	// Myko: kiralik esya upgrade edilemez
+	if (MykoSistem::KiralikMi(m_pUserData->m_sItemArray[SLOT_MAX + originPos].nSerialNum))
+	{
+		MykoSistem::KiralikUyari(this);
+		SendItemUpgradeFailed(ITEM_UPGRADE_RESULT_ITEM_RENTED);
+		return;
+	}
+
 	// The requested NPC must exist
 	CNpc* npc = m_pMain->m_NpcMap.GetData(npcId);
 	if (npc == nullptr)
@@ -14848,6 +14918,9 @@ void CUser::GameStart(char* pBuf)
 		// Myko: gorunmez GM durumlari
 		MykoGm::OnUserEnteredGame(this);
 
+		// Myko: unvanlar (kral, kale lordu), klan pelerinleri, kiralik esya hatirlatmasi
+		MykoSistem::OyunaGirdi(m_pMain, this);
+
 		if (m_pUserData->m_bCity == 0 && m_pUserData->m_sHp <= 0)
 			m_pUserData->m_bCity = 0xff;
 
@@ -15562,10 +15635,7 @@ bool CUser::MykoGorebilir(const CUser* pHedef) const
 	if (m_byMykoGoz == 0 || TimeGet() >= m_fMykoGozBitis)
 		return false;
 
-	// Cat's Eyes yalniz Stealth'i, Lupine Eyes Hide'i da gorur.
-	if (m_byMykoGoz == 3 && pHedef->m_byMykoGizli != 2)
-		return false;
-
+	// Cat's Eyes / Lupine Eyes Hide'i da Stealth'i de gorur (Lupine partiye de verilir).
 	const float dx = pHedef->m_pUserData->m_curx - m_pUserData->m_curx;
 	const float dz = pHedef->m_pUserData->m_curz - m_pUserData->m_curz;
 	const float r  = static_cast<float>(m_sMykoGozMenzil);
@@ -15574,6 +15644,9 @@ bool CUser::MykoGorebilir(const CUser* pHedef) const
 
 void CUser::MykoGizlilikKontrol(double currentTime)
 {
+	if (m_sMykoDonusum != 0 && currentTime >= m_fMykoDonusumBitis)
+		MykoDonusumBitir();
+
 	if (m_byMykoGizli > 0 && currentTime >= m_fMykoGizliBitis)
 		MykoGizlenmeBitir();
 

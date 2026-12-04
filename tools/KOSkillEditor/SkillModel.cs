@@ -124,8 +124,8 @@ namespace KOSkillEditor
             F("t1add", "Ek hasar", "Yakin dovus (warrior / rogue hancer)", 1, "AddDamage", null, "Vurusa eklenen sabit hasar (sadece sunucuda)."),
             F("t1combo", "Kombo vurus sayisi", "Yakin dovus (warrior / rogue hancer)", 1, "ComboCount", "iNumCombo", "Skillin kac kere vurdugu."),
             F("t1cdmg", "Kombo hasari", "Yakin dovus (warrior / rogue hancer)", 1, "ComboDamage", "iComboDamage", "Her kombo vurusunun hasari."),
-            new Field { Key = "gecikme", Label = "Kombo suresi", Group = "Yakin dovus (warrior / rogue hancer)", TypeNo = 1, DbCol = "nGecikme", ExtraTable = "MYKO_SKILL_GECIKME", ExtraKey = "nSkill", Scale = 1000, Unit = "sn",
-                Help = "Yakin dovus kombosu. Skill animasyonu bitince sonraki skill serbest. R / W / S ya da yere sol tik animasyonu keser (kombo); kombodan sonra bu skill, bir onceki yakin dovus skilinden bu sure gecmeden basilirsa animasyon 0.2 sn sonra kesilir ve 'Skill failed' yazar (sure bastan sayilir). 0 = normal (0.8 sn). Sunucu yeniden baslayinca (ya da +ayar_yenile) gecerli olur." },
+            new Field { Key = "gecikme", Label = "Kombo suresi", Group = "Kombo suresi (her skill)", TypeNo = 0, DbCol = "nGecikme", ExtraTable = "MYKO_SKILL_GECIKME", ExtraKey = "nSkill", Scale = 1000, Unit = "sn",
+                Help = "Bir onceki skilden sonra bu skill en erken kac saniyede kullanilir (ok skilleri dahil: okun ne siklikla atilacagi). Erken basilirsa 'Skill failed'. Yakin dovusta: R / W / S ya da yere sol tik animasyonu keser (kombo), erken basilirsa animasyon 0.2 sn sonra kesilir. 0 = meslek kombo suresi (alttaki 'Meslek / R kombo sureleri' dugmesi); o da 0 ise yakin dovusta 0.8 sn, digerlerinde sinir yok. Sunucu yeniden baslayinca (ya da +ayar_yenile) gecerli olur." },
             F("t1delay", "Vurus gecikmesi", "Yakin dovus (warrior / rogue hancer)", 1, "Delay", "iDelay", "Skillden sonraki bekleme (100 = normal). Oyun bunu pek kullanmaz."),
             // ---- ok (type 2) ----
             F("t2dmg", "Ok hasari %", "Ok (rogue okculuk)", 2, "AddDamage", "iPower", "Normal ok atisinin yuzde kaci kadar vurur. 100 = normal, 150 = 1.5 kati.", 1, "%"),
@@ -327,6 +327,7 @@ namespace KOSkillEditor
                 using (var cmd = new SqlCommand(DelayTableSql, c)) cmd.ExecuteNonQuery();
                 foreach (var s in Skills) s.Db["gecikme"] = 0;
                 GlobalDelayMs = DefaultDelayMs;
+                KomboOzelMs = new int[6];
                 using (var cmd = new SqlCommand("SELECT nSkill, nGecikme FROM MYKO_SKILL_GECIKME", c))
                 using (var r = cmd.ExecuteReader())
                     while (r.Read())
@@ -334,6 +335,7 @@ namespace KOSkillEditor
                         int id = (int)ToLong(r[0]); long ms = ToLong(r[1]);
                         Skill s;
                         if (id == 0) GlobalDelayMs = (int)ms;
+                        else if (id >= 1 && id <= 5) KomboOzelMs[id] = (int)ms;
                         else if (ById.TryGetValue(id, out s)) s.Db["gecikme"] = ms;
                     }
 
@@ -424,6 +426,30 @@ namespace KOSkillEditor
 
         public const int DefaultDelayMs = 1000;
         public int GlobalDelayMs = DefaultDelayMs;
+        // MYKO_SKILL_GECIKME ozel satirlari: 1 warrior, 2 rogue, 3 mage, 4 priest meslek kombo suresi, 5 duz vurus (R)
+        public static readonly string[] KomboOzelAdlari = { "", "Warrior (meslek kombo suresi)", "Rogue (meslek kombo suresi)", "Mage (meslek kombo suresi)", "Priest (meslek kombo suresi)", "Duz vurus (R) -> skill" };
+        public int[] KomboOzelMs = new int[6];
+
+        public string SaveKomboOzel(int[] ms)
+        {
+            if (ConnectionString == null) return "Bunun icin veritabanina baglanin.";
+            using (var c = Open())
+            {
+                using (var cmd = new SqlCommand(DelayTableSql, c)) cmd.ExecuteNonQuery();
+                for (int i = 1; i <= 5; i++)
+                {
+                    int v = Math.Max(0, Math.Min(10000, ms[i]));
+                    using (var cmd = new SqlCommand("DELETE FROM MYKO_SKILL_GECIKME WHERE nSkill = @k; IF @v > 0 INSERT INTO MYKO_SKILL_GECIKME (nSkill, nGecikme) VALUES (@k, @v)", c))
+                    {
+                        cmd.Parameters.AddWithValue("@k", i);
+                        cmd.Parameters.AddWithValue("@v", v);
+                        cmd.ExecuteNonQuery();
+                    }
+                    KomboOzelMs[i] = v;
+                }
+            }
+            return "Meslek / R kombo sureleri kaydedildi. Sunucuyu yeniden baslatin (ya da oyunda +ayar_yenile), sonra oyuna yeniden girin.";
+        }
         const string AnimTableSql = "IF OBJECT_ID('dbo.MYKO_SKILL_ANIM', 'U') IS NULL CREATE TABLE dbo.MYKO_SKILL_ANIM (nSkill int NOT NULL PRIMARY KEY, nMod int NOT NULL)";
         const string DelayTableSql = "IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NULL CREATE TABLE dbo.MYKO_SKILL_GECIKME (nSkill int NOT NULL PRIMARY KEY, nGecikme int NOT NULL)";
 

@@ -314,3 +314,53 @@ FT_BITIS_DK=5           Son dalgadan kaç dakika sonra biter
 FT_DALGA_MAX_MOB=15     Bir dalgada en fazla kaç mob (1-20)
 FT_ODUL_GOLD=300000     Sonunda içeride hayatta kalanlara gold
 FT_ODUL_EXP=0           ve exp
+
+
+--- YENİ SİSTEMLER (herkes sohbete yazar, pencere açılır; Esc ya da X kapatır) ---
+
++kral                Kral sistemi: seçim (aday ol / oy ver), kralın hazinesi, duyuru, exp etkinliği, hava, ödül
++kira (+kiralik)     Eşya kiralama: çantandaki eşyayı kiraya ver, başkasının eşyasını kirala, süre bitince geri döner
++kale (+delos)       Delos kale kuşatması: zaman, sahip klan, "Delos'a git"
++klan (+pelerin)     Klan pelerini (12 desen, sadece klan lideri alır) + ittifak (davet / kabul / ayrıl / dağıt)
++ic mesaj            İttifak sohbeti (ittifaktaki tüm klanlara gider)
++donusum             Dönüşüm: listeden yaratık seç, o yaratığın kılığına gir (saldırınca biter)
+
+GM'ler +kral penceresinde seçimi elle başlatıp bir sonraki aşamaya geçirebilir.
+Tablolar (MYKO_KRAL, MYKO_KIRALIK, MYKO_KALE, MYKO_KLAN) sunucu açılırken yoksa kendiliğinden oluşur, SQL gerekmez.
+
+gameserver.ini [MYKO] ayarları (satır yoksa varsayılan geçerli):
+
+KRAL_SECIM_OTOMATIK=1   Seçim kendiliğinden başlasın mı
+KRAL_SECIM_GUNLERI=0    Seçim günleri (0 Pazar ... 6 Cumartesi, birden çok: 0,3)
+KRAL_SECIM_SAAT=19      Seçim başlama saati
+KRAL_ADAY_DK=60         Aday kaydı kaç dakika
+KRAL_OY_DK=60           Oylama kaç dakika
+KRAL_ADAY_SEVIYE=30     Aday olmak için seviye
+KRAL_OY_SEVIYE=10       Oy vermek için seviye (hesap başına 1 oy)
+KRAL_VERGI_YUZDE=10     NPC alışverişinin yüzde kaçı hazineye gider (oyuncudan fazladan alınmaz)
+KRAL_EXP_EN_COK=50      Kralın açabileceği en yüksek exp etkinliği (%)
+KRAL_EXP_BEKLEME_SAAT=6 İki exp etkinliği arası bekleme
+
+KIRA_ACIK=1             Kiralama açık mı
+KIRA_EN_COK_SAAT=168    En uzun kira süresi (saat)
+
+KALE_OTOMATIK=1         Kuşatma kendiliğinden başlasın mı
+KALE_GUNLERI=0          Kuşatma günleri
+KALE_SAAT=21            Başlama saati
+KALE_DAKIKA=0           Başlama dakikası
+KALE_SURE_DK=60         Kuşatma süresi
+KALE_BEKCI_MOB=2423     Kale bekçisi (K_MONSTER sSid). Son vuran klan kaleyi tutar
+KALE_X=512              Bekçinin yeri (Delos, zone 30). Oyunda +konum ile doğru yeri bulup yaz
+KALE_Z=512
+KALE_GIRIS_X=512        "Delos'a git" ile gelinen yer (yoksa bekçinin 30 m önü)
+KALE_GIRIS_Z=482
+KALE_BEKCI_DOGMA_SN=60  Bekçi öldükten kaç saniye sonra yeniden doğsun
+KALE_ODUL_GOLD=1000000  Kazanan klandan Delos'ta olanlara gold
+KALE_ODUL_NP=500        ve ulusal puan
+KALE_SEVIYE=30          Kuşatmaya girmek için seviye
+
+PELERIN_FIYAT=1000000   Pelerin fiyatı (klan lideri öder)
+ITTIFAK_EN_COK=4        Bir ittifakta en çok kaç klan
+
+DONUSUM_ACIK=1          Dönüşüm açık mı
+DONUSUM_GOLD=50000      Transformation Gem yoksa alınan gold

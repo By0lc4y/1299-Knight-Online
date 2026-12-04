@@ -137,6 +137,15 @@ public:
 	bool m_bVisible                 = true;        // 보이는지??
 	int m_iMykoGizli                = 0;           // Myko: rogue gizliligi (1 Hide, 2 Stealth)
 	float m_fMykoSeffaf             = 1.0f;        // Myko: sabit saydamlik (1 = normal)
+	CN3Chr* m_pMykoDonusumChr       = nullptr;     // Myko: donusumde cizilen yaratik modeli
+	int m_iMykoDonusumResim         = 0;           // Myko: donusum NPC resim no (0 = yok)
+	int m_iMykoDonusumAni           = -1;
+	float m_fMykoPelerinZaman       = 0.0f;
+
+	/// Myko: oyuncuyu NPC tablosundaki bir yaratigin modeliyle ciz (iResim 0 -> normale don)
+	void MykoDonusumAyarla(int iResim, int iBoy);
+	void MykoDonusumTick();
+	void MykoPelerinCiz(float fAlpha);
 
 	__InfoPlayerBase m_InfoBase     = {};          // 캐릭터 정보..
 	__Vector3 m_vPosFromServer      = {};          // 최근에 서버에게서 받은 현재 위치..

@@ -6,6 +6,7 @@
 #include "User.h"
 #include "Map.h"
 #include "MykoGm.h"
+#include "MykoSistem.h"
 #include "db_resources.h"
 
 #include <shared/crc32.h>
@@ -685,6 +686,9 @@ void CAISocket::RecvNpcAttack(char* pBuf)
 			//	성용씨! 대만 재미있어요? --;
 			if (pNpc->m_tNpcType == 2 && pSrcUser != nullptr)
 				pSrcUser->GiveItem(900001000, 1);
+
+			// Myko: Delos kale bekcisi
+			MykoSistem::NpcOldu(_main, pNpc, pSrcUser.get());
 		}
 	}
 	// npc attack -> user
@@ -1145,7 +1149,7 @@ void CAISocket::RecvUserExp(char* pBuf)
 	}
 
 	CurrencyChange(pUser->m_pUserData->m_iLoyalty, sLoyalty);
-	pUser->ExpChange(sExp);
+	pUser->ExpChange(MykoSistem::ExpBonus(pUser.get(), sExp)); // Myko: kralin exp etkinligi
 
 	if (sLoyalty > 0)
 	{

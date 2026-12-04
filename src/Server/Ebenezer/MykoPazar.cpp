@@ -22,6 +22,7 @@
 #include "Define.h"
 #include "EbenezerApp.h"
 #include "User.h"
+#include "MykoSistem.h"
 
 #include <shared/packets.h>
 #include <shared-server/utilities.h>
@@ -139,6 +140,13 @@ void CUser::MykoPazarAc(char* pBuf)
 			|| fiyat > GOLD_SINIR)
 		{
 			SendGmFeedback("Pazar: esya cantada bulunamadi ya da fiyat gecersiz.");
+			cevap(0);
+			return;
+		}
+
+		if (MykoSistem::KiralikMi(d.nSerialNum))
+		{
+			MykoSistem::KiralikUyari(this);
 			cevap(0);
 			return;
 		}

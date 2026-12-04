@@ -62,6 +62,7 @@
 #include "WarMessage.h"
 #include "MykoDropPanel.h"
 #include "MykoPazar.h"
+#include "MykoPencere.h"
 #include "GameCursor.h"
 #include "N3WorldManager.h"
 #include "LightMgr.h"
@@ -159,6 +160,7 @@ CGameProcMain::CGameProcMain()     // r기본 생성자.. 각 변수의 역활�
 	m_pWarMessage           = new CWarMessage;
 	m_pMykoDropPanel        = new CMykoDropPanel;
 	m_pMykoPazar            = new CMykoPazar;
+	m_pMykoPencere          = new CMykoPencere;
 	m_iMykoGmFixFrames      = 0;
 
 	m_pLightMgr             = new CLightMgr;
@@ -212,6 +214,7 @@ CGameProcMain::~CGameProcMain()
 	delete m_pWarMessage;
 	delete m_pMykoDropPanel;
 	delete m_pMykoPazar;
+	delete m_pMykoPencere;
 	delete m_pTargetSymbol; // 플레이어가 타겟으로 잡은 캐릭터의 위치위에 그리면 된다..
 
 	delete m_pLightMgr;
@@ -227,6 +230,7 @@ void CGameProcMain::Release()
 	m_pWarMessage->Release();
 	m_pMykoDropPanel->Release();
 	m_pMykoPazar->Release();
+	m_pMykoPencere->Release();
 	m_pTargetSymbol->Release();
 	m_pLightMgr->Release();
 
@@ -506,6 +510,9 @@ void CGameProcMain::Tick()
 	if (!s_pSocket->IsConnected())
 		return;
 
+	if (m_pMykoPencere != nullptr)
+		m_pMykoPencere->Tick(); // Myko: bekleyen donusumler
+
 #ifdef _DEBUG
 	if (s_pLocalInput->IsKeyPressed(DIK_F11))
 	{
@@ -736,6 +743,12 @@ void CGameProcMain::Render()
 		m_pMykoPazar->Render(s_pLocalInput->MouseGetPos());
 	if (m_pMykoPazar != nullptr)
 		m_pMykoPazar->RenderVitrinIpucu(s_pLocalInput->MouseGetPos()); // Myko: vitrin esya bilgisi
+	if (m_pMykoPencere != nullptr)
+	{
+		m_pMykoPencere->RenderBilgi(); // Myko: kale kusatmasi sayaci
+		if (m_pMykoPencere->Acik())
+			m_pMykoPencere->Render(s_pLocalInput->MouseGetPos());
+	}
 	if (m_pMykoDropPanel != nullptr && m_pMykoDropPanel->IsOpen() && m_pUIStateBarAndMiniMap != nullptr)
 	{
 		RECT rcD {};
@@ -880,6 +893,10 @@ bool CGameProcMain::ProcessPacket(Packet& pkt)
 
 		case WIZ_MERCHANT_INOUT:
 			m_pMykoPazar->MsgRecvInOut(pkt);
+			return true;
+
+		case WIZ_MYKO_PENCERE:
+			m_pMykoPencere->MsgRecv(pkt);
 			return true;
 
 		case WIZ_GAMESTART:
@@ -1206,6 +1223,10 @@ void CGameProcMain::ProcessLocalInput(uint32_t dwMouseFlags)
 		MykoPencereTuslari();
 		return;
 	}
+
+	// Myko: sunucunun tarif ettigi pencere (+kral, +kira, +kale, +klan, +donusum)
+	if (m_pMykoPencere != nullptr && m_pMykoPencere->Acik() && m_pMykoPencere->KlavyeIsle())
+		return;
 
 	// Myko: pazari acik satici ayakta, tezgahin basinda durur. Ileri / geri gidemez (tus yutulur),
 	// saga / sola (A / D, ok tuslari) donebilir; tezgah da onunle doner. Kamera sag tusla ve fare
@@ -1614,6 +1635,8 @@ void CGameProcMain::MsgSend_Attack(
 {
 	if (s_pPlayer->m_fTimeAfterDeath > 0 || s_pPlayer->IsDead())
 		return;                                      // 죽은 넘이다..
+
+	CMagicSkillMng::s_fMykoSonR = CN3Base::TimeGet(); // myko: duz vurus (R) kombo suresi
 
 	uint8_t byBuff[32];                              // 버퍼..
 	int iOffset       = 0;                           // 옵셋..
@@ -4150,7 +4173,7 @@ void CGameProcMain::MykoGizlilikGuncelle(CPlayerBase* pBPC)
 	}
 
 	bool bGorur = pBPC->m_InfoBase.eNation == s_pPlayer->m_InfoBase.eNation || MykoPartiUyesi(pBPC->IDNumber());
-	if (!bGorur && m_iMykoGoz > 0 && (m_iMykoGoz == 4 || pBPC->m_iMykoGizli == 2))
+	if (!bGorur && m_iMykoGoz > 0) // Cat's Eyes / Lupine Eyes: Hide da Stealth da gorunur
 	{
 		const float fMenzil = static_cast<float>(m_iMykoGozMenzil > 0 ? m_iMykoGozMenzil : 25);
 		bGorur              = pBPC->Distance(s_pPlayer->Position()) <= fMenzil;
@@ -4845,6 +4868,13 @@ void CGameProcMain::MykoToggleDropPanel()
 
 uint32_t CGameProcMain::MykoCaptureMouse(uint32_t dwMouseFlags, const POINT& ptCur)
 {
+	if (m_pMykoPencere != nullptr && m_pMykoPencere->Acik())
+	{
+		const uint32_t dwPencere = m_pMykoPencere->FareYakala(dwMouseFlags, ptCur);
+		if (dwPencere != 0)
+			return dwPencere;
+	}
+
 	if (m_pMykoPazar != nullptr)
 	{
 		const uint32_t dwPazar = m_pMykoPazar->FareYakala(dwMouseFlags, ptCur);
@@ -5747,8 +5777,15 @@ void CGameProcMain::MsgRecv_UserState(Packet& pkt)
 	{
 		if (pBPC == s_pPlayer)
 		{
+			const int iOnceki = m_iMykoGoz;
 			m_iMykoGoz       = iState & 0xff;
 			m_iMykoGozMenzil = (iState >> 8) & 0xffff;
+			if (m_iMykoGoz > 0 && iOnceki == 0)
+				MsgOutput(fmt::format("{}: {} m icindeki gorunmez dusmanlari goruyorsun", m_iMykoGoz == 4 ? "Lupine Eyes" : "Cat's Eyes",
+							  m_iMykoGozMenzil > 0 ? m_iMykoGozMenzil : 25),
+					0xff80ff80);
+			else if (m_iMykoGoz == 0 && iOnceki > 0)
+				MsgOutput("Goz skilinin suresi bitti", 0xffc0c0c0);
 			MykoGizlilikTick();
 		}
 	}
@@ -8709,6 +8746,8 @@ void CGameProcMain::ProcessUIKeyInput(bool /*bEnable*/)
 
 	// Myko: pazar penceresi acikken klavye pencerenin (adet / fiyat, Enter, Esc)
 	if (m_pMykoPazar != nullptr && m_pMykoPazar->PanelAcik() && !m_pUIChatDlg->IsChatMode())
+		return;
+	if (m_pMykoPencere != nullptr && m_pMykoPencere->YaziGirisiAcik() && !m_pUIChatDlg->IsChatMode())
 		return;
 
 	if (!m_pUIChatDlg->IsChatMode())
