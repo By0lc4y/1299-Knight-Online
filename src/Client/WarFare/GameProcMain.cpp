@@ -71,6 +71,7 @@
 #include <N3Base/N3SkyMng.h>
 #include <N3Base/N3ShapeExtra.h>
 #include <N3Base/N3Camera.h>
+#include <N3Base/N3UIString.h>
 #include <N3Base/N3SndObj.h>
 #include <N3Base/N3SndMgr.h>
 
@@ -1184,8 +1185,26 @@ void CGameProcMain::ProcessLocalInput(uint32_t dwMouseFlags)
 		return;
 
 	// Myko: pazar penceresi aciksa klavye pencereye gider (adet / fiyat yazma, Esc)
+	// Myko: pazar acikken de Inventory / Character / Skill / Command pencereleri kendi tuslariyla acilir
+	auto MykoPencereTuslari = [&]()
+	{
+		if (m_pMykoPazar->PanelAcik() && m_pMykoPazar->YaziGirisiAcik())
+			return;
+		if (s_pLocalInput->IsKeyPress(KM_TOGGLE_INVENTORY))
+			CommandToggleUIInventory();
+		if (s_pLocalInput->IsKeyPress(KM_TOGGLE_STATE))
+			CommandToggleUIState();
+		if (s_pLocalInput->IsKeyPress(KM_TOGGLE_SKILL))
+			CommandToggleUISkillTree();
+		if (s_pLocalInput->IsKeyPress(KM_TOGGLE_CMDLIST))
+			CommandToggleCmdList();
+	};
+
 	if (m_pMykoPazar != nullptr && m_pMykoPazar->PanelAcik() && m_pMykoPazar->KlavyeIsle())
+	{
+		MykoPencereTuslari();
 		return;
+	}
 
 	// Myko: pazari acik satici ayakta, tezgahin basinda durur. Ileri / geri gidemez (tus yutulur),
 	// saga / sola (A / D, ok tuslari) donebilir; tezgah da onunle doner. Kamera sag tusla ve fare
@@ -1245,6 +1264,7 @@ void CGameProcMain::ProcessLocalInput(uint32_t dwMouseFlags)
 					s_pPlayer->RotAdd(fRotY);
 			}
 		}
+		MykoPencereTuslari();
 		return;
 	}
 
@@ -4101,10 +4121,30 @@ void CGameProcMain::MsgRecv_MyInfo_PointChange(Packet& pkt)
 	}
 }
 
+bool MykoPartiUyesi(int iID)
+{
+	CGameProcMain* pMain = CGameProcedure::s_pProcMain;
+	if (pMain == nullptr || pMain->m_pUIPartyOrForce == nullptr || iID < 0)
+		return false;
+	if (CGameBase::s_pPlayer != nullptr && iID == CGameBase::s_pPlayer->IDNumber())
+		return false;
+	int iIndex = -1;
+	return pMain->m_pUIPartyOrForce->MemberInfoGetByID(iID, iIndex) != nullptr;
+}
+
 void CGameProcMain::InitUI()
 {
 	const int iW = CN3Base::s_CameraData.vp.Width;
 	const int iH = CN3Base::s_CameraData.vp.Height;
+
+	// Myko: oyun arayuzundeki yazilar mob isimlerindeki yazi tipiyle (IDS_FONT_ID) ayni.
+	// Skill, Character ve Inventory pencereleri haric (asagida kapatilip acilir).
+	const std::string szMykoFont = fmt::format_text_resource(IDS_FONT_ID);
+	struct MykoFontKapsam
+	{
+		explicit MykoFontKapsam(const std::string& sz) { CN3UIString::s_szMykoFont = sz; }
+		~MykoFontKapsam() { CN3UIString::s_szMykoFont.clear(); }
+	} mykoFontKapsam(szMykoFont);
 
 	RECT rc;
 	int iX = 0, iY = 0;
@@ -4167,9 +4207,11 @@ void CGameProcMain::InitUI()
 
 	// 다용도 UI - 상태, 기사단관리, 퀘스트, 친구 관리등...
 	m_pUIVar->Init(s_pUIMgr);
+	CN3UIString::s_szMykoFont.clear(); // Character penceresi orijinal yazi tipinde
 	m_pUIVar->LoadFromFile(pTbl->szVarious);
 	m_pUIVar->SetVisibleWithNoSound(false);
 	m_pUIVar->m_pPageState->LoadFromFile(pTbl->szState);
+	CN3UIString::s_szMykoFont = szMykoFont;
 	m_pUIVar->m_pPageState->SetVisibleWithNoSound(true);
 	m_pUIVar->m_pPageKnights->LoadFromFile(pTbl->szKnights);
 	m_pUIVar->m_pPageKnights->SetVisibleWithNoSound(false);
@@ -4283,7 +4325,9 @@ void CGameProcMain::InitUI()
 	m_pSubProcPerTrade->InitPerTradeDlg(s_pUIMgr);
 
 	m_pUIInventory->Init(s_pUIMgr);
+	CN3UIString::s_szMykoFont.clear(); // Inventory penceresi orijinal yazi tipinde
 	m_pUIInventory->LoadFromFile(pTbl->szInventory);
+	CN3UIString::s_szMykoFont = szMykoFont;
 	m_pUIInventory->SetVisibleWithNoSound(false);
 	m_pUIInventory->SetPos(465, 10);
 	m_pUIInventory->InitIconWnd(UIWND_INVENTORY);
@@ -4306,7 +4350,9 @@ void CGameProcMain::InitUI()
 	CN3UIWndBase::s_pCountableItemEdit->SetState(UI_STATE_COMMON_NONE);
 
 	m_pUISkillTreeDlg->Init(s_pUIMgr);
+	CN3UIString::s_szMykoFont.clear(); // Skill penceresi orijinal yazi tipinde
 	m_pUISkillTreeDlg->LoadFromFile(pTbl->szSkillTree);
+	CN3UIString::s_szMykoFont = szMykoFont;
 	m_pUISkillTreeDlg->SetVisibleWithNoSound(false);
 	rc = m_pUISkillTreeDlg->GetRegion();
 	m_pUISkillTreeDlg->SetPos(iW - (rc.right - rc.left), 10);

@@ -86,6 +86,8 @@ void CN3UIString::SetString_NoWordWrap(const std::string& szString)
 	m_pDFont->SetText(szString.c_str());
 }
 
+std::string CN3UIString::s_szMykoFont;
+
 void CN3UIString::SetFont(
 	const std::string& szFontName, uint32_t dwHeight, BOOL bBold, BOOL bItalic)
 {
@@ -435,6 +437,8 @@ bool CN3UIString::Load(File& file)
 		file.Read(&dwFontFlags, sizeof(dwFontFlags));   // font flag (bold, italic)
 
 		// 글꼴 지정
+		if (!s_szMykoFont.empty())
+			szFontName = s_szMykoFont; // Myko: oyundaki yazilar mob isimleriyle ayni yazi tipi
 		SetFont(szFontName, dwFontHeight, dwFontFlags & D3DFONT_BOLD, dwFontFlags & D3DFONT_ITALIC);
 	}
 #ifdef _N3TOOL

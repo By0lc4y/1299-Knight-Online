@@ -16,6 +16,11 @@ class CDFont;
 class CN3UIString : public CN3UIBase
 {
 	friend class CN3UIEdit;
+
+public:
+	// Myko: bos degilse, dosyadan yuklenen yazilarin yazi tipi bununla degistirilir (boyut / kalinlik ayni kalir)
+	static std::string s_szMykoFont;
+
 #ifdef _N3TOOL
 	friend class CPropertyView; // 툴에서 각 변수들을 접근하기 위해서
 #endif
