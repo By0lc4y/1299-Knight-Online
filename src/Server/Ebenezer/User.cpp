@@ -15635,10 +15635,7 @@ bool CUser::MykoGorebilir(const CUser* pHedef) const
 	if (m_byMykoGoz == 0 || TimeGet() >= m_fMykoGozBitis)
 		return false;
 
-	// Cat's Eyes yalniz Stealth'i, Lupine Eyes Hide'i da gorur.
-	if (m_byMykoGoz == 3 && pHedef->m_byMykoGizli != 2)
-		return false;
-
+	// Cat's Eyes / Lupine Eyes Hide'i da Stealth'i de gorur (Lupine partiye de verilir).
 	const float dx = pHedef->m_pUserData->m_curx - m_pUserData->m_curx;
 	const float dz = pHedef->m_pUserData->m_curz - m_pUserData->m_curz;
 	const float r  = static_cast<float>(m_sMykoGozMenzil);

@@ -171,6 +171,8 @@ namespace KOSkillEditor
             saveBar.Controls.Add(bRevSel);
             var bRevAll = Btn("TUM skilleri orijinale dondur", 200); bRevAll.BackColor = Color.FromArgb(110, 50, 40); bRevAll.Click += (s, e) => Restore(false);
             saveBar.Controls.Add(bRevAll);
+            var bKombo = Btn("Meslek / R kombo sureleri", 190); bKombo.Click += (s, e) => KomboOzelPenceresi();
+            saveBar.Controls.Add(bKombo);
 
             // --- grafik ---
             var chartBox = new Panel { Dock = DockStyle.Bottom, Height = 190, BackColor = GridBg };
@@ -762,6 +764,32 @@ namespace KOSkillEditor
             c.Items.AddRange(items);
             c.SelectedIndex = 0;
             return c;
+        }
+
+        // myko: meslege ozel kombo suresi (skillde 0 yazanlar icin) ve duz vurus (R) -> skill suresi
+        void KomboOzelPenceresi()
+        {
+            using (var d = new Form { Text = "Meslek / R kombo sureleri", Width = 470, Height = 330, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false })
+            {
+                var lbl = new Label { Left = 12, Top = 10, Width = 430, Height = 60, Text = "Saniye. 0 = kapali. Meslek suresi, kombo suresi 0 olan o meslegin skillerine gecer (skilden skile en az bu kadar). Duz vurus (R): R vurusundan (ya da R ile otomatik ok atisindan) sonra skill icin beklenecek sure." };
+                d.Controls.Add(lbl);
+                var kutular = new NumericUpDown[6];
+                for (int i = 1; i <= 5; i++)
+                {
+                    d.Controls.Add(new Label { Left = 12, Top = 78 + (i - 1) * 34, Width = 250, Text = SkillModel.KomboOzelAdlari[i] });
+                    kutular[i] = new NumericUpDown { Left = 270, Top = 75 + (i - 1) * 34, Width = 90, Minimum = 0, Maximum = 10, DecimalPlaces = 2, Increment = 0.05m, Value = Math.Min(10m, _m.KomboOzelMs[i] / 1000m) };
+                    d.Controls.Add(kutular[i]);
+                }
+                var bOk = new Button { Text = "Kaydet", Left = 270, Top = 250, Width = 90, DialogResult = DialogResult.OK };
+                var bNo = new Button { Text = "Vazgec", Left = 365, Top = 250, Width = 80, DialogResult = DialogResult.Cancel };
+                d.Controls.Add(bOk); d.Controls.Add(bNo);
+                d.AcceptButton = bOk; d.CancelButton = bNo;
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                var ms = new int[6];
+                for (int i = 1; i <= 5; i++) ms[i] = (int)Math.Round(kutular[i].Value * 1000m);
+                try { MessageBox.Show(this, _m.SaveKomboOzel(ms), "Kombo sureleri"); }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            }
         }
 
         static Button Btn(string t, int w)

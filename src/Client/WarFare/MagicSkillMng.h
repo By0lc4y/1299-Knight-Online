@@ -70,6 +70,9 @@ public:
 	float m_fMykoSkillAnimTime = 0.0f;  // o animasyon baslayali gecen sure
 	int m_iMykoPrevAniCount    = 1;     // onceki karede siradaki hareket sayisi (son hareketin bittigini anlamak icin)
 	float m_fMykoFailMsgTime   = -10.0f;
+	float m_fMykoSonSkill      = -100.0f; // son sinif skilinin cikis zamani (meslek / skill kombo suresi icin)
+	float m_fMykoKomboMesaj    = -10.0f;  // "Skill failed" yazisi tusa basili tutunca sel olmasin
+	static float s_fMykoSonR;             // son duz vurus (R) zamani
 	bool m_bMykoGeciciRet      = false; // son MsgSend_MagicProcess sadece bekleme / animasyon yuzunden reddedildi
 	bool m_bMykoReleaseGated   = false; // birakma animasyonu gizli beklemeli bir skillin mi (otomatik ok atisi degil)
 
@@ -166,6 +169,10 @@ public:
 	static bool MykoIsMeleeSkill(const __TABLE_UPC_SKILL* pSkill);
 	// bu skilin kombo suresi (sn): skill editorunde skille ozel, yoksa 0.8
 	static float MykoComboSec(const __TABLE_UPC_SKILL* pSkill);
+	// MYKO_SKILL_GECIKME ozel satirlari: 1 warrior, 2 rogue, 3 mage, 4 priest meslek kombo suresi, 5 duz vurus (R)
+	static int MykoMeslek(const __TABLE_UPC_SKILL* pSkill);
+	static int MykoOzelMs(uint32_t dwKey);
+	void MykoKomboMesaj();
 	void MykoComboFail(__TABLE_UPC_SKILL* pSkill);
 	// myko: R / W / S / yere sol tik: yakin dovus skill animasyonunu keser, kombo acilir.
 	void MykoComboCancel();

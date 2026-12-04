@@ -362,6 +362,21 @@ void CMagicProcess::MagicPacket(char* pBuf)
 			{
 				int total_magic_damage = 0;
 
+				// Myko: Blood Drain / Vampiric Touch mob'a: hasari AIServer verir, emilen HP burada kullaniciya
+				if (tid >= NPC_BAND && pMagic->Type1 == 3)
+				{
+					model::MagicType3* pEmme = m_pMain->m_MagicType3TableMap.GetData(magicid);
+					CNpc* pEmNpc             = m_pMain->m_NpcMap.GetData(tid);
+					if (pEmme != nullptr && pEmme->DirectType == 9 && pEmme->FirstDamage > 0 && pEmNpc != nullptr
+						&& pEmNpc->m_NpcState != NPC_DEAD)
+					{
+						const int hp     = pEmNpc->m_iHP > 0 ? pEmNpc->m_iHP : pEmNpc->m_iMaxHP;
+						const int emilen = std::clamp(hp * pEmme->FirstDamage / 100, 0, 30000);
+						if (emilen > 0)
+							m_pSrcUser->HpChange(emilen);
+					}
+				}
+
 				SetByte(sendBuffer, AG_MAGIC_ATTACK_REQ, sendIndex);
 				SetShort(sendBuffer, sid, sendIndex);
 				SetByte(sendBuffer, command, sendIndex);
@@ -1567,6 +1582,17 @@ void CMagicProcess::ExecuteType3(int magicid, int sid, int tid, int data1, int /
 			else if (pType->DirectType == 4)
 				pTUser->ItemWoreOut(
 					DURABILITY_TYPE_DEFENCE, -damage); // Reduce Slot Item Durability
+			// Myko: Blood Drain / Vampiric Touch: hedefin o anki HP'sinin FirstDamage %'sini emer
+			else if (pType->DirectType == 9 && pType->FirstDamage > 0 && !bFlag && m_pSrcUser != nullptr)
+			{
+				const int emilen = pTUser->m_pUserData->m_sHp * pType->FirstDamage / 100;
+				if (emilen > 0)
+				{
+					pTUser->HpChange(-emilen);
+					m_pSrcUser->HpChange(emilen);
+					m_pSrcUser->SendTargetHP(0, userId, -emilen);
+				}
+			}
 		}
 		// Durational Spells! Remember, durational spells only involve HPs.
 		else if (pType->Duration != 0)
@@ -2897,9 +2923,34 @@ void CMagicProcess::ExecuteType9(int magicid, int sid, int tid, int data1, int d
 			break;
 
 		case 3:
-		case 4:
 			m_pSrcUser->MykoGozAc(pType->StateChange, pType->Duration, pType->Radius);
 			break;
+
+		case 4:
+		{
+			// Lupine Eyes: kullanan ve yakindaki (50 m) parti uyeleri
+			m_pSrcUser->MykoGozAc(pType->StateChange, pType->Duration, pType->Radius);
+			if (m_pSrcUser->m_sPartyIndex != -1)
+			{
+				_PARTY_GROUP* pParty = m_pMain->m_PartyMap.GetData(m_pSrcUser->m_sPartyIndex);
+				for (int i = 0; pParty != nullptr && i < MAX_PARTY_SIZE; i++)
+				{
+					const int userId = pParty->userSocketIds[i];
+					if (userId < 0 || userId == sid)
+						continue;
+					auto pUser = m_pMain->GetUserPtr(userId);
+					if (pUser == nullptr || pUser->m_bResHpType == USER_DEAD
+						|| pUser->m_pUserData->m_bZone != m_pSrcUser->m_pUserData->m_bZone)
+						continue;
+					const float dx = pUser->m_pUserData->m_curx - m_pSrcUser->m_pUserData->m_curx;
+					const float dz = pUser->m_pUserData->m_curz - m_pSrcUser->m_pUserData->m_curz;
+					if (dx * dx + dz * dz > 50.0f * 50.0f)
+						continue;
+					pUser->MykoGozAc(pType->StateChange, pType->Duration, pType->Radius);
+				}
+			}
+			break;
+		}
 
 		case 5:
 		{

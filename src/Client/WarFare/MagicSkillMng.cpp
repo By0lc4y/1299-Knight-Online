@@ -777,6 +777,16 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 	//  - skill animasyonu bitmeden yeni skill yok (R / W / S / yere sol tik animasyonu keser = kombo)
 	//  - kombo ile kesildiyse ve bir onceki yakin dovus skilinden bu skilin kombo suresi (normal 0.8 sn) gecmediyse:
 	//    animasyon oynar, 0.2 sn sonra kesilir, "Skill failed"; sure bastan sayilir.
+	// myko: duz vurus (R) kombo suresi: R vurusundan sonra bu sure gecmeden skill kullanilamaz (5 numarali satir)
+	if (MykoIsGatedSkill(pSkill))
+	{
+		const int iRMs = MykoOzelMs(5);
+		if (iRMs > 0 && CN3Base::TimeGet() - s_fMykoSonR < iRMs / 1000.0f)
+		{
+			MykoKomboMesaj();
+			return false;
+		}
+	}
 	if (MykoIsMeleeSkill(pSkill))
 	{
 		if (MykoSkillAnimPlaying())
@@ -789,6 +799,13 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 			MykoComboFail(pSkill);
 			return false;
 		}
+	}
+	else if (MykoIsGatedSkill(pSkill) && CN3Base::TimeGet() - m_fMykoSonSkill < MykoComboSec(pSkill))
+	{
+		// myko: ok / buyu / alan skilleri: bir onceki skilden bu skilin kombo suresi gecmeden kullanilamaz
+		// (skill editorunde skille ya da meslege ozel; ayarlanmadiysa sinir yok)
+		MykoKomboMesaj();
+		return false;
 	}
 	else if (MykoSkillAnimPlaying() && MykoDengeAl(MykoDenge::C_OTO_OK_SKILL_BEKLER) >= 0.5)
 	{
@@ -1186,16 +1203,67 @@ bool CMagicSkillMng::MykoIsMeleeSkill(const __TABLE_UPC_SKILL* pSkill)
 	return pSkill->dw1stTableType == 1 || pSkill->dw2ndTableType == 1;
 }
 
+float CMagicSkillMng::s_fMykoSonR = -100.0f;
+
+int CMagicSkillMng::MykoOzelMs(uint32_t dwKey)
+{
+	auto it = s_MykoSkillDelayMs.find(dwKey);
+	return it != s_MykoSkillDelayMs.end() ? it->second : 0;
+}
+
+int CMagicSkillMng::MykoMeslek(const __TABLE_UPC_SKILL* pSkill)
+{
+	if (pSkill == nullptr)
+		return 0;
+	switch (static_cast<int>(pSkill->dwID / 1000) % 100)
+	{
+		case 1:
+		case 5:
+		case 6:
+			return 1; // warrior
+		case 2:
+		case 7:
+		case 8:
+			return 2; // rogue
+		case 3:
+		case 9:
+		case 10:
+			return 3; // mage
+		case 4:
+		case 11:
+		case 12:
+			return 4; // priest
+		default:
+			return 0;
+	}
+}
+
+// Kombo suresi (sn): skille ozel > meslege ozel (skill editoru "Meslek kombo sureleri") > yakin dovusta 0.8, digerlerinde 0
 float CMagicSkillMng::MykoComboSec(const __TABLE_UPC_SKILL* pSkill)
 {
-	int ms = s_iMykoSkillDelayMs;
+	int ms = 0;
 	if (pSkill != nullptr)
 	{
-		auto it = s_MykoSkillDelayMs.find(pSkill->dwID);
-		if (it != s_MykoSkillDelayMs.end() && it->second > 0)
-			ms = it->second;
+		ms = MykoOzelMs(pSkill->dwID);
+		if (ms <= 0)
+		{
+			const int iMeslek = MykoMeslek(pSkill);
+			if (iMeslek > 0)
+				ms = MykoOzelMs(static_cast<uint32_t>(iMeslek));
+		}
 	}
+	if (ms <= 0)
+		ms = MykoIsMeleeSkill(pSkill) ? s_iMykoSkillDelayMs : 0;
 	return std::clamp(ms, 0, 10000) / 1000.0f;
+}
+
+void CMagicSkillMng::MykoKomboMesaj()
+{
+	const float fSimdi = CN3Base::TimeGet();
+	if (fSimdi - m_fMykoKomboMesaj < 0.5f)
+		return;
+	m_fMykoKomboMesaj = fSimdi;
+	m_pGameProcMain->MsgOutput("Skill failed", 0xffff4040);
 }
 
 // Kombo acikken erken basilan yakin dovus skili: hareket oynar, 0.2 sn sonra kesilir (Tick), sunucuya gitmez.
@@ -1236,6 +1304,10 @@ void CMagicSkillMng::MykoComboCancel()
 void CMagicSkillMng::SetSkillCooldown(__TABLE_UPC_SKILL* pSkill)
 {
 	// myko: skill cikti. Sonraki skill icin gizli bekleme ve (yakin dovus skillinde) kombo animasyonu suresi.
+	if (MykoIsGatedSkill(pSkill))
+		m_fMykoSonSkill = CN3Base::TimeGet();
+	else if (MykoMeslek(pSkill) == 2 && (pSkill->dwID % 1000 == 3 || pSkill->dwID % 1000 == 9))
+		s_fMykoSonR = CN3Base::TimeGet(); // R ile otomatik ok / mizrak atisi da duz vurus sayilir
 	if (MykoIsMeleeSkill(pSkill))
 	{
 		// yakin dovus skilli cikti: kombo hareketleri (AnimationAdd) gercekten bitene kadar yeni skill yok (Tick)

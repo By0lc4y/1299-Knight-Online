@@ -360,6 +360,21 @@ void CMagicProcess::ExecuteType3(int magicid, int tid, int data1, int data2, int
 		else if (pType->DirectType == 2 || pType->DirectType == 3)
 			pNpc->MSpChange(
 				pType->DirectType, pType->FirstDamage); // Change the SP or the MP of the target.
+		// Myko: Blood Drain / Vampiric Touch: mob'un o anki HP'sinin FirstDamage %'si (emilen HP'yi Ebenezer verir)
+		else if (pType->DirectType == 9 && pType->FirstDamage > 0)
+		{
+			damage = std::clamp(pNpc->m_iHP * pType->FirstDamage / 100, 1, 30000);
+			if (!pNpc->SetDamage(magicid, damage, m_pSrcUser->m_strUserID, m_pSrcUser->m_iUserId + USER_BAND))
+			{
+				pNpc->SendExpToUserList();
+				pNpc->SendDead();
+				m_pSrcUser->SendAttackSuccess(tid, MAGIC_ATTACK_TARGET_DEAD, damage, pNpc->m_iHP, MAGIC_ATTACK);
+			}
+			else
+			{
+				m_pSrcUser->SendAttackSuccess(tid, ATTACK_SUCCESS, damage, pNpc->m_iHP, MAGIC_ATTACK);
+			}
+		}
 	}
 	// Durational Spells! Remember, durational spells only involve HPs.
 	else if (pType->Duration != 0)
