@@ -62,6 +62,7 @@ public:
 
 	// Myko GM komutlari
 	void RecvMykoSummon(char* pBuf);
+	void RecvMykoZoneTemizle(char* pBuf);
 	void RecvMykoDropRoll(char* pBuf);
 };
 

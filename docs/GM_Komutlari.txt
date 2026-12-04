@@ -293,3 +293,24 @@ NASIL YAZILIR
 
 NOT
 GM karakterler hız hilesi kontrolünden muaftır. Normal oyuncular hız hilesi yaparsa otomatik yasaklanır.
+
+
+--- OTOMATİK ETKİNLİKLER (sunucu klasöründeki gameserver.ini, [MYKO] bölümü) ---
+
+Değiştirdikten sonra oyunda "+ayar_yenile" yazman ya da sunucuyu yeniden başlatman yeterli.
+Satır yoksa aşağıdaki varsayılanlar geçerlidir.
+
+SAVAS_OTOMATIK=1        Lunar savaşı kendiliğinden açılsın mı (0 = kapalı, sadece +openwar)
+SAVAS_GUNLERI=6         Hangi günler (0 Pazar, 1 Pazartesi ... 6 Cumartesi). Birden çok: 3,6
+SAVAS_SAAT=21           Başlama saati
+SAVAS_DAKIKA=0          Başlama dakikası (10 dakika önce duyuru yapılır)
+SAVAS_SURE_DK=60        Savaş kaç dakika sürsün. Süre dolunca daha az ölen ırk kazanır.
+SAVAS_ODUL_NP=300       Kazanan ırktan savaş bölgesinde / düşman ülkesinde olanlara ulusal puan
+SAVAS_ODUL_GOLD=500000  Aynı kişilere gold
+
+FT_ACIK=1               Forgotten Temple açık mı (saatler MONSTER_CHALLENGE tablosundan: 6, 12, 20)
+FT_GIRIS_DK=10          Açıldıktan sonra kaç dakika giriş yapılabilir (Moradon'daki görevliden)
+FT_BITIS_DK=5           Son dalgadan kaç dakika sonra biter
+FT_DALGA_MAX_MOB=15     Bir dalgada en fazla kaç mob (1-20)
+FT_ODUL_GOLD=300000     Sonunda içeride hayatta kalanlara gold
+FT_ODUL_EXP=0           ve exp

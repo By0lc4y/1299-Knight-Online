@@ -85,9 +85,13 @@ public:
 	NpcMap _npcMap;
 
 	// Myko: +mr icin bos mob yuvalari (bkz. CreateMykoSummonPool)
-	static constexpr int MYKO_SUMMON_POOL_SIZE = 100;
+	static constexpr int MYKO_SUMMON_POOL_SIZE = 200; // GM +mr ve Forgotten Temple dalgalari
 	std::vector<CNpc*> _mykoSummonPool;
 	CNpc* GetFreeMykoSummonSlot();
+	const std::vector<CNpc*>& MykoSummonPool() const
+	{
+		return _mykoSummonPool;
+	}
 	NpcTableMap _monTableMap;
 	NpcTableMap _npcTableMap;
 	NpcThreadArray _npcThreads;

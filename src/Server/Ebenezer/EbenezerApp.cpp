@@ -394,6 +394,10 @@ bool EbenezerApp::OnStart()
 		return false;
 	}
 
+	spdlog::info("EbenezerApp::OnStart: loading MAGIC_TYPE9 table");
+	if (!LoadMagicType9())
+		spdlog::error("EbenezerApp::OnStart: failed to cache MAGIC_TYPE9 table (rogue gizlilik kapali)");
+
 	spdlog::info("EbenezerApp::OnStart: loading COEFFICIENT table");
 	if (!LoadCoefficientTable())
 	{
@@ -1137,6 +1141,19 @@ bool EbenezerApp::LoadMagicType8()
 	return true;
 }
 
+// Myko: rogue gizlilik skilleri (Stealth / Hide / Cat's Eyes / Lupine Eyes / Secrecy)
+bool EbenezerApp::LoadMagicType9()
+{
+	recordset_loader::STLMap loader(m_MagicType9TableMap);
+	if (!loader.Load_AllowEmpty())
+	{
+		spdlog::error("EbenezerApp::LoadMagicType9: load failed - {}", loader.GetError().Message);
+		return false;
+	}
+
+	return true;
+}
+
 bool EbenezerApp::LoadCoefficientTable()
 {
 	recordset_loader::STLMap loader(m_CoefficientTableMap);
@@ -1222,6 +1239,7 @@ void EbenezerApp::LoadMykoSettings(CIni& iniFile)
 	}
 	m_nMykoArrowSpeed = std::clamp(okHizi, 25, 400);
 	m_nMykoCastTime   = std::clamp(iniFile.GetInt("MYKO", "CAST_SURESI", 200), 25, 400);
+	MykoGm::LoadEtkinlikAyarlari(iniFile);
 
 	spdlog::info("EbenezerApp::LoadMykoSettings: saldiri hizi genel={} warrior={} rogue={} "
 				 "mage={} priest={}",
@@ -2494,6 +2512,14 @@ void EbenezerApp::BattleZoneOpenTimer()
 					m_bVictory = 0;
 				}
 			}
+			// Myko: ulusal savasta anit / kale ile kazanan cikmadiysa daha az olen irk kazanir.
+			else if (m_byOldBattleOpen == NATION_BATTLE && m_bVictory == 0)
+			{
+				if (m_sKarusDead > m_sElmoradDead)
+					m_bVictory = NATION_ELMORAD;
+				else if (m_sKarusDead < m_sElmoradDead)
+					m_bVictory = NATION_KARUS;
+			}
 
 			if (m_bVictory == 0)
 			{
@@ -2508,6 +2534,7 @@ void EbenezerApp::BattleZoneOpenTimer()
 
 				Announcement(DECLARE_WINNER, m_bVictory);
 				Announcement(DECLARE_LOSER, loser_nation);
+				MykoGm::SavasOdulu(this, m_bVictory); // Myko: savasa katilan kazananlara odul
 			}
 			spdlog::debug(
 				"EbenezerApp::BattleZoneOpenTimer: War ended, stage 1: m_bVictory={}", m_bVictory);
@@ -3604,6 +3631,9 @@ void EbenezerApp::SendSMQHeartbeat()
 void EbenezerApp::GameTimeTick()
 {
 	UpdateGameTime();
+
+	// Myko: otomatik Lunar savasi + Forgotten Temple zamanlayicisi
+	MykoGm::EtkinlikTick(this);
 
 	// Myko: denge editorunde kaydedilen degerler sunucuyu kapatmadan gecerli olur (6 sn'de bir okunur).
 	// Oyun istemcisine giden bir deger (zamanlama) degistiyse oyundaki herkese yeniden gonderilir.

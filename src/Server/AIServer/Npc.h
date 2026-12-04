@@ -458,6 +458,8 @@ public:
 	// Npc Thread체크 타임...
 	double m_fDelayTime;
 	double m_fMykoTaramaZamani = 0.0; // Myko: kule menzil taramasi (saniyede bir)
+	double m_fMykoTauntBitis   = 0.0; // Myko: Binding / Provoke bitis zamani
+	int m_iMykoTauntUid        = -1;  // Myko: mobu uzerine ceken oyuncu (user id)
 
 	uint8_t m_byType;
 	// NPC 재생시간
@@ -555,6 +557,8 @@ public:
 	bool SetHMagicDamage(int nDamage);                                  // Npc의 데미지 계산..
 	int GetDefense();                                                   // Npc의 방어값..
 	void ChangeTarget(int nAttackType, CUser* pUser);
+	void MykoUzerineCek(CUser* pUser, int iSure); // Myko: Binding / Provoke
+	void MykoUyut(int iSure);                     // Myko: Sleep Wing / Sleep Carpet
 	void ChangeNTarget(CNpc* pNpc);
 	int GetFinalDamage(CUser* pUser, int type = 1);
 	// Myko: denge editorundeki kurallara gore bu NPC bu saldirgandan hasar alamaz mi

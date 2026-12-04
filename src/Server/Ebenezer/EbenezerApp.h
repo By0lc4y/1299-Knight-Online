@@ -45,6 +45,7 @@ using MagicType4TableMap     = CSTLMap<model::MagicType4>;
 using MagicType5TableMap     = CSTLMap<model::MagicType5>;
 using MagicType7TableMap     = CSTLMap<model::MagicType7>;
 using MagicType8TableMap     = CSTLMap<model::MagicType8>;
+using MagicType9TableMap     = CSTLMap<model::MagicType9>;
 using NpcMap                 = CSTLMap<CNpc>;
 using AISocketMap            = std::unordered_map<int, std::shared_ptr<TcpClientSocket>>;
 using PartyMap               = CSTLMap<_PARTY_GROUP>;
@@ -140,6 +141,7 @@ public:
 	void AliveUserCheck();
 	void WithdrawUserOut();
 	bool LoadMagicType8();
+	bool LoadMagicType9();
 	bool LoadMagicType4();
 	bool LoadMagicType5();
 	bool LoadMagicType7();
@@ -253,6 +255,7 @@ public:
 	MagicType5TableMap m_MagicType5TableMap;
 	MagicType7TableMap m_MagicType7TableMap;
 	MagicType8TableMap m_MagicType8TableMap;
+	MagicType9TableMap m_MagicType9TableMap;
 	CoefficientTableMap m_CoefficientTableMap; // 공식 계산 계수데이타 테이블
 	LevelUpTableArray m_LevelUpTableArray;
 	PartyMap m_PartyMap;

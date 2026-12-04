@@ -109,6 +109,10 @@ public:
 	std::string m_szMykoLastGmCmd; // son yazilan + komutu
 	bool m_bMykoFareBasili    = false; // OnMouseLbtnDown icinde: kombo iptali yapilmaz
 	bool m_bMykoTicaretReddet = false; // /forbidtrade: gelen ticaret isteklerini otomatik reddet
+	int m_iMykoGoz            = 0;     // Myko: Cat's Eyes (3) / Lupine Eyes (4) aktif
+	int m_iMykoGozMenzil      = 0;     // Myko: goz skilinin menzili (metre)
+	void MykoGizlilikGuncelle(class CPlayerBase* pBPC);
+	void MykoGizlilikTick();
 
 	// Myko ticaret / pazar (denge editoru > 08 Ticaret ve pazar)
 	void MykoTicaretIste(class CPlayerOther* pOPC, bool bMesajVer);

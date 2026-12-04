@@ -12,6 +12,7 @@
 #include <db-library/utils.h>
 #include <nanodbc/nanodbc.h>
 
+#include <shared/DateTime.h>
 #include <shared/packets.h>
 #include <shared/StringUtils.h>
 #include <spdlog/spdlog.h>
@@ -1617,6 +1618,457 @@ const Komut* Bul(std::string_view text)
 // Disariya acik fonksiyonlar
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Etkinlikler: otomatik Lunar savasi + Forgotten Temple (bastan yazildi)
+// ---------------------------------------------------------------------------
+//
+// Lunar savasi (bolge 101): [MYKO] SAVAS_OTOMATIK=1 ise SAVAS_GUNLERI (0 Pazar .. 6 Cumartesi,
+// virgulle) gunlerinde SAVAS_SAAT:SAVAS_DAKIKA'da acilir, SAVAS_SURE_DK dakika surer. 10 dk once
+// duyurulur. Anit / kale ile kazanan cikmadiysa daha az olen irk kazanir. Kazanan irktan savas
+// bolgesinde ya da dusman ulkesinde olanlar SAVAS_ODUL_NP ulusal puan + SAVAS_ODUL_GOLD alir.
+//
+// Forgotten Temple (bolge 55): MONSTER_CHALLENGE tablosundaki saatlerde (bStartTime1..3, 24+ =
+// kapali) giris acilir, Moradon'daki NPC'nin mevcut gorevi (CHECK_MONSTER_CHALLENGE_TIME) ile
+// girilir. FT_GIRIS_DK dakika sonra giris kapanir ve MONSTER_CHALLENGE_SUMMON_LIST'teki dalgalar
+// sTime saniyelerinde dogar. Son dalgadan FT_BITIS_DK dakika sonra biter: icerde sag kalanlar
+// FT_ODUL_GOLD + FT_ODUL_EXP alir, herkes Moradon'a doner, kalan moblar silinir.
+
+namespace
+{
+struct EtkinlikAyar
+{
+	bool SavasOto      = true;
+	std::vector<int> SavasGunleri { 6 };
+	int SavasSaat      = 21;
+	int SavasDakika    = 0;
+	int SavasSureDk    = 60;
+	int SavasOdulNp    = 300;
+	int SavasOdulGold  = 500000;
+
+	bool FtAcik        = true;
+	int FtGirisDk      = 10;
+	int FtBitisDk      = 5;
+	int FtOdulGold     = 300000;
+	int FtOdulExp      = 0;
+	int FtMaxMob       = 15;
+};
+
+struct FtSeviye
+{
+	int Tur = 0; // 1..3 (MONSTER_CHALLENGE sIndex + 1)
+	int Saatler[3] {};
+	int MinLv = 0, MaxLv = 0;
+};
+
+struct FtDalga
+{
+	int Tur = 0, Asama = 0, Zaman = 0, Mob = 0, Adet = 0, X = 0, Z = 0, Menzil = 0;
+};
+
+EtkinlikAyar s_ayar;
+std::mutex s_etkinlikLock;
+
+bool s_ftYuklendi = false;
+std::vector<FtSeviye> s_ftSeviyeler;
+std::vector<FtDalga> s_ftDalgalar;
+
+// Savas durumu
+int s_savasDuyuruAnahtar = -1;
+int s_savasAcilisAnahtar = -1;
+bool s_savasOtoAcik      = false;
+time_t s_savasBitis      = 0;
+
+// FT durumu: 0 kapali, 1 giris acik, 2 dalgalar
+int s_ftFaz              = 0;
+int s_ftTur              = 0;
+int s_ftAcilisAnahtar    = -1;
+time_t s_ftFazBaslangic  = 0;
+size_t s_ftSiradakiDalga = 0;
+time_t s_ftBitis         = 0;
+std::vector<FtDalga> s_ftAktifDalgalar;
+
+constexpr int ZONE_FT = 55;
+
+std::vector<int> GunListesi(const std::string& s)
+{
+	std::vector<int> gunler;
+	std::string parca;
+	for (char ch : s + ",")
+	{
+		if (ch == ',' || ch == ' ' || ch == ';')
+		{
+			if (!parca.empty())
+			{
+				try
+				{
+					int g = std::stoi(parca);
+					if (g >= 0 && g <= 6)
+						gunler.push_back(g);
+				}
+				catch (...)
+				{
+				}
+				parca.clear();
+			}
+		}
+		else
+		{
+			parca += ch;
+		}
+	}
+
+	return gunler;
+}
+
+void FtTablolariYukle()
+{
+	s_ftYuklendi = true;
+	s_ftSeviyeler.clear();
+	s_ftDalgalar.clear();
+
+	try
+	{
+		auto conn = Baglanti();
+		if (conn == nullptr)
+			return;
+
+		{
+			nanodbc::statement stmt = conn->CreateStatement(
+				"SELECT sIndex, bStartTime1, bStartTime2, bStartTime3, bLevelMin, bLevelMax "
+				"FROM MONSTER_CHALLENGE");
+			nanodbc::result res = stmt.execute();
+			while (res.next())
+			{
+				FtSeviye sv;
+				sv.Tur        = res.get<int>(0, 0) + 1;
+				sv.Saatler[0] = res.get<int>(1, 99);
+				sv.Saatler[1] = res.get<int>(2, 99);
+				sv.Saatler[2] = res.get<int>(3, 99);
+				sv.MinLv      = res.get<int>(4, 0);
+				sv.MaxLv      = res.get<int>(5, 0);
+				s_ftSeviyeler.push_back(sv);
+			}
+		}
+
+		{
+			nanodbc::statement stmt = conn->CreateStatement(
+				"SELECT bLevel, bStage, sTime, sSid, sCount, sPosX, sPosZ, bRange "
+				"FROM MONSTER_CHALLENGE_SUMMON_LIST ORDER BY bLevel, sTime, bStage");
+			nanodbc::result res = stmt.execute();
+			while (res.next())
+			{
+				FtDalga d;
+				d.Tur    = res.get<int>(0, 0);
+				d.Asama  = res.get<int>(1, 0);
+				d.Zaman  = res.get<int>(2, 0);
+				d.Mob    = res.get<int>(3, 0);
+				d.Adet   = res.get<int>(4, 0);
+				d.X      = res.get<int>(5, 0);
+				d.Z      = res.get<int>(6, 0);
+				d.Menzil = res.get<int>(7, 0);
+				if (d.Mob > 0 && d.Adet > 0)
+					s_ftDalgalar.push_back(d);
+			}
+		}
+	}
+	catch (const nanodbc::database_error& err)
+	{
+		db::utils::LogDatabaseError(err, "MykoGm::FtTablolariYukle");
+	}
+	catch (const std::exception& ex)
+	{
+		spdlog::error("MykoGm::FtTablolariYukle: {}", ex.what());
+	}
+
+	spdlog::info("MykoGm: Forgotten Temple {} seviye, {} dalga yuklendi", s_ftSeviyeler.size(),
+		s_ftDalgalar.size());
+}
+
+void MobCagir(EbenezerApp* main, int zone, int mob, int adet, float x, float z)
+{
+	char sendBuffer[64] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, AG_MYKO_SUMMON, sendIndex);
+	SetShort(sendBuffer, -1, sendIndex); // GM yok: sonuc kimseye gitmez
+	SetShort(sendBuffer, static_cast<int16_t>(mob), sendIndex);
+	SetShort(sendBuffer, static_cast<int16_t>(zone), sendIndex);
+	SetFloat(sendBuffer, x, sendIndex);
+	SetFloat(sendBuffer, z, sendIndex);
+	SetByte(sendBuffer, static_cast<uint8_t>(std::clamp(adet, 1, 20)), sendIndex);
+	main->Send_AIServer(zone, sendBuffer, sendIndex);
+}
+
+void BolgeMoblariniSil(EbenezerApp* main, int zone)
+{
+	char sendBuffer[16] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, AG_MYKO_ZONE_TEMIZLE, sendIndex);
+	SetShort(sendBuffer, static_cast<int16_t>(zone), sendIndex);
+	main->Send_AIServer(zone, sendBuffer, sendIndex);
+}
+
+std::vector<std::shared_ptr<CUser>> BolgedekiOyuncular(EbenezerApp* main, int zone)
+{
+	std::vector<std::shared_ptr<CUser>> liste;
+	int socketCount = main->GetUserSocketCount();
+	for (int i = 0; i < socketCount; i++)
+	{
+		auto pUser = main->GetUserPtrUnchecked(i);
+		if (pUser != nullptr && pUser->GetState() == CONNECTION_STATE_GAMESTART
+			&& pUser->m_pUserData->m_bZone == zone)
+			liste.push_back(pUser);
+	}
+
+	return liste;
+}
+
+void SavasTick(EbenezerApp* main, const DateTime& now, time_t simdi)
+{
+	const int gun      = now.GetDayOfWeek();
+	const int dakika   = now.GetHour() * 60 + now.GetMinute();
+	const int baslangic = s_ayar.SavasSaat * 60 + s_ayar.SavasDakika;
+	const int anahtar  = now.GetYear() * 1000 + now.GetMonth() * 40 + now.GetDay();
+
+	const bool bugun   = std::find(s_ayar.SavasGunleri.begin(), s_ayar.SavasGunleri.end(), gun)
+					   != s_ayar.SavasGunleri.end();
+
+	if (s_ayar.SavasOto && bugun && main->m_byBattleOpen == NO_BATTLE && main->m_byBanishFlag == 0)
+	{
+		if (dakika == baslangic - 10 && s_savasDuyuruAnahtar != anahtar)
+		{
+			s_savasDuyuruAnahtar = anahtar;
+			HerkeseYaz(main, "[SAVAS] Lunar savasi 10 dakika sonra basliyor! Ulke kapisindan savas "
+							 "bolgesine gecebilirsiniz.");
+		}
+
+		if (dakika >= baslangic && dakika < baslangic + 5 && s_savasAcilisAnahtar != anahtar
+			&& main->GetZoneIndex(ZONE_BATTLE) >= 0)
+		{
+			s_savasAcilisAnahtar = anahtar;
+			main->m_sKarusDead   = 0;
+			main->m_sElmoradDead = 0;
+			main->BattleZoneOpen(BATTLEZONE_OPEN);
+			s_savasOtoAcik = true;
+			s_savasBitis   = simdi + static_cast<time_t>(std::max(10, s_ayar.SavasSureDk)) * 60;
+			HerkeseYaz(main, fmt::format("[SAVAS] Lunar savasi basladi! {} dakika surecek.",
+								 std::max(10, s_ayar.SavasSureDk)));
+		}
+	}
+
+	if (s_savasOtoAcik)
+	{
+		if (main->m_byBattleOpen != NATION_BATTLE || main->m_byBanishFlag != 0)
+		{
+			s_savasOtoAcik = false; // GM kapatti ya da kazanan cikti
+		}
+		else if (simdi >= s_savasBitis)
+		{
+			s_savasOtoAcik       = false;
+			main->m_byBanishFlag = 1; // normal kapanis: kazanan ilani -> herkes ulkesine
+			HerkeseYaz(main, "[SAVAS] Savas suresi doldu, kazanan ilan ediliyor...");
+		}
+	}
+}
+
+void FtBitir(EbenezerApp* main, bool odul)
+{
+	auto oyuncular = BolgedekiOyuncular(main, ZONE_FT);
+	for (auto& pUser : oyuncular)
+	{
+		if (odul && pUser->m_bResHpType != USER_DEAD && pUser->m_pUserData->m_sHp > 0)
+		{
+			if (s_ayar.FtOdulGold > 0)
+				pUser->GoldGain(s_ayar.FtOdulGold);
+			if (s_ayar.FtOdulExp > 0)
+				pUser->ExpChange(s_ayar.FtOdulExp);
+			Mesaj(pUser.get(), fmt::format("Forgotten Temple tamamlandi! Odul: {} gold{}",
+								   s_ayar.FtOdulGold,
+								   s_ayar.FtOdulExp > 0 ? fmt::format(", {} exp", s_ayar.FtOdulExp)
+														: std::string()));
+		}
+
+		pUser->ZoneChange(ZONE_MORADON, 262.0f, 300.0f);
+	}
+
+	BolgeMoblariniSil(main, ZONE_FT);
+
+	s_ftFaz                             = 0;
+	s_ftTur                             = 0;
+	s_ftAktifDalgalar.clear();
+	main->_monsterChallengeActiveType   = 0;
+	main->_monsterChallengeState        = 0;
+	main->_monsterChallengePlayerCount  = 0;
+	HerkeseYaz(main, "[ETKINLIK] Forgotten Temple sona erdi.");
+}
+
+void FtTick(EbenezerApp* main, const DateTime& now, time_t simdi)
+{
+	if (!s_ftYuklendi)
+		FtTablolariYukle();
+
+	if (!s_ayar.FtAcik || main->GetZoneIndex(ZONE_FT) < 0)
+		return;
+
+	main->_monsterChallengePlayerCount = static_cast<int16_t>(BolgedekiOyuncular(main, ZONE_FT).size());
+
+	if (s_ftFaz == 0)
+	{
+		if (now.GetMinute() != 0)
+			return;
+
+		const int anahtar = (now.GetYear() * 1000 + now.GetMonth() * 40 + now.GetDay()) * 100
+							+ now.GetHour();
+		if (s_ftAcilisAnahtar == anahtar)
+			return;
+
+		for (const FtSeviye& sv : s_ftSeviyeler)
+		{
+			bool saat = false;
+			for (int h : sv.Saatler)
+				saat = saat || (h == now.GetHour());
+			if (!saat)
+				continue;
+
+			s_ftAcilisAnahtar = anahtar;
+			s_ftFaz           = 1;
+			s_ftTur           = sv.Tur;
+			s_ftFazBaslangic  = simdi;
+			s_ftSiradakiDalga = 0;
+			s_ftAktifDalgalar.clear();
+			for (const FtDalga& d : s_ftDalgalar)
+			{
+				if (d.Tur == sv.Tur)
+					s_ftAktifDalgalar.push_back(d);
+			}
+
+			main->_monsterChallengeActiveType = static_cast<uint8_t>(sv.Tur);
+			main->_monsterChallengeState      = 1;
+			HerkeseYaz(main, fmt::format("[ETKINLIK] Forgotten Temple acildi (seviye {}-{}). "
+										 "{} dakika icinde Moradon'daki gorevliden girebilirsiniz.",
+								 sv.MinLv, sv.MaxLv, s_ayar.FtGirisDk));
+			break;
+		}
+		return;
+	}
+
+	if (s_ftFaz == 1)
+	{
+		if (simdi - s_ftFazBaslangic < static_cast<time_t>(s_ayar.FtGirisDk) * 60)
+			return;
+
+		main->_monsterChallengeState = 0; // giris kapandi
+		if (main->_monsterChallengePlayerCount == 0 || s_ftAktifDalgalar.empty())
+		{
+			FtBitir(main, false);
+			return;
+		}
+
+		s_ftFaz          = 2;
+		s_ftFazBaslangic = simdi;
+		const int sonDalga = s_ftAktifDalgalar.back().Zaman;
+		s_ftBitis = simdi + sonDalga + static_cast<time_t>(std::max(1, s_ayar.FtBitisDk)) * 60;
+		HerkeseYaz(main, "[ETKINLIK] Forgotten Temple girisi kapandi, canavarlar geliyor!");
+		return;
+	}
+
+	// s_ftFaz == 2: dalgalar
+	if (main->_monsterChallengePlayerCount == 0)
+	{
+		FtBitir(main, false); // icerde kimse kalmadi
+		return;
+	}
+
+	const time_t gecen = simdi - s_ftFazBaslangic;
+	while (s_ftSiradakiDalga < s_ftAktifDalgalar.size()
+		   && s_ftAktifDalgalar[s_ftSiradakiDalga].Zaman <= gecen)
+	{
+		const FtDalga& d = s_ftAktifDalgalar[s_ftSiradakiDalga++];
+		const int adet   = std::min(d.Adet, std::max(1, s_ayar.FtMaxMob));
+		const float r    = static_cast<float>(std::max(0, std::min(d.Menzil, 40)));
+		const float x    = static_cast<float>(d.X) + static_cast<float>(myrand(-100, 100)) * r / 200.0f;
+		const float z    = static_cast<float>(d.Z) + static_cast<float>(myrand(-100, 100)) * r / 200.0f;
+		MobCagir(main, ZONE_FT, d.Mob, adet, x, z);
+
+		for (auto& pUser : BolgedekiOyuncular(main, ZONE_FT))
+			Mesaj(pUser.get(), fmt::format("Forgotten Temple: {}. dalga", d.Asama));
+	}
+
+	if (simdi >= s_ftBitis)
+		FtBitir(main, true);
+}
+} // namespace
+
+void LoadEtkinlikAyarlari(CIni& ini)
+{
+	std::lock_guard<std::mutex> lock(s_etkinlikLock);
+	s_ayar.SavasOto      = ini.GetInt("MYKO", "SAVAS_OTOMATIK", 1) != 0;
+	s_ayar.SavasGunleri  = GunListesi(ini.GetString("MYKO", "SAVAS_GUNLERI", "6"));
+	s_ayar.SavasSaat     = std::clamp(ini.GetInt("MYKO", "SAVAS_SAAT", 21), 0, 23);
+	s_ayar.SavasDakika   = std::clamp(ini.GetInt("MYKO", "SAVAS_DAKIKA", 0), 0, 59);
+	s_ayar.SavasSureDk   = std::clamp(ini.GetInt("MYKO", "SAVAS_SURE_DK", 60), 10, 600);
+	s_ayar.SavasOdulNp   = std::clamp(ini.GetInt("MYKO", "SAVAS_ODUL_NP", 300), 0, 100000);
+	s_ayar.SavasOdulGold = std::clamp(ini.GetInt("MYKO", "SAVAS_ODUL_GOLD", 500000), 0, 100000000);
+
+	s_ayar.FtAcik        = ini.GetInt("MYKO", "FT_ACIK", 1) != 0;
+	s_ayar.FtGirisDk     = std::clamp(ini.GetInt("MYKO", "FT_GIRIS_DK", 10), 1, 60);
+	s_ayar.FtBitisDk     = std::clamp(ini.GetInt("MYKO", "FT_BITIS_DK", 5), 1, 60);
+	s_ayar.FtOdulGold    = std::clamp(ini.GetInt("MYKO", "FT_ODUL_GOLD", 300000), 0, 100000000);
+	s_ayar.FtOdulExp     = std::clamp(ini.GetInt("MYKO", "FT_ODUL_EXP", 0), 0, 100000000);
+	s_ayar.FtMaxMob      = std::clamp(ini.GetInt("MYKO", "FT_DALGA_MAX_MOB", 15), 1, 20);
+	s_ftYuklendi         = false; // tablolar da yeniden okunsun
+
+	spdlog::info("MykoGm: otomatik savas={} gunler={} saat={:02}:{:02} sure={} dk, FT={}",
+		s_ayar.SavasOto, s_ayar.SavasGunleri.size(), s_ayar.SavasSaat, s_ayar.SavasDakika,
+		s_ayar.SavasSureDk, s_ayar.FtAcik);
+}
+
+void EtkinlikTick(EbenezerApp* main)
+{
+	std::lock_guard<std::mutex> lock(s_etkinlikLock);
+	const DateTime now = DateTime::GetNow();
+	const time_t simdi = std::time(nullptr);
+	SavasTick(main, now, simdi);
+	FtTick(main, now, simdi);
+}
+
+void SavasOdulu(EbenezerApp* main, int kazananIrk)
+{
+	if (kazananIrk != NATION_KARUS && kazananIrk != NATION_ELMORAD)
+		return;
+
+	const int dusmanUlke = (kazananIrk == NATION_KARUS) ? ZONE_ELMORAD : ZONE_KARUS;
+	int socketCount      = main->GetUserSocketCount();
+	for (int i = 0; i < socketCount; i++)
+	{
+		auto pUser = main->GetUserPtrUnchecked(i);
+		if (pUser == nullptr || pUser->GetState() != CONNECTION_STATE_GAMESTART
+			|| pUser->m_pUserData->m_bNation != kazananIrk)
+			continue;
+
+		const int zone = pUser->m_pUserData->m_bZone;
+		if (zone != ZONE_BATTLE && zone != ZONE_SNOW_BATTLE && zone != dusmanUlke)
+			continue;
+
+		if (s_ayar.SavasOdulNp > 0)
+			pUser->ChangeLoyalty(s_ayar.SavasOdulNp, false);
+		if (s_ayar.SavasOdulGold > 0)
+			pUser->GoldGain(s_ayar.SavasOdulGold);
+
+		Mesaj(pUser.get(), fmt::format("Savasi kazandiniz! Odul: {} ulusal puan, {} gold.",
+							   s_ayar.SavasOdulNp, s_ayar.SavasOdulGold));
+	}
+}
+
+bool SqlCalistir(const std::string& sql, const std::vector<std::string>& params)
+{
+	return DbCalistir(sql, params);
+}
+
+std::vector<std::string> SqlListe(const std::string& sql, const std::vector<std::string>& params)
+{
+	return DbListe(sql, params);
+}
+
 void Init(EbenezerApp* /*main*/)
 {
 	const std::string tablolar = R"SQL(
@@ -1637,6 +2089,11 @@ CREATE TABLE dbo.MYKO_GIRIS (
 	strCharID varchar(21) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
 	dtSon datetime NOT NULL DEFAULT GETDATE(),
 	CONSTRAINT PK_MYKO_GIRIS PRIMARY KEY (strAccountID, strIP)
+);
+IF OBJECT_ID('dbo.MYKO_KAYITLI_BUFF', 'U') IS NULL
+CREATE TABLE dbo.MYKO_KAYITLI_BUFF (
+	strCharID varchar(21) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL PRIMARY KEY,
+	strBuff varchar(400) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL
 );
 )SQL";
 

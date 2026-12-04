@@ -241,6 +241,10 @@ void CGameSocket::Parsing(int /*length*/, char* pData)
 			RecvMykoSummon(pData + index);
 			break;
 
+		case AG_MYKO_ZONE_TEMIZLE:
+			RecvMykoZoneTemizle(pData + index);
+			break;
+
 		case AG_MYKO_DROP_ROLL:
 			RecvMykoDropRoll(pData + index);
 			break;
@@ -806,6 +810,7 @@ void CGameSocket::RecvUserUpdate(char* pBuf)
 	sAmountRight = GetShort(pBuf, index);
 	// Myko: alinan hasar azaltma % (mage master5 = 10, master10 = 15)
 	const uint8_t byMykoHasarAzalt = GetByte(pBuf, index);
+	const uint8_t byMykoGizli      = GetByte(pBuf, index); // Myko: rogue gizlilik
 	//
 
 	// User List에서 User정보,, 삭제...
@@ -835,6 +840,7 @@ void CGameSocket::RecvUserUpdate(char* pBuf)
 	pUser->m_sMagicAmountLeftHand  = sAmountLeft;
 	pUser->m_sMagicAmountRightHand = sAmountRight;
 	pUser->m_byMykoHasarAzalt      = std::min<uint8_t>(byMykoHasarAzalt, 90);
+	pUser->m_byMykoGizli           = byMykoGizli;
 	//
 	//TCHAR buff[256] {};
 	//wsprintf(buff, _T("**** RecvUserUpdate -- uid = (%hs,%d), HP = %d, level=%d->%d"), pUser->m_strUserID, pUser->m_iUserId, pUser->m_sHP, byLevel, pUser->m_sLevel);
@@ -1404,6 +1410,27 @@ void CGameSocket::RecvMykoSummon(char* pBuf)
 	SetByte(sendBuffer, result, sendIndex);
 	SetByte(sendBuffer, static_cast<uint8_t>(spawned), sendIndex);
 	Send(sendBuffer, sendIndex);
+}
+
+// Myko: etkinlik bitince (Forgotten Temple) bolgede kalan cagrilmis moblar silinir.
+// Istek: int16 zone
+void CGameSocket::RecvMykoZoneTemizle(char* pBuf)
+{
+	int index          = 0;
+	const int16_t zone = GetShort(pBuf, index);
+
+	int silinen        = 0;
+	for (CNpc* pNpc : m_pMain->MykoSummonPool())
+	{
+		if (pNpc == nullptr || pNpc->m_bMykoSlotFree.load(std::memory_order_acquire)
+			|| pNpc->m_sCurZone != zone || pNpc->m_NpcState == NPC_DEAD)
+			continue;
+
+		pNpc->Dead(1);
+		++silinen;
+	}
+
+	spdlog::info("CGameSocket::RecvMykoZoneTemizle: zone={} silinen={}", zone, silinen);
 }
 
 // Myko: +death -> en yakin mobun drop tablosundan N kez zar atar, sonuclari toplar.

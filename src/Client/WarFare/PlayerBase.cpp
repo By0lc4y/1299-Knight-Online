@@ -784,6 +784,10 @@ void CPlayerBase::Render(float fSunAngle)
 		}
 	}
 
+	// Myko: gizlenmis rogue (kendisi / takim arkadasi / goz skiliyle goren dusman) yari saydam
+	if (m_fMykoSeffaf < 1.0f)
+		fFactorToApply *= m_fMykoSeffaf;
+
 	if (fFactorToApply != 0) // 투명도가 적용되야 한다면..
 	{
 		DWORD dwAlphaBlend = 0, dwAlphaOP = 0, dwAlphaArg1 = 0, dwTexFactor = 0, dwSrcBlend = 0, dwDestBlend = 0; // , dwZEnable;
@@ -866,8 +870,8 @@ void CPlayerBase::Render(float fSunAngle)
 			SIZE size        = m_pIDFont->GetSize();
 			pt.y            -= size.cy + 5;
 			D3DCOLOR crFont  = m_pIDFont->GetFontColor();
-			if (m_ePlayerType == PLAYER_OTHER && MykoPartiUyesi(m_InfoBase.iID))
-				crFont = 0xffffff00; // Myko: parti uyesinin nicki sari (kendi nickimiz haric)
+			if ((m_ePlayerType == PLAYER_OTHER || m_ePlayerType == PLAYER_MYSELF) && MykoPartiUyesi(m_InfoBase.iID))
+				crFont = 0xffffff00; // Myko: partideyken parti uyelerinin ve kendi nickimiz sari
 
 			m_pIDFont->DrawText(pt.x - (size.cx / 2.0f) - 1.0f, pt.y - 1.0f, 0xff000000, 0);
 			m_pIDFont->DrawText(pt.x - (size.cx / 2.0f) + 1.0f, pt.y + 1.0f, 0xff000000, 0);

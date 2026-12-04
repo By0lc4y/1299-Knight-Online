@@ -722,7 +722,7 @@ CPlayerOther* CPlayerOtherMgr::PickUPC(int ixScreen, int iyScreen, int& iIDResul
 		for (CPlayerOther* pUPC : UPCs)
 		{
 			// Level Of Detail 이 없는건 지나간다.
-			if (pUPC->LODLevel() < 0 || pUPC->LODLevel() >= MAX_CHR_LOD)
+			if (pUPC->LODLevel() < 0 || pUPC->LODLevel() >= MAX_CHR_LOD || !pUPC->m_bVisible) // Myko: gizli oyuncu secilmez
 				continue;
 
 			CN3VMesh* pvMesh = pUPC->m_Chr.CollisionMesh();
@@ -759,7 +759,7 @@ CPlayerNPC* CPlayerOtherMgr::PickNPC(int ixScreen, int iyScreen, int& iIDResult,
 		for (auto itr = NPCs.begin(); itr != NPCs.end(); ++itr)
 		{
 			auto pNPC = *itr;
-			if (pNPC->LODLevel() < 0 || pNPC->LODLevel() >= MAX_CHR_LOD)
+			if (pNPC->LODLevel() < 0 || pNPC->LODLevel() >= MAX_CHR_LOD || !pNPC->m_bVisible) // Myko: gizli oyuncu secilmez
 				continue; // Level Of Detail 이 없는건 지나간다.
 
 			CN3VMesh* pvMesh = nullptr;
@@ -957,7 +957,7 @@ CPlayerNPC* CPlayerOtherMgr::CharacterGetByNearestEnemy(const __Vector3& vPosPla
 	for (; it != itEnd; it++)
 	{
 		pNPC = it->second;
-		if (!s_pPlayer->IsHostileTarget(pNPC))
+		if (!s_pPlayer->IsHostileTarget(pNPC) || !pNPC->m_bVisible) // Myko: gizli oyuncu secilmez
 			continue;
 
 		// Myko: olmekte olan (cani 0, olum animasyonu suren) hedefleri Z ile secme.
@@ -1109,7 +1109,7 @@ CPlayerNPC* CPlayerOtherMgr::PickAllPrecisely(int ixScreen, int iyScreen, int& i
 			continue;
 
 		// Level Of Detail 이 없는건 지나간다.
-		if (pNPC->LODLevel() < 0 || pNPC->LODLevel() >= MAX_CHR_LOD)
+		if (pNPC->LODLevel() < 0 || pNPC->LODLevel() >= MAX_CHR_LOD || !pNPC->m_bVisible) // Myko: gizli oyuncu secilmez
 			continue;
 
 		CN3VMesh* pvMesh = nullptr;
@@ -1168,7 +1168,7 @@ CPlayerNPC* CPlayerOtherMgr::PickAllPrecisely(int ixScreen, int iyScreen, int& i
 	for (auto itr = NUPCBufs.begin(); itr != NUPCBufs.end(); ++itr)
 	{
 		pNPC = *itr;
-		if (pNPC->LODLevel() < 0 || pNPC->LODLevel() >= MAX_CHR_LOD)
+		if (pNPC->LODLevel() < 0 || pNPC->LODLevel() >= MAX_CHR_LOD || !pNPC->m_bVisible) // Myko: gizli oyuncu secilmez
 			continue; // Level Of Detail 이 없는건 지나간다.
 
 		if (pNPC->m_pShapeExtraRef != nullptr && pNPC->m_pShapeExtraRef->m_bVisible)
@@ -1210,7 +1210,7 @@ CPlayerNPC* CPlayerOtherMgr::PickNPCPrecisely(int ixScreen, int iyScreen, int& i
 		for (CPlayerNPC* pNPC : NPCs)
 		{
 			// Level Of Detail 이 없는건 지나간다.
-			if (pNPC->LODLevel() < 0 || pNPC->LODLevel() >= MAX_CHR_LOD)
+			if (pNPC->LODLevel() < 0 || pNPC->LODLevel() >= MAX_CHR_LOD || !pNPC->m_bVisible) // Myko: gizli oyuncu secilmez
 				continue;
 
 			CN3VMesh* pvMesh = nullptr;
@@ -1270,7 +1270,7 @@ CPlayerOther* CPlayerOtherMgr::PickUPCPrecisely(int ixScreen, int iyScreen, int&
 		for (auto itr = UPCs.begin(); itr != UPCs.end(); ++itr)
 		{
 			pUPC = *itr;
-			if (pUPC->LODLevel() < 0 || pUPC->LODLevel() >= MAX_CHR_LOD)
+			if (pUPC->LODLevel() < 0 || pUPC->LODLevel() >= MAX_CHR_LOD || !pUPC->m_bVisible) // Myko: gizli oyuncu secilmez
 				continue; // Level Of Detail 이 없는건 지나간다.
 
 			if (pUPC->m_Chr.CheckCollisionPrecisely(ixScreen, iyScreen, pvPick) != -1)

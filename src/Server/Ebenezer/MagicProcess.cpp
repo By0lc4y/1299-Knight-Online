@@ -284,6 +284,15 @@ void CMagicProcess::MagicPacket(char* pBuf)
 		}
 	}
 
+	// Myko: gizlenmis rogue saldiri buyusu kullaninca (yay, alan, hedefe vurus) gorunur olur.
+	if (pSrcUser != nullptr && pSrcUser->m_byMykoGizli > 0 && pMagic->Type1 != 9
+		&& (command == MAGIC_CASTING || command == MAGIC_FLYING || command == MAGIC_EFFECTING)
+		&& (pMagic->Moral == MORAL_ENEMY || pMagic->Moral == MORAL_AREA_ENEMY
+			|| pMagic->Moral == MORAL_SELF_AREA || pMagic->Moral == MORAL_AREA_ALL))
+	{
+		pSrcUser->MykoGizlenmeBitir();
+	}
+
 	// Client indicates that magic failed. Just send back packet.
 	if (command == MAGIC_FAIL)
 		goto return_echo;
@@ -470,7 +479,7 @@ void CMagicProcess::MagicPacket(char* pBuf)
 				break;
 
 			case 9:
-				ExecuteType9(pTable->ID);
+				ExecuteType9(pTable->ID, sid, tid, data1, data2, data3);
 				break;
 
 			case 10:
@@ -524,7 +533,7 @@ void CMagicProcess::MagicPacket(char* pBuf)
 					break;
 
 				case 9:
-					ExecuteType9(pTable->ID);
+					ExecuteType9(pTable->ID, sid, tid, data1, data2, data3);
 					break;
 
 				case 10:
@@ -1936,12 +1945,16 @@ void CMagicProcess::ExecuteType4(int magicid, int sid, int tid, int data1, int /
 				goto fail_return;
 		}
 
-		if (tid != -1 && pMagic->Type1 == 4)
+		if (tid != -1 && pMagic->Type1 == 4 && !m_bMykoYenidenUygula)
 		{
 			// 비러머글 하피 >.<
 			if (m_pMain->IsValidUserId(sid))
 				m_pSrcUser->MSpChange(-(pMagic->ManaCost));
 		}
+
+		// Myko: bu buff tipini hangi buyunun verdigi (scroll bufflari zone degisince / tekrar
+		// giriste geri gelsin diye)
+		pTUser->m_iMykoBuffBuyu[pType->BuffType - 1] = magicid;
 
 		if (m_pMain->IsValidUserId(sid))
 		{
@@ -2853,8 +2866,88 @@ void CMagicProcess::ExecuteType8(int magicid, int sid, int tid, int data1, int /
 	}
 }
 
-void CMagicProcess::ExecuteType9(int /*magicid*/)
+// Myko: rogue gizlilik skilleri (MAGIC_TYPE9.StateChange)
+//  1 = Hide, 2 = Stealth          -> kullanan dusman irka ve moblara gorunmez (Duration sn)
+//  3 = Cat's Eyes, 4 = Lupine Eyes -> Radius metre icindeki gizlenmis dusmanlari gosterir
+//                                     (Cat's Eyes yalniz Stealth'i, Lupine Eyes ikisini de)
+//  5 = Secrecy (master)           -> Radius metre icindeki parti uyeleri Stealth olur
+// Saldiri / saldiri buyusu / hasar alma gizliligi bozar.
+void CMagicProcess::ExecuteType9(int magicid, int sid, int tid, int data1, int data2, int data3)
 {
+	model::MagicType9* pType = m_pMain->m_MagicType9TableMap.GetData(magicid);
+	if (pType == nullptr || m_pSrcUser == nullptr || m_pSrcUser->GetSocketID() != sid)
+		return;
+
+	int result = 1;
+	switch (pType->StateChange)
+	{
+		case 1:
+		case 2:
+			m_pSrcUser->MykoGizlen(pType->StateChange, pType->Duration);
+			break;
+
+		case 3:
+		case 4:
+			m_pSrcUser->MykoGozAc(pType->StateChange, pType->Duration, pType->Radius);
+			break;
+
+		case 5:
+		{
+			std::vector<int> hedefler;
+			if (m_pSrcUser->m_sPartyIndex != -1)
+			{
+				_PARTY_GROUP* pParty = m_pMain->m_PartyMap.GetData(m_pSrcUser->m_sPartyIndex);
+				if (pParty != nullptr)
+				{
+					for (int i = 0; i < MAX_PARTY_SIZE; i++)
+					{
+						if (pParty->userSocketIds[i] >= 0)
+							hedefler.push_back(pParty->userSocketIds[i]);
+					}
+				}
+			}
+
+			if (std::find(hedefler.begin(), hedefler.end(), sid) == hedefler.end())
+				hedefler.push_back(sid);
+
+			const float fMenzil = static_cast<float>(pType->Radius > 0 ? pType->Radius : 25);
+			for (int userId : hedefler)
+			{
+				auto pUser = m_pMain->GetUserPtr(userId);
+				if (pUser == nullptr || pUser->m_bResHpType == USER_DEAD
+					|| pUser->m_pUserData->m_bZone != m_pSrcUser->m_pUserData->m_bZone)
+					continue;
+
+				const float dx = pUser->m_pUserData->m_curx - m_pSrcUser->m_pUserData->m_curx;
+				const float dz = pUser->m_pUserData->m_curz - m_pSrcUser->m_pUserData->m_curz;
+				if (dx * dx + dz * dz > fMenzil * fMenzil)
+					continue;
+
+				pUser->MykoGizlen(2, pType->Duration);
+			}
+			break;
+		}
+
+		default:
+			result = 0;
+			break;
+	}
+
+	char sendBuffer[128] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, WIZ_MAGIC_PROCESS, sendIndex);
+	SetByte(sendBuffer, result ? MAGIC_EFFECTING : MAGIC_FAIL, sendIndex);
+	SetDWORD(sendBuffer, magicid, sendIndex);
+	SetShort(sendBuffer, sid, sendIndex);
+	SetShort(sendBuffer, tid, sendIndex);
+	SetShort(sendBuffer, data1, sendIndex);
+	SetShort(sendBuffer, result ? data2 : 0, sendIndex);
+	SetShort(sendBuffer, data3, sendIndex);
+	SetShort(sendBuffer, result ? 0 : -103, sendIndex);
+	SetShort(sendBuffer, 0, sendIndex);
+	SetShort(sendBuffer, 0, sendIndex);
+	m_pMain->Send_Region(sendBuffer, sendIndex, m_pSrcUser->m_pUserData->m_bZone,
+		m_pSrcUser->m_RegionX, m_pSrcUser->m_RegionZ, nullptr, false);
 }
 
 void CMagicProcess::ExecuteType10(int /*magicid*/)
