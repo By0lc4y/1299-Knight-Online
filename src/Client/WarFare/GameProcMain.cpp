@@ -528,6 +528,7 @@ void CGameProcMain::Tick()
 
 	uint32_t dwMouseFlags = s_pLocalInput->MouseGetFlag() & ~s_dwMykoMouseCaptured; // myko: drop panelinin yuttugu tiklar
 	this->ProcessLocalInput(dwMouseFlags);                 // 키보드나 마우스 입력은 UI 다음에 처리...
+	this->MykoGizlilikTick();                              // Myko: rogue Stealth / Hide gorunurlugu
 
 	MsgSend_Continous();                                   // 일정 시간마다 움직임과 회전값, 공격등을 체크해서 패킷 만들어 보냄..
 
@@ -4121,13 +4122,71 @@ void CGameProcMain::MsgRecv_MyInfo_PointChange(Packet& pkt)
 	}
 }
 
+bool MykoPartiUyesi(int iID);
+
+// Myko: gizlenmis (Stealth / Hide) oyuncunun bu istemcide nasil gorunecegi.
+// Kendisi ve takim arkadaslari yari saydam gorur; dusman ancak Cat's Eyes (yalniz Stealth) /
+// Lupine Eyes (ikisi de) menzilindeyse yari saydam gorur, yoksa hic gormez ve secemez.
+void CGameProcMain::MykoGizlilikGuncelle(CPlayerBase* pBPC)
+{
+	if (pBPC == nullptr || s_pPlayer == nullptr)
+		return;
+
+	if (pBPC == s_pPlayer)
+	{
+		pBPC->m_fMykoSeffaf = (pBPC->m_iMykoGizli > 0) ? 0.4f : 1.0f;
+		return;
+	}
+
+	if (pBPC->m_iMykoGizli <= 0)
+	{
+		if (pBPC->m_fMykoSeffaf < 1.0f || !pBPC->m_bVisible)
+		{
+			pBPC->m_fMykoSeffaf = 1.0f;
+			if (pBPC->m_InfoBase.iAuthority != AUTHORITY_MANAGER)
+				pBPC->m_bVisible = true;
+		}
+		return;
+	}
+
+	bool bGorur = pBPC->m_InfoBase.eNation == s_pPlayer->m_InfoBase.eNation || MykoPartiUyesi(pBPC->IDNumber());
+	if (!bGorur && m_iMykoGoz > 0 && (m_iMykoGoz == 4 || pBPC->m_iMykoGizli == 2))
+	{
+		const float fMenzil = static_cast<float>(m_iMykoGozMenzil > 0 ? m_iMykoGozMenzil : 25);
+		bGorur              = pBPC->Distance(s_pPlayer->Position()) <= fMenzil;
+	}
+
+	pBPC->m_bVisible    = bGorur;
+	pBPC->m_fMykoSeffaf = 0.4f;
+
+	// Gorunmez olan dusman secili hedefse hedef birakilir.
+	if (!bGorur && s_pPlayer->m_iIDTarget == pBPC->IDNumber())
+		this->TargetSelect(-1, false);
+}
+
+void CGameProcMain::MykoGizlilikTick()
+{
+	static float s_fSonKontrol = 0.0f;
+	const float fNow           = CN3Base::TimeGet();
+	if (fNow - s_fSonKontrol < 0.25f)
+		return;
+	s_fSonKontrol = fNow;
+
+	for (auto& [_, pUPC] : s_pOPMgr->m_UPCs)
+	{
+		if (pUPC != nullptr && (pUPC->m_iMykoGizli > 0 || pUPC->m_fMykoSeffaf < 1.0f))
+			MykoGizlilikGuncelle(pUPC);
+	}
+}
+
 bool MykoPartiUyesi(int iID)
 {
 	CGameProcMain* pMain = CGameProcedure::s_pProcMain;
 	if (pMain == nullptr || pMain->m_pUIPartyOrForce == nullptr || iID < 0)
 		return false;
+	// Myko: kendi nickimiz de partideyken (parti listesinde biri varken) sari
 	if (CGameBase::s_pPlayer != nullptr && iID == CGameBase::s_pPlayer->IDNumber())
-		return false;
+		return pMain->m_pUIPartyOrForce->MemberCount() > 0;
 	int iIndex = -1;
 	return pMain->m_pUIPartyOrForce->MemberInfoGetByID(iID, iIndex) != nullptr;
 }
@@ -5679,6 +5738,20 @@ void CGameProcMain::MsgRecv_UserState(Packet& pkt)
 		else if (13 == iState)
 			pBPC->AnimationAdd(ANI_WAR_CRY3, true);  // 도발
 	}
+	else if (0x20 == static_cast<uint8_t>(eSP)) // Myko: rogue Stealth / Hide (0 = gorunur)
+	{
+		pBPC->m_iMykoGizli = iState;
+		MykoGizlilikGuncelle(pBPC);
+	}
+	else if (0x21 == static_cast<uint8_t>(eSP)) // Myko: Cat's Eyes / Lupine Eyes (tur | menzil << 8)
+	{
+		if (pBPC == s_pPlayer)
+		{
+			m_iMykoGoz       = iState & 0xff;
+			m_iMykoGozMenzil = (iState >> 8) & 0xffff;
+			MykoGizlilikTick();
+		}
+	}
 	else if (N3_SP_STATE_CHANGE_VISIBLE == eSP)
 	{
 		if (pBPC->m_InfoBase.iAuthority == AUTHORITY_MANAGER)
@@ -6803,6 +6876,8 @@ void CGameProcMain::UpdateUI_MiniMap()
 	for (; it2 != itEnd2; it2++) // User
 	{
 		CPlayerOther* pUPC = it2->second;
+		if (pUPC == nullptr || !pUPC->m_bVisible)
+			continue; // Myko: gizli oyuncu haritada da gorunmez
 
 		bool bDrawTop      = false;
 		// 적국일경우

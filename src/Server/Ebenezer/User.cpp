@@ -462,6 +462,10 @@ bool CUser::PullOutCore(char*& data, int& length)
 
 void CUser::CloseProcess()
 {
+	// Myko: oyundan cikarken aktif scroll bufflari kalan sureleriyle kaydedilir.
+	if (GetState() == CONNECTION_STATE_GAMESTART)
+		MykoScrollBuffKaydet();
+
 	UserInOut(USER_OUT);
 
 	if (m_sPartyIndex != -1)
@@ -733,10 +737,7 @@ void CUser::Parsing(int len, char* pData)
 			break;
 
 		case WIZ_FRIEND_PROCESS:
-#if 0 // outdated
-			FriendReport(pData + index);
-	//		Friend(pData+index);
-#endif
+			FriendReport(pData + index); // Myko: arkadas listesi online / parti durumu
 			break;
 
 		case WIZ_WARP_LIST:
@@ -793,12 +794,8 @@ void CUser::Parsing(int len, char* pData)
 				"User::Parsing: Unhandled opcode {:02X} [ip={} accountName={} characterName={}]",
 				command, GetRemoteIP(), m_strAccountID, m_pUserData->m_id);
 
-#ifndef _DEBUG
-			Close();
+			// Myko: taninmayan paket artik oyuncuyu atmaz, sadece loglanir ve yok sayilir.
 			return;
-#else
-			break;
-#endif
 	}
 
 	currentTime = TimeGet();
@@ -856,6 +853,10 @@ void CUser::Parsing(int len, char* pData)
 	// Should you stop blinking?
 	if (m_bAbnormalType == ABNORMAL_BLINKING)
 		BlinkTimeCheck(currentTime);
+
+	// Myko: rogue Stealth / Hide / Cat's Eyes / Lupine Eyes sureleri
+	if (m_byMykoGizli > 0 || m_byMykoGoz > 0)
+		MykoGizlilikKontrol(currentTime);
 }
 
 void CUser::VersionCheck()
@@ -1741,6 +1742,10 @@ void CUser::UserInOut(uint8_t Type)
 
 	// Myko: gorunmez GM isinlaninca / bolge degistirince yeniden gizlensin.
 	MykoGm::OnUserInOut(this);
+
+	// Myko: gizlenmis rogue bolge degistirince yeni bolgedekiler de bilsin.
+	if (m_byMykoGizli > 0 && Type != USER_OUT)
+		MykoGizlilikGonder(nullptr);
 }
 
 void CUser::Rotate(char* pBuf)
@@ -1783,6 +1788,10 @@ void CUser::Attack(char* pBuf)
 	if (m_bAbnormalType == ABNORMAL_BLINKING)
 		return;
 
+	// Myko: gizlenmis rogue saldirinca gorunur olur.
+	if (m_byMykoGizli > 0)
+		MykoGizlenmeBitir();
+
 	if (m_bResHpType == USER_DEAD || m_pUserData->m_sHp == 0)
 	{
 		spdlog::error("User::Attack: dead user cannot attack [charId={} resHpType={} hp={}]",
@@ -1822,7 +1831,8 @@ void CUser::Attack(char* pBuf)
 		if (pTUser == nullptr || pTUser->m_bResHpType == USER_DEAD
 			|| pTUser->m_bAbnormalType == ABNORMAL_BLINKING
 			|| pTUser->m_pUserData->m_bNation == m_pUserData->m_bNation
-			|| MykoMoradonKoruma(pTUser.get())) // Myko: Moradon'da iki irk birbirine vuramaz
+			|| MykoMoradonKoruma(pTUser.get()) // Myko: Moradon'da iki irk birbirine vuramaz
+			|| !MykoGorebilir(pTUser.get()))   // Myko: gizlenmis rogue (Cat's / Lupine Eyes yoksa)
 		{
 			result = 0x00;
 		}
@@ -2912,6 +2922,7 @@ void CUser::ZoneChange(int zone, float x, float z)
 		m_bRegeneType        = 0;
 		m_fLastRegeneTime    = 0.0;
 		m_pUserData->m_sBind = -1;
+		m_vMykoTasinanBuff   = MykoScrollBufflari(); // Myko: yeni zone yuklenince geri verilir
 		InitType3();
 		InitType4();
 	}
@@ -3216,6 +3227,8 @@ void CUser::RequestUserIn(char* pBuf)
 		if (pUser != nullptr && pUser->GetState() == CONNECTION_STATE_GAMESTART)
 		{
 			MykoGm::OnUserInfoSent(this, pUser.get());
+			if (pUser->m_byMykoGizli > 0)
+				pUser->MykoGizlilikGonder(this); // Myko: gizlenmis rogue
 			pUser->MykoPazarBolgeyeGoster(this); // Myko: bu oyuncunun acik pazari varsa tezgahi gorunsun
 		}
 	}
@@ -4099,6 +4112,10 @@ void CUser::HpChange(int amount, int type, bool attack)
 	m_pUserData->m_sHp += amount;
 	if (m_pUserData->m_sHp < 0)
 		m_pUserData->m_sHp = 0;
+
+	// Myko: gizlenmis rogue hasar alinca gorunur olur.
+	if (amount < 0 && m_byMykoGizli > 0)
+		MykoGizlenmeBitir();
 	else if (m_pUserData->m_sHp > m_iMaxHp)
 		m_pUserData->m_sHp = m_iMaxHp;
 
@@ -4192,6 +4209,7 @@ void CUser::Send2AI_UserUpdateInfo()
 	SetShort(sendBuffer, m_sMagicAmountLeftHand, sendIndex);
 	SetShort(sendBuffer, m_sMagicAmountRightHand, sendIndex);
 	SetByte(sendBuffer, static_cast<uint8_t>(MykoHasarAzaltmaYuzde()), sendIndex); // Myko
+	SetByte(sendBuffer, m_byMykoGizli, sendIndex); // Myko: rogue gizliligi (moblar fark etmez)
 	//
 
 	m_pMain->Send_AIServer(m_pUserData->m_bZone, sendBuffer, sendIndex);
@@ -6202,9 +6220,7 @@ void CUser::PartyProcess(char* pBuf)
 				"User::PartyProcess: Unhandled opcode {:02X} [accountName={} characterName={}]",
 				subcommand, m_strAccountID, m_pUserData->m_id);
 
-#ifndef _DEBUG
-			Close();
-#endif
+			// Myko: taninmayan alt paket oyuncuyu atmaz, sadece loglanir.
 			break;
 	}
 }
@@ -6690,9 +6706,7 @@ void CUser::ExchangeProcess(char* pBuf)
 				"User::ExchangeProcess: Unhandled opcode {:02X} [accountName={} characterName={}]",
 				subcommand, m_strAccountID, m_pUserData->m_id);
 
-#ifndef _DEBUG
-			Close();
-#endif
+			// Myko: taninmayan alt paket oyuncuyu atmaz, sadece loglanir.
 			break;
 	}
 }
@@ -7825,6 +7839,21 @@ void CUser::LoyaltyDivide(int tid)
 
 void CUser::Dead()
 {
+	// Myko: olunce gizlilik ve goz skilleri biter.
+	if (m_byMykoGizli > 0)
+		MykoGizlenmeBitir();
+	m_byMykoGoz = 0;
+
+	// Myko: savas bolgesindeki olumler sayilir (sure dolunca daha az olen irk kazanir).
+	if ((m_pUserData->m_bZone == ZONE_BATTLE && m_pMain->m_byBattleOpen == NATION_BATTLE)
+		|| (m_pUserData->m_bZone == ZONE_SNOW_BATTLE && m_pMain->m_byBattleOpen == SNOW_BATTLE))
+	{
+		if (m_pUserData->m_bNation == NATION_KARUS)
+			m_pMain->m_sKarusDead++;
+		else if (m_pUserData->m_bNation == NATION_ELMORAD)
+			m_pMain->m_sElmoradDead++;
+	}
+
 	int sendIndex      = 0;
 	CKnights* pKnights = nullptr;
 	char sendBuffer[1024] {}, strKnightsName[MAX_ID_SIZE + 1] {};
@@ -8782,9 +8811,7 @@ void CUser::OperatorCommand(char* pBuf)
 				"User::OperatorCommand: Unhandled opcode {:02X} [accountName={} characterName={}]",
 				command, m_strAccountID, m_pUserData->m_id);
 
-#ifndef _DEBUG
-			Close();
-#endif
+			// Myko: taninmayan alt paket oyuncuyu atmaz, sadece loglanir.
 			break;
 	}
 }
@@ -9166,9 +9193,7 @@ void CUser::WarehouseProcess(char* pBuf)
 				"User::WarehouseProcess: Unhandled opcode {:02X} [accountName={} characterName={}]",
 				command, m_strAccountID, m_pUserData->m_id);
 
-#ifndef _DEBUG
-			Close();
-#endif
+			// Myko: taninmayan alt paket oyuncuyu atmaz, sadece loglanir.
 			return;
 	}
 
@@ -9456,31 +9481,37 @@ std::shared_ptr<CUser> CUser::GetItemRoutingUser(int itemid, int16_t /*itemcount
 
 void CUser::FriendReport(char* pBuf)
 {
+	// Myko: istemci arkadas listesindeki isimleri gonderir, her biri icin
+	// (isim, socket id, 1 = online / 3 = online + partide) doner. Liste en fazla 30 kisi.
 	int index = 0, sendIndex = 0;
 	int16_t usercount = 0, idlen = 0;
-	char sendBuffer[256] {}, userid[MAX_ID_SIZE + 1] {};
+	char sendBuffer[2048] {}, userid[MAX_ID_SIZE + 1] {};
 
 	usercount = GetShort(pBuf, index); // Get usercount packet.
-	if (usercount >= 30 || usercount < 0)
+	if (usercount > 30 || usercount < 0)
 		return;
 
 	SetByte(sendBuffer, WIZ_FRIEND_PROCESS, sendIndex);
+	const int countIndex = sendIndex;
 	SetShort(sendBuffer, usercount, sendIndex);
 
 	for (int k = 0; k < usercount; k++)
 	{
 		idlen = GetShort(pBuf, index);
-		if (idlen > MAX_ID_SIZE)
+		if (idlen <= 0 || idlen > MAX_ID_SIZE)
 		{
-			SetString2(sendBuffer, userid, sendIndex);
-			SetShort(sendBuffer, -1, sendIndex);
-			SetByte(sendBuffer, 0, sendIndex);
-			continue;
+			// gecersiz isim: paketin geri kalani okunamaz, o ana kadarki isimler gonderilir
+			int tmp = countIndex;
+			SetShort(sendBuffer, static_cast<int16_t>(k), tmp);
+			break;
 		}
 
+		memset(userid, 0, sizeof(userid));
 		GetString(userid, pBuf, idlen, index);
 
 		auto pUser = m_pMain->GetUserPtr(userid, NameType::Character);
+		if (pUser != nullptr && pUser->GetState() != CONNECTION_STATE_GAMESTART)
+			pUser = nullptr;
 
 		SetShort(sendBuffer, idlen, sendIndex);
 		SetString(sendBuffer, userid, idlen, sendIndex);
@@ -10749,9 +10780,7 @@ void CUser::PartyBBS(char* pBuf)
 			spdlog::error("User::PartyBBS: Unhandled opcode {:02X} [characterName={}]", subcommand,
 				m_pUserData->m_id);
 
-#ifndef _DEBUG
-			Close();
-#endif
+			// Myko: taninmayan alt paket oyuncuyu atmaz, sadece loglanir.
 			break;
 	}
 }
@@ -10985,9 +11014,7 @@ void CUser::MarketBBS(char* pBuf)
 			spdlog::error("User::MarketBBS: Unhandled opcode {:02X} [characterName={}]", subcommand,
 				m_pUserData->m_id);
 
-#ifndef _DEBUG
-			Close();
-#endif
+			// Myko: taninmayan alt paket oyuncuyu atmaz, sadece loglanir.
 			break;
 	}
 }
@@ -14868,10 +14895,8 @@ void CUser::GameStart(char* pBuf)
 			Send(sendBuffer, sendIndex);
 		}
 
-#if 0 // TODO
-		if (bRecastSavedMagic)
-			ItemMallMagicRecast(false);
-#endif
+		// Myko: cikista kaydedilen scroll bufflari (kalan sureleriyle) geri gelir.
+		MykoScrollBuffYukle();
 	}
 }
 
@@ -14896,17 +14921,15 @@ void CUser::RecvZoneChange(char* pBuf)
 		UserInOut(USER_REGENE);
 		m_bWarp = 0;
 
-		if (!m_bZoneChangeSameZone)
+		// Myko: zone degisiminde silinen scroll bufflari kalan sureleriyle geri gelir.
+		if (!m_vMykoTasinanBuff.empty())
 		{
-#if 0 // TODO:
-			BlinkStart();
-			ItemMallMagicRecast(false);
-#endif
+			auto liste = std::move(m_vMykoTasinanBuff);
+			m_vMykoTasinanBuff.clear();
+			MykoScrollBufflariUygula(liste);
 		}
-		else
-		{
-			m_bZoneChangeSameZone = false;
-		}
+
+		m_bZoneChangeSameZone = false;
 	}
 }
 
@@ -15451,6 +15474,266 @@ bool CUser::MykoMoradonKoruma(const CUser* pHedef) const
 	return pHedef != nullptr && pHedef != this && m_pUserData->m_bZone == ZONE_MORADON
 		   && pHedef->m_pUserData->m_bZone == ZONE_MORADON
 		   && pHedef->m_pUserData->m_bNation != m_pUserData->m_bNation;
+}
+
+// ---- Myko: rogue gizliligi (Stealth / Hide / Cat's Eyes / Lupine Eyes / Secrecy) ----------
+// Istemciye WIZ_STATE_CHANGE ile bildirilir (sunucudan istemciye ozel alt tipler):
+//   0x20 MYKO_DURUM_GIZLI : id = gizlenen oyuncu, deger = 0 / 1 Hide / 2 Stealth
+//   0x21 MYKO_DURUM_GOZ   : id = kendisi,          deger = goz turu | (menzil << 8), 0 = kapali
+
+namespace
+{
+constexpr uint8_t MYKO_DURUM_GIZLI = 0x20;
+constexpr uint8_t MYKO_DURUM_GOZ   = 0x21;
+} // namespace
+
+void CUser::MykoGizlilikGonder(CUser* pAlici)
+{
+	char buf[16] {};
+	int idx = 0;
+	SetByte(buf, WIZ_STATE_CHANGE, idx);
+	SetShort(buf, _socketId, idx);
+	SetByte(buf, MYKO_DURUM_GIZLI, idx);
+	SetDWORD(buf, m_byMykoGizli, idx);
+
+	if (pAlici != nullptr)
+		pAlici->Send(buf, idx);
+	else
+		m_pMain->Send_Region(buf, idx, m_pUserData->m_bZone, m_RegionX, m_RegionZ);
+}
+
+void CUser::MykoGizlen(uint8_t tur, int sure)
+{
+	if (m_bResHpType == USER_DEAD || (tur != 1 && tur != 2))
+		return;
+
+	if (sure < 1)
+		sure = 1;
+
+	const bool bYeni   = (m_byMykoGizli == 0);
+	m_byMykoGizli      = tur;
+	m_fMykoGizliBitis  = TimeGet() + sure;
+	MykoGizlilikGonder(nullptr);
+
+	if (bYeni)
+		Send2AI_UserUpdateInfo();
+}
+
+void CUser::MykoGizlenmeBitir()
+{
+	if (m_byMykoGizli == 0)
+		return;
+
+	m_byMykoGizli     = 0;
+	m_fMykoGizliBitis = 0.0;
+	MykoGizlilikGonder(nullptr);
+	Send2AI_UserUpdateInfo();
+}
+
+void CUser::MykoGozAc(uint8_t tur, int sure, int menzil)
+{
+	if (tur != 3 && tur != 4)
+		return;
+
+	if (sure < 1)
+		sure = 1;
+
+	m_byMykoGoz      = tur;
+	m_fMykoGozBitis  = TimeGet() + sure;
+	m_sMykoGozMenzil = static_cast<int16_t>(menzil > 0 ? menzil : 25);
+
+	char buf[16] {};
+	int idx = 0;
+	SetByte(buf, WIZ_STATE_CHANGE, idx);
+	SetShort(buf, _socketId, idx);
+	SetByte(buf, MYKO_DURUM_GOZ, idx);
+	SetDWORD(buf, static_cast<uint32_t>(tur) | (static_cast<uint32_t>(m_sMykoGozMenzil) << 8), idx);
+	Send(buf, idx);
+}
+
+bool CUser::MykoGorebilir(const CUser* pHedef) const
+{
+	if (pHedef == nullptr || pHedef->m_byMykoGizli == 0 || pHedef == this)
+		return true;
+
+	if (pHedef->m_pUserData->m_bNation == m_pUserData->m_bNation)
+		return true;
+
+	if (m_byMykoGoz == 0 || TimeGet() >= m_fMykoGozBitis)
+		return false;
+
+	// Cat's Eyes yalniz Stealth'i, Lupine Eyes Hide'i da gorur.
+	if (m_byMykoGoz == 3 && pHedef->m_byMykoGizli != 2)
+		return false;
+
+	const float dx = pHedef->m_pUserData->m_curx - m_pUserData->m_curx;
+	const float dz = pHedef->m_pUserData->m_curz - m_pUserData->m_curz;
+	const float r  = static_cast<float>(m_sMykoGozMenzil);
+	return dx * dx + dz * dz <= r * r;
+}
+
+void CUser::MykoGizlilikKontrol(double currentTime)
+{
+	if (m_byMykoGizli > 0 && currentTime >= m_fMykoGizliBitis)
+		MykoGizlenmeBitir();
+
+	if (m_byMykoGoz > 0 && currentTime >= m_fMykoGozBitis)
+	{
+		m_byMykoGoz = 0;
+
+		char buf[16] {};
+		int idx = 0;
+		SetByte(buf, WIZ_STATE_CHANGE, idx);
+		SetShort(buf, _socketId, idx);
+		SetByte(buf, MYKO_DURUM_GOZ, idx);
+		SetDWORD(buf, 0, idx);
+		Send(buf, idx);
+	}
+}
+
+// ---- Myko: scroll bufflari (zone degisimi ve tekrar giriste korunur) ----------------------
+// Esya tuketerek verilen (MAGIC.UseItem != 0) type 4 bufflari scroll sayilir. Zone degisince
+// kalan sureyle geri verilir; oyundan cikarken MYKO_KAYITLI_BUFF tablosuna yazilir ve girince
+// geri yuklenir (cevrimdisi gecen sure dusulmez, kalan sure korunur).
+
+namespace
+{
+double* MykoBuffBaslangic(CUser* u, int tip)
+{
+	switch (tip)
+	{
+		case 1: return &u->m_fStartTime1;
+		case 2: return &u->m_fStartTime2;
+		case 3: return &u->m_fStartTime3;
+		case 4: return &u->m_fStartTime4;
+		case 5: return &u->m_fStartTime5;
+		case 6: return &u->m_fStartTime6;
+		case 7: return &u->m_fStartTime7;
+		case 8: return &u->m_fStartTime8;
+		case 9: return &u->m_fStartTime9;
+		default: return nullptr;
+	}
+}
+
+int MykoBuffSure(const CUser* u, int tip)
+{
+	switch (tip)
+	{
+		case 1: return u->m_sDuration1;
+		case 2: return u->m_sDuration2;
+		case 3: return u->m_sDuration3;
+		case 4: return u->m_sDuration4;
+		case 5: return u->m_sDuration5;
+		case 6: return u->m_sDuration6;
+		case 7: return u->m_sDuration7;
+		case 8: return u->m_sDuration8;
+		case 9: return u->m_sDuration9;
+		default: return 0;
+	}
+}
+} // namespace
+
+std::vector<std::pair<int, int>> CUser::MykoScrollBufflari() const
+{
+	std::vector<std::pair<int, int>> liste;
+	const double now = TimeGet();
+
+	for (int i = 0; i < MAX_TYPE4_BUFF; i++)
+	{
+		const int magicId = m_iMykoBuffBuyu[i];
+		if (m_bType4Buff[i] == 0 || magicId <= 0)
+			continue;
+
+		model::Magic* pMagic = m_pMain->m_MagicTableMap.GetData(magicId);
+		if (pMagic == nullptr || pMagic->UseItem == 0)
+			continue;
+
+		double* pBaslangic = MykoBuffBaslangic(const_cast<CUser*>(this), i + 1);
+		if (pBaslangic == nullptr)
+			continue;
+
+		const int kalan = MykoBuffSure(this, i + 1) - static_cast<int>(now - *pBaslangic);
+		if (kalan >= 2)
+			liste.emplace_back(magicId, kalan);
+	}
+
+	return liste;
+}
+
+void CUser::MykoScrollBufflariUygula(const std::vector<std::pair<int, int>>& liste)
+{
+	if (m_bResHpType == USER_DEAD)
+		return;
+
+	for (const auto& [magicId, kalan] : liste)
+	{
+		model::MagicType4* pType = m_pMain->m_MagicType4TableMap.GetData(magicId);
+		if (pType == nullptr || pType->BuffType < 1 || pType->BuffType > MAX_TYPE4_BUFF)
+			continue;
+
+		m_MagicProcess.m_bMykoYenidenUygula = true;
+		m_MagicProcess.ExecuteType4(magicId, _socketId, _socketId, 0, 0, 0);
+		m_MagicProcess.m_bMykoYenidenUygula = false;
+
+		// Kalan sure kadar surmesi icin baslangic geriye cekilir.
+		double* pBaslangic = MykoBuffBaslangic(this, pType->BuffType);
+		const int sure     = MykoBuffSure(this, pType->BuffType);
+		if (pBaslangic != nullptr && sure > kalan)
+			*pBaslangic = TimeGet() - (sure - kalan);
+	}
+}
+
+void CUser::MykoScrollBuffKaydet()
+{
+	std::string veri;
+	for (const auto& [magicId, kalan] : MykoScrollBufflari())
+	{
+		if (!veri.empty())
+			veri += ';';
+		veri += std::to_string(magicId) + ':' + std::to_string(kalan);
+	}
+
+	MykoGm::SqlCalistir("DELETE FROM MYKO_KAYITLI_BUFF WHERE strCharID = ?", { m_pUserData->m_id });
+	if (!veri.empty())
+		MykoGm::SqlCalistir("INSERT INTO MYKO_KAYITLI_BUFF (strCharID, strBuff) VALUES (?, ?)",
+			{ m_pUserData->m_id, veri });
+}
+
+void CUser::MykoScrollBuffYukle()
+{
+	auto satirlar = MykoGm::SqlListe(
+		"SELECT strBuff FROM MYKO_KAYITLI_BUFF WHERE strCharID = ?", { m_pUserData->m_id });
+	if (satirlar.empty())
+		return;
+
+	MykoGm::SqlCalistir("DELETE FROM MYKO_KAYITLI_BUFF WHERE strCharID = ?", { m_pUserData->m_id });
+
+	std::vector<std::pair<int, int>> liste;
+	size_t bas = 0;
+	const std::string& veri = satirlar.front();
+	while (bas < veri.size())
+	{
+		size_t son = veri.find(';', bas);
+		if (son == std::string::npos)
+			son = veri.size();
+
+		const std::string parca = veri.substr(bas, son - bas);
+		const size_t iki        = parca.find(':');
+		if (iki != std::string::npos)
+		{
+			try
+			{
+				liste.emplace_back(std::stoi(parca.substr(0, iki)), std::stoi(parca.substr(iki + 1)));
+			}
+			catch (...)
+			{
+			}
+		}
+
+		bas = son + 1;
+	}
+
+	MykoScrollBufflariUygula(liste);
 }
 
 } // namespace Ebenezer

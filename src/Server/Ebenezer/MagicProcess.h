@@ -34,7 +34,7 @@ public:
 		int sid, int tid, int magicid, int radius, int16_t mousex = 0, int16_t mousez = 0) const;
 	int16_t GetMagicDamage(int sid, int tid, int total_hit, int attribute);
 	void ExecuteType10(int magicid);
-	void ExecuteType9(int magicid);
+	void ExecuteType9(int magicid, int sid, int tid, int data1, int data2, int data3);
 	void ExecuteType8(int magicid, int sid, int tid, int data1, int data2, int data3);
 	// Myko: mage Summon Friend / Gate / Escape (bkz. MagicProcess.cpp)
 	bool MykoMageIsinlanma(int magicid, int sid, int tid, int data1, int data3);
@@ -56,6 +56,7 @@ public:
 	EbenezerApp* m_pMain  = nullptr;
 	CUser* m_pSrcUser     = nullptr;
 	uint8_t m_bMagicState = 0;
+	bool m_bMykoYenidenUygula = false; // Myko: kayitli scroll buffu geri yukleniyor (mana dusulmez)
 };
 
 } // namespace Ebenezer

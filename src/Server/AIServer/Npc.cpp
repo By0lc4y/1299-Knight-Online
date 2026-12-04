@@ -2439,6 +2439,10 @@ float CNpc::FindEnemyExpand(int nRX, int nRZ, float fCompDis, int nType)
 			if (m_byGroup == pUser->m_bNation)
 				continue;
 
+			// Myko: Stealth / Hide ile gizlenen rogue'u moblar kendiliginden fark etmez
+			if (pUser->m_byMykoGizli > 0)
+				continue;
+
 			// 운영자 무시 (Myko: kule GM'ye de vurur)
 			if (pUser->m_byIsOP == AUTHORITY_MANAGER && (!MykoDenge::Acik(MykoDenge::KULE_GM_VURUR) || (m_tNpcType != NPC_GUARD_TOWER && m_tNpcType != NPC_GUARD_TOWER_NEW)))
 				continue;
@@ -4265,6 +4269,17 @@ void CNpc::ChangeTarget(int nAttackType, CUser* pUser)
 	if (m_NpcState == NPC_FAINTING)
 		return;
 
+	// Myko: Binding / Provoke suresince mob, uzerine ceken oyuncudan baskasina donmez
+	// (o oyuncu oldu ya da cikti ise kilit kalkar).
+	if (m_iMykoTauntUid >= 0 && pUser->m_iUserId != m_iMykoTauntUid)
+	{
+		CUser* pTaunt = m_pMain->GetUserPtr(m_iMykoTauntUid);
+		if (TimeGet() < m_fMykoTauntBitis && pTaunt != nullptr && pTaunt->m_bLive != USER_DEAD)
+			return;
+
+		m_iMykoTauntUid = -1;
+	}
+
 	CUser* preUser = nullptr;
 	if (m_Target.id >= 0 && m_Target.id < NPC_BAND)
 		preUser = m_pMain->GetUserPtr(m_Target.id - USER_BAND);
@@ -4671,6 +4686,55 @@ bool CNpc::SetDamage(int nAttackType, int nDamage, const char* sourceName, int u
 		ChangeNTarget(pNpc);
 
 	return true;
+}
+
+// Myko: Binding / Provoke -> mob hedefini dogrudan buyuyu yapan oyuncuya cevirir ve iSure saniye
+// boyunca baska oyuncuya donmez.
+void CNpc::MykoUzerineCek(CUser* pUser, int iSure)
+{
+	if (pUser == nullptr || pUser->m_bLive == USER_DEAD || m_NpcState == NPC_DEAD)
+		return;
+
+	if (pUser->m_bNation == m_byGroup)
+		return;
+
+	if (m_tNpcType == NPC_DOOR || m_tNpcType == NPC_ARTIFACT || m_tNpcType == NPC_PHOENIX_GATE
+		|| m_tNpcType == NPC_GATE_LEVER || m_tNpcType == NPC_GUARD_TOWER
+		|| m_tNpcType == NPC_GUARD_TOWER_NEW)
+		return;
+
+	if (iSure < 1)
+		iSure = 1;
+
+	// Uyuyan mob uyanir.
+	if (m_NpcState == NPC_SLEEPING)
+	{
+		m_NpcState = NPC_STANDING;
+		m_Delay    = 0;
+	}
+
+	m_iMykoTauntUid   = pUser->m_iUserId;
+	m_fMykoTauntBitis = TimeGet() + iSure;
+	m_Target.id       = -1; // ChangeTarget onceki hedefle kiyaslamadan dogrudan secsin
+	ChangeTarget(0, pUser);
+}
+
+// Myko: Sleep Wing / Sleep Carpet -> mob iSure saniye hareketsiz kalir; vurulunca uyanir
+// (SetDamage -> ChangeTarget uyuyan mobu kavgaya sokar).
+void CNpc::MykoUyut(int iSure)
+{
+	if (m_NpcState == NPC_DEAD || m_tNpcType == NPC_BOSS_MONSTER || m_tNpcType == NPC_DOOR
+		|| m_tNpcType == NPC_ARTIFACT || m_tNpcType == NPC_GUARD_TOWER
+		|| m_tNpcType == NPC_GUARD_TOWER_NEW)
+		return;
+
+	if (iSure < 1)
+		iSure = 1;
+
+	InitTarget();
+	m_NpcState   = NPC_SLEEPING;
+	m_Delay      = iSure * 1000;
+	m_fDelayTime = TimeGet();
 }
 
 // Heal계열 마법공격

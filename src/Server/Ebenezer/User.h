@@ -18,6 +18,8 @@
 
 #include <list>
 #include <span>
+#include <utility>
+#include <vector>
 
 namespace Ebenezer
 {
@@ -180,6 +182,12 @@ public:
 	double m_fStartTime9                    = 0.0;
 
 	uint8_t m_bType4Buff[MAX_TYPE4_BUFF]    = {};
+	int m_iMykoBuffBuyu[MAX_TYPE4_BUFF]     = {}; // Myko: buff tipini veren buyu (scroll kaydi icin)
+	std::vector<std::pair<int, int>> m_vMykoTasinanBuff; // Myko: zone degisiminde tasinan scroll bufflari
+	std::vector<std::pair<int, int>> MykoScrollBufflari() const; // (buyu, kalan sn)
+	void MykoScrollBufflariUygula(const std::vector<std::pair<int, int>>& liste);
+	void MykoScrollBuffKaydet();
+	void MykoScrollBuffYukle();
 
 	// Myko: Absolute Power (buff tipi 10) -> buyu hasari +% (bitis zamani TimeGet ile)
 	double m_fMykoMutlakBitis               = 0.0;
@@ -513,6 +521,20 @@ public:
 	// Myko: Summon Friend baska haritadan cagirinca Moradon sabit dogma noktasina degil, cagirana gitsin
 	bool m_bMykoSabitDogmaAtla = false;
 	bool MykoMoradonKoruma(const CUser* pHedef) const;
+
+	// Myko: rogue gizliligi (MAGIC_TYPE9). m_byMykoGizli: 0 yok, 1 Hide, 2 Stealth.
+	// m_byMykoGoz: 0 yok, 3 Cat's Eyes, 4 Lupine Eyes.
+	uint8_t m_byMykoGizli    = 0;
+	double m_fMykoGizliBitis = 0.0;
+	uint8_t m_byMykoGoz      = 0;
+	double m_fMykoGozBitis   = 0.0;
+	int16_t m_sMykoGozMenzil = 0;
+	void MykoGizlen(uint8_t tur, int sure);
+	void MykoGizlenmeBitir();
+	void MykoGozAc(uint8_t tur, int sure, int menzil);
+	bool MykoGorebilir(const CUser* pHedef) const;
+	void MykoGizlilikGonder(CUser* pAlici); // nullptr -> bolgeye
+	void MykoGizlilikKontrol(double currentTime);
 
 	// Myko: fixed Moradon spawn point (X, Z ground coordinates).
 	static constexpr float MORADON_SPAWN_X = 262.1f;

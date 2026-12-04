@@ -135,6 +135,8 @@ public:
 	int m_iDroppedItemID            = 0;           // 죽은후 떨어트린 아이템
 	bool m_bGuardSuccess            = false;       // 방어에 성공했는지에 대한 플래그..
 	bool m_bVisible                 = true;        // 보이는지??
+	int m_iMykoGizli                = 0;           // Myko: rogue gizliligi (1 Hide, 2 Stealth)
+	float m_fMykoSeffaf             = 1.0f;        // Myko: sabit saydamlik (1 = normal)
 
 	__InfoPlayerBase m_InfoBase     = {};          // 캐릭터 정보..
 	__Vector3 m_vPosFromServer      = {};          // 최근에 서버에게서 받은 현재 위치..

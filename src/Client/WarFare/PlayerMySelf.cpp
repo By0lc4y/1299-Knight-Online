@@ -835,7 +835,7 @@ bool CPlayerMySelf::CheckCollision()
 	for (const auto& [_, pUPC] : s_pOPMgr->m_UPCs)
 	{
 		//죽어 있는 상태의 캐릭터는 충돌체크를 하지 않는다.
-		if (pUPC->IsDead())
+		if (pUPC->IsDead() || !pUPC->m_bVisible) // Myko: gizli oyuncuya takilinmaz
 			continue;
 
 		// 같은 국가...

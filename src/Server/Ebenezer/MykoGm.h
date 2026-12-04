@@ -5,6 +5,8 @@
 
 #include "GameDefine.h" // model::ItemUpgrade, ANVIL_REQ_MAX
 
+class CIni;
+
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -92,6 +94,18 @@ void SkillDelays(int& genel, std::vector<std::pair<int, int>>& liste);
 
 // Skill animasyon modu (MYKO_SKILL_ANIM): skill no -> 1 = hazirlama suresi 0 olsa da hazirlama animasyonu oynar.
 void SkillAnimModes(std::vector<std::pair<int, int>>& liste);
+
+// ---- Etkinlikler (bkz. MykoGm.cpp "Etkinlikler") ----
+// gameserver.ini [MYKO] SAVAS_* ve FT_* ayarlari (LoadMykoSettings / +ayar_yenile cagirir).
+void LoadEtkinlikAyarlari(::CIni& ini);
+// 6 saniyede bir (GameTimeTick): otomatik Lunar savasi ve Forgotten Temple zamanlayicisi.
+void EtkinlikTick(EbenezerApp* main);
+// Savas kazanani ilan edilince kazanan irktan savasa katilanlara odul.
+void SavasOdulu(EbenezerApp* main, int kazananIrk);
+
+// Diger Myko sistemlerinin kullandigi basit veritabani yardimcilari (parametreli SQL).
+bool SqlCalistir(const std::string& sql, const std::vector<std::string>& params);
+std::vector<std::string> SqlListe(const std::string& sql, const std::vector<std::string>& params);
 
 // Charon'un kagitlari
 inline constexpr int MYKO_UPGRADE_SCROLL         = 379016000;

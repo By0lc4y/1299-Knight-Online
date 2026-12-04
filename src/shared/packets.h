@@ -788,6 +788,7 @@ enum e_AIOpcode : uint8_t
 	AG_NPC_DROP_INFO       = 14, // myko: drop list request (Ebenezer->AI) and response (AI->Ebenezer)
 	AG_MYKO_SUMMON         = 15, // myko: +mr GM mob cagirma (Ebenezer->AI istek, AI->Ebenezer sonuc)
 	AG_MYKO_DROP_ROLL      = 16, // myko: +death GM drop zari (Ebenezer->AI istek, AI->Ebenezer sonuc)
+	AG_MYKO_ZONE_TEMIZLE   = 17, // myko: bolgedeki cagrilmis (etkinlik) moblari sil (Ebenezer->AI)
 
 	// ---------------------------------------------------------------------
 	// AI Server와 게임서버간의 User, Npc 공통 관련된 패킷은 50번~100번

@@ -497,29 +497,32 @@ void CMagicProcess::ExecuteType7(int magicid, int tid, int data1, int data2, int
 	if (pType == nullptr)
 		return;
 
-	damage = pType->Damage;
-	// attacking ex: binding
-	if (damage > 0)
+	// Myko: TargetChange 2 = uyutma (Sleep Wing), digerleri (1) = uzerine cekme (Binding)
+	if (pType->TargetChange == 2)
 	{
-		attack_type = magicid;
-		if (!pNpc->SetDamage(
-				attack_type, damage, m_pSrcUser->m_strUserID, m_pSrcUser->m_iUserId + USER_BAND))
-		{
-			pNpc->SendExpToUserList();
-			pNpc->SendDead();
-			m_pSrcUser->SendAttackSuccess(tid, MAGIC_ATTACK_TARGET_DEAD, damage, pNpc->m_iHP);
-		}
-		else
-		{
-			m_pSrcUser->SendAttackSuccess(tid, ATTACK_SUCCESS, damage, pNpc->m_iHP);
-		}
+		pNpc->MykoUyut(pType->Duration);
 	}
-	// sleeping
 	else
 	{
-		// note: sleep works, but duration does not (infinite).
-		pNpc->m_NpcState = NPC_SLEEPING;
-		pNpc->m_Delay    = pType->Duration;
+		damage = pType->Damage;
+		if (damage > 0)
+		{
+			attack_type = magicid;
+			if (!pNpc->SetDamage(attack_type, damage, m_pSrcUser->m_strUserID,
+					m_pSrcUser->m_iUserId + USER_BAND))
+			{
+				pNpc->SendExpToUserList();
+				pNpc->SendDead();
+				m_pSrcUser->SendAttackSuccess(tid, MAGIC_ATTACK_TARGET_DEAD, damage, pNpc->m_iHP);
+				m_pSrcUser->SendMagicAttackResult(
+					MAGIC_EFFECTING, magicid, tid, data1, result, data3, moral);
+				return;
+			}
+
+			m_pSrcUser->SendAttackSuccess(tid, ATTACK_SUCCESS, damage, pNpc->m_iHP);
+		}
+
+		pNpc->MykoUzerineCek(m_pSrcUser, pType->Duration);
 	}
 
 	m_pSrcUser->SendMagicAttackResult(MAGIC_EFFECTING, magicid, tid, data1, result, data3, moral);
@@ -1007,20 +1010,36 @@ void CMagicProcess::AreaAttackDamage(int magictype, int rx, int rz, int magicid,
 		}
 		else if (magictype == 7)
 		{
-			damage      = target_damage;
-			attack_type = magicid;
-			if (!pNpc->SetDamage(attack_type, damage, m_pSrcUser->m_strUserID,
-					m_pSrcUser->m_iUserId + USER_BAND))
+			// Myko: Sleep Carpet (TargetChange 2) alandaki moblari uyutur, Provoke (1) uzerine ceker.
+			if (pType7->TargetChange == 2)
 			{
-				pNpc->SendExpToUserList();
-				pNpc->SendDead();
-				m_pSrcUser->SendAttackSuccess(
-					pNpc->m_sNid + NPC_BAND, MAGIC_ATTACK_TARGET_DEAD, damage, pNpc->m_iHP);
+				pNpc->MykoUyut(pType7->Duration);
 			}
 			else
 			{
-				m_pSrcUser->SendAttackSuccess(
-					pNpc->m_sNid + NPC_BAND, ATTACK_SUCCESS, damage, pNpc->m_iHP);
+				damage      = target_damage;
+				attack_type = magicid;
+				bool bOldu  = false;
+				if (damage > 0)
+				{
+					if (!pNpc->SetDamage(attack_type, damage, m_pSrcUser->m_strUserID,
+							m_pSrcUser->m_iUserId + USER_BAND))
+					{
+						pNpc->SendExpToUserList();
+						pNpc->SendDead();
+						m_pSrcUser->SendAttackSuccess(pNpc->m_sNid + NPC_BAND,
+							MAGIC_ATTACK_TARGET_DEAD, damage, pNpc->m_iHP);
+						bOldu = true;
+					}
+					else
+					{
+						m_pSrcUser->SendAttackSuccess(
+							pNpc->m_sNid + NPC_BAND, ATTACK_SUCCESS, damage, pNpc->m_iHP);
+					}
+				}
+
+				if (!bOldu)
+					pNpc->MykoUzerineCek(m_pSrcUser, pType7->Duration);
 			}
 
 			memset(sendBuffer, 0, sizeof(sendBuffer));
