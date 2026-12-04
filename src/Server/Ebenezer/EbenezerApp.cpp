@@ -4,6 +4,7 @@
 #include "EbenezerReadQueueThread.h"
 #include "OperationMessage.h"
 #include "MykoGm.h"
+#include "MykoSistem.h"
 #include "User.h"
 #include "db_resources.h"
 
@@ -330,6 +331,7 @@ bool EbenezerApp::OnStart()
 
 	// Myko: GM ceza tablolari (MYKO_CEZA, MYKO_GIRIS) ve aktif ban/susturmalar
 	MykoGm::Init(this);
+	MykoSistem::Init(this);
 
 	spdlog::info("EbenezerApp::OnStart: loading ITEM_UPGRADE table");
 	if (!LoadItemUpgradeTable())
@@ -1240,6 +1242,7 @@ void EbenezerApp::LoadMykoSettings(CIni& iniFile)
 	m_nMykoArrowSpeed = std::clamp(okHizi, 25, 400);
 	m_nMykoCastTime   = std::clamp(iniFile.GetInt("MYKO", "CAST_SURESI", 200), 25, 400);
 	MykoGm::LoadEtkinlikAyarlari(iniFile);
+	MykoSistem::LoadAyarlar(iniFile);
 
 	spdlog::info("EbenezerApp::LoadMykoSettings: saldiri hizi genel={} warrior={} rogue={} "
 				 "mage={} priest={}",
@@ -3634,6 +3637,7 @@ void EbenezerApp::GameTimeTick()
 
 	// Myko: otomatik Lunar savasi + Forgotten Temple zamanlayicisi
 	MykoGm::EtkinlikTick(this);
+	MykoSistem::Tick(this);
 
 	// Myko: denge editorunde kaydedilen degerler sunucuyu kapatmadan gecerli olur (6 sn'de bir okunur).
 	// Oyun istemcisine giden bir deger (zamanlama) degistiyse oyundaki herkese yeniden gonderilir.

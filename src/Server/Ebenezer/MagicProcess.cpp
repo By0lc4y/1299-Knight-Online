@@ -2,6 +2,7 @@
 #include "MagicProcess.h"
 #include "EbenezerApp.h"
 #include "User.h"
+#include "MykoSistem.h"
 #include "Npc.h"
 #include "GameDefine.h"
 
@@ -291,6 +292,15 @@ void CMagicProcess::MagicPacket(char* pBuf)
 			|| pMagic->Moral == MORAL_SELF_AREA || pMagic->Moral == MORAL_AREA_ALL))
 	{
 		pSrcUser->MykoGizlenmeBitir();
+	}
+
+	// Myko: donusmus oyuncu saldiri buyusu kullaninca donusum biter.
+	if (pSrcUser != nullptr && pSrcUser->m_sMykoDonusum != 0
+		&& (command == MAGIC_CASTING || command == MAGIC_FLYING || command == MAGIC_EFFECTING)
+		&& (pMagic->Moral == MORAL_ENEMY || pMagic->Moral == MORAL_AREA_ENEMY
+			|| pMagic->Moral == MORAL_SELF_AREA || pMagic->Moral == MORAL_AREA_ALL))
+	{
+		pSrcUser->MykoDonusumBitir();
 	}
 
 	// Client indicates that magic failed. Just send back packet.

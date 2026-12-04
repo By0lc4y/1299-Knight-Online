@@ -536,6 +536,18 @@ public:
 	void MykoGizlilikGonder(CUser* pAlici); // nullptr -> bolgeye
 	void MykoGizlilikKontrol(double currentTime);
 
+	// Myko: donusum (MAGIC_TYPE6, +donusum). m_sMykoDonusum = NPC resim no (0 = yok). Bkz. MykoSistem.cpp
+	int16_t m_sMykoDonusum      = 0;
+	int16_t m_sMykoDonusumBoy   = 100;
+	double m_fMykoDonusumBitis  = 0.0;
+	void MykoDonusumGonder(CUser* pAlici); // nullptr -> bolgeye
+	void MykoDonusumBitir();
+
+	// Myko: esya kiralama yardimcilari (MykoSistem.cpp)
+	void MykoEsyaPaketi(uint8_t bolge, int yer, int esya, int adet, int dur, bool yeni);
+	bool MykoEsyaVer(int esya, int16_t dur, int64_t serial); // sayisiz esya, cantaya
+	void MykoEsyaSil(int arrayIndex);                         // m_sItemArray sirasi (ustundekiler dahil)
+
 	// Myko: fixed Moradon spawn point (X, Z ground coordinates).
 	static constexpr float MORADON_SPAWN_X = 262.1f;
 	static constexpr float MORADON_SPAWN_Z = 300.1f;

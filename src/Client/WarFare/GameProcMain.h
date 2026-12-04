@@ -106,6 +106,7 @@ public:
 	// Myko: "D" drop penceresi ve GM hizli komut (J tusu)
 	class CMykoDropPanel* m_pMykoDropPanel;
 	class CMykoPazar* m_pMykoPazar = nullptr;
+	class CMykoPencere* m_pMykoPencere = nullptr;
 	std::string m_szMykoLastGmCmd; // son yazilan + komutu
 	bool m_bMykoFareBasili    = false; // OnMouseLbtnDown icinde: kombo iptali yapilmaz
 	bool m_bMykoTicaretReddet = false; // /forbidtrade: gelen ticaret isteklerini otomatik reddet

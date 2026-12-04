@@ -272,6 +272,8 @@ set(WARFARE_POPUP_NOTICE_TEXT_SOURCES
   MykoDropPanel.h
   MykoPazar.cpp
   MykoPazar.h
+  MykoPencere.cpp
+  MykoPencere.h
   MykoGorunum.cpp
   MykoGorunum.h
 )

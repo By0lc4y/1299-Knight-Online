@@ -133,6 +133,7 @@ enum e_GameOpcode : uint8_t
 	WIZ_BIFROST             = 0x7B,
 	WIZ_DROP_INFO           = 0x7C, // myko: mob drop list request/response (custom, not in the original protocol)
 	WIZ_MYKO_SETTINGS       = 0x7D, // myko: server -> client tuning values (custom). uint8 type, then data. See CUser::SendMykoSettings
+	WIZ_MYKO_PENCERE        = 0x7E, // myko: server-driven window (King, rental, castle siege, clan cape/alliance, transformation). See Ebenezer/MykoSistem.cpp
 	WIZ_SERVER_KILL         = 0x7F,
 
 	// NOTE(srmeier): testing this debug string functionality

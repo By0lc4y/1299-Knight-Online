@@ -206,6 +206,9 @@
     <ClCompile Include="MykoPazar.cpp">
       <Filter>Popup notice text</Filter>
     </ClCompile>
+    <ClCompile Include="MykoPencere.cpp">
+      <Filter>Popup notice text</Filter>
+    </ClCompile>
     <ClCompile Include="MykoGorunum.cpp">
       <Filter>Popup notice text</Filter>
     </ClCompile>
@@ -635,6 +638,9 @@
       <Filter>Popup notice text</Filter>
     </ClInclude>
     <ClInclude Include="MykoPazar.h">
+      <Filter>Popup notice text</Filter>
+    </ClInclude>
+    <ClInclude Include="MykoPencere.h">
       <Filter>Popup notice text</Filter>
     </ClInclude>
     <ClInclude Include="MykoGorunum.h">

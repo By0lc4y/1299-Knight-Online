@@ -56,6 +56,9 @@
     <ClCompile Include="EbenezerResourceFormatter.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="MykoSistem.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="MykoGm.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -143,6 +146,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="EbenezerResourceFormatter.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="MykoSistem.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="MykoGm.h">

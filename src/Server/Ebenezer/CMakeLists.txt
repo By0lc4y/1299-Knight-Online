@@ -43,6 +43,8 @@ add_library(Ebenezer.Core
   MykoGm.cpp
   MykoPazar.cpp
   MykoGm.h
+  MykoSistem.cpp
+  MykoSistem.h
   OperationMessage.cpp
   OperationMessage.h
   pch.h

@@ -7,6 +7,7 @@
 #include "N3WorldManager.h"
 #include "N3FXMgr.h"
 #include "MykoGorunum.h"
+#include "MykoPencere.h"
 
 #include "text_resources.h"
 
@@ -64,6 +65,8 @@ CPlayerBase::~CPlayerBase()
 	m_pInfoFont = nullptr;
 	delete m_pBalloonFont;
 	m_pBalloonFont = nullptr;
+	delete m_pMykoDonusumChr;
+	m_pMykoDonusumChr = nullptr;
 
 	m_bSoundAllSet = false;
 	CN3Base::s_SndMgr.ReleaseObj(&m_pSnd_Move);
@@ -82,6 +85,11 @@ CPlayerBase::~CPlayerBase()
 void CPlayerBase::Release()
 {
 	m_AnimationDeque.clear();
+
+	delete m_pMykoDonusumChr; // Myko: donusum modeli
+	m_pMykoDonusumChr   = nullptr;
+	m_iMykoDonusumResim = 0;
+	m_iMykoDonusumAni   = -1;
 
 	m_Chr.Release();
 	m_Chr.PartAlloc(PART_POS_COUNT); // 기본적으로 파트와 플러그 세팅..
@@ -544,6 +552,7 @@ void CPlayerBase::TickAnimation()
 	__ASSERT(fAniSpeedDelta >= 0.1f && fAniSpeedDelta < 10.0f, "Invalid Animation Speed Delta!!!");
 	m_Chr.AniSpeedDeltaSet(fAniSpeedDelta);            // 에니메이션 스피드 실제 적용..
 	m_Chr.Tick();                                      // 에니메이션 틱..
+	this->MykoDonusumTick();                           // Myko: donusum modeli karakteri izler
 
 	m_bAnimationChanged = false;                       // 큐에 넣은 에니메이션이 변하는 순간만 세팅된다..
 	if (m_Chr.IsAnimEnd())                             // 에니메이션이 끝나면..
@@ -814,7 +823,10 @@ void CPlayerBase::Render(float fSunAngle)
 		s_lpD3DDev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
 		s_lpD3DDev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TFACTOR);
 
-		m_Chr.Render();
+		if (m_pMykoDonusumChr != nullptr)
+			m_pMykoDonusumChr->Render();
+		else
+			m_Chr.Render();
 
 		// restore state
 		s_lpD3DDev->SetRenderState(D3DRS_ALPHABLENDENABLE, dwAlphaBlend);
@@ -827,8 +839,14 @@ void CPlayerBase::Render(float fSunAngle)
 	}
 	else
 	{
-		m_Chr.Render();
+		if (m_pMykoDonusumChr != nullptr)
+			m_pMykoDonusumChr->Render();
+		else
+			m_Chr.Render();
 	}
+
+	if (m_pMykoDonusumChr == nullptr) // Myko: klan pelerini
+		this->MykoPelerinCiz(fFactorToApply);
 
 	if (s_Options.iUseShadow)
 		this->RenderShadow(fSunAngle);
@@ -876,6 +894,10 @@ void CPlayerBase::Render(float fSunAngle)
 			m_pIDFont->DrawText(pt.x - (size.cx / 2.0f) - 1.0f, pt.y - 1.0f, 0xff000000, 0);
 			m_pIDFont->DrawText(pt.x - (size.cx / 2.0f) + 1.0f, pt.y + 1.0f, 0xff000000, 0);
 			m_pIDFont->DrawText(pt.x - (size.cx / 2.0f) + 0.0f, pt.y + 0.0f, crFont, 0);
+
+			// Myko: unvan ([Karus Krali] / [Delos Lordu])
+			if (m_ePlayerType == PLAYER_OTHER || m_ePlayerType == PLAYER_MYSELF)
+				pt.y -= MykoUnvanCiz(m_InfoBase.szID, static_cast<float>(pt.x), static_cast<float>(pt.y));
 
 			//Knight & clan 렌더링..
 			if (m_pClanFont && m_pClanFont->IsSetText())
@@ -2702,4 +2724,225 @@ float CPlayerBase::CurrentAniLength() const
 	if (pAni == nullptr || pAni->fFrmPerSec <= 0.0f || pAni->fFrmEnd <= pAni->fFrmStart)
 		return 0.0f;
 	return (pAni->fFrmEnd - pAni->fFrmStart) / pAni->fFrmPerSec;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Myko: donusum (oyuncu bir yaratigin modeliyle cizilir) ve klan pelerini
+
+void CPlayerBase::MykoDonusumAyarla(int iResim, int iBoy)
+{
+	if (iResim == m_iMykoDonusumResim && (iResim == 0 || m_pMykoDonusumChr != nullptr))
+	{
+		if (m_pMykoDonusumChr != nullptr && iBoy > 0)
+		{
+			const float fBoy = iBoy / 100.0f;
+			m_pMykoDonusumChr->ScaleSet(fBoy, fBoy, fBoy);
+		}
+		return;
+	}
+
+	delete m_pMykoDonusumChr;
+	m_pMykoDonusumChr   = nullptr;
+	m_iMykoDonusumResim = 0;
+	m_iMykoDonusumAni   = -1;
+
+	if (iResim <= 0)
+		return;
+
+	__TABLE_PLAYER_LOOKS* pLooks = s_pTbl_NPC_Looks.Find(iResim);
+	if (pLooks == nullptr)
+		return;
+
+	CN3Chr* pChr = new CN3Chr();
+	pChr->PartAlloc(PART_POS_COUNT);
+	if (!pLooks->szChrFN.empty())
+	{
+		pChr->LoadFromFile(pLooks->szChrFN);
+	}
+	else
+	{
+		pChr->JointSet(pLooks->szJointFN);
+		pChr->AniCtrlSet(pLooks->szAniFN);
+		if (!pLooks->szFXPlugFN.empty())
+			pChr->FXPlugSet(pLooks->szFXPlugFN);
+	}
+
+	const e_PartPosition eParts[6] = { PART_POS_UPPER, PART_POS_LOWER, PART_POS_FACE, PART_POS_HANDS, PART_POS_FEET,
+		PART_POS_HAIR_HELMET };
+	for (int i = 0; i < 6; i++)
+		pChr->PartSet(eParts[i], pLooks->szPartFNs[eParts[i]]);
+
+	const float fBoy = (iBoy > 0 ? iBoy : 100) / 100.0f;
+	pChr->ScaleSet(fBoy, fBoy, fBoy);
+	pChr->PosSet(m_Chr.Pos());
+	pChr->RotSet(m_Chr.Rot());
+
+	m_pMykoDonusumChr   = pChr;
+	m_iMykoDonusumResim = iResim;
+}
+
+void CPlayerBase::MykoDonusumTick()
+{
+	if (m_pMykoDonusumChr == nullptr)
+		return;
+
+	m_pMykoDonusumChr->PosSet(m_Chr.Pos());
+	m_pMykoDonusumChr->RotSet(m_Chr.Rot());
+
+	int iAni = ANI_NPC_BREATH;
+	if (IsDead())
+		iAni = ANI_NPC_DEAD0;
+	else if (PSM_WALK == m_eStateMove)
+		iAni = ANI_NPC_WALK;
+	else if (PSM_RUN == m_eStateMove)
+		iAni = ANI_NPC_RUN;
+	else if (PSM_WALK_BACKWARD == m_eStateMove)
+		iAni = ANI_NPC_WALK_BACKWARD;
+
+	if (iAni != m_iMykoDonusumAni)
+	{
+		m_iMykoDonusumAni = iAni;
+		m_pMykoDonusumChr->AniCurSet(iAni, iAni == ANI_NPC_DEAD0);
+	}
+
+	m_pMykoDonusumChr->Tick();
+}
+
+void CPlayerBase::MykoPelerinCiz(float fAlpha)
+{
+	if (m_ePlayerType != PLAYER_OTHER && m_ePlayerType != PLAYER_MYSELF)
+		return;
+	if (fAlpha <= 0.02f || IsDead() || PSA_SITDOWN == m_eState)
+		return;
+
+	const int iNo = MykoPelerinNo(m_InfoBase.iKnightsID);
+	if (iNo <= 0)
+		return;
+	LPDIRECT3DTEXTURE9 pTex = MykoPelerinDoku(iNo);
+	if (pTex == nullptr)
+		return;
+
+	float fH = Height();
+	if (fH < 0.8f || fH > 4.0f)
+		fH = 1.8f;
+
+	__Vector3 vDir = Direction();
+	vDir.y         = 0.0f;
+	if (vDir.Magnitude() < 0.001f)
+		vDir.Set(0.0f, 0.0f, 1.0f);
+	vDir.Normalize();
+	const __Vector3 vSag(vDir.z, 0.0f, -vDir.x);
+
+	__Vector3 vUst  = m_Chr.Pos();
+	vUst.y         += fH * 0.80f;
+	vUst           -= vDir * (fH * 0.09f);
+
+	m_fMykoPelerinZaman += s_fSecPerFrm;
+	if (m_fMykoPelerinZaman > 1000.0f)
+		m_fMykoPelerinZaman = 0.0f;
+
+	float fHiz = 0.0f;
+	if (PSM_RUN == m_eStateMove)
+		fHiz = 1.0f;
+	else if (PSM_STOP != m_eStateMove)
+		fHiz = 0.5f;
+
+	constexpr int NX = 6;
+	constexpr int NY = 4;
+	__VertexXyzColorT1 vtx[(NX + 1) * (NY + 1)];
+	uint16_t idx[NX * NY * 6];
+
+	const float fBoy        = fH * 0.55f;
+	const DWORD dwA         = static_cast<DWORD>(255.0f * (fAlpha > 1.0f ? 1.0f : fAlpha));
+	const D3DCOLOR crVertex = (dwA << 24) | 0x00d0d0d0;
+
+	int n                   = 0;
+	for (int j = 0; j <= NY; j++)
+	{
+		const float t   = static_cast<float>(j) / NY;
+		const float fEn = fH * (0.23f + 0.10f * t);
+		for (int i = 0; i <= NX; i++)
+		{
+			const float u     = static_cast<float>(i) / NX;
+			const float fKavis = cosf((u - 0.5f) * 3.14159f) * 0.05f * fH * (1.0f - 0.5f * t);
+			const float fDalga = sinf(m_fMykoPelerinZaman * (2.0f + 3.0f * fHiz) + u * 2.5f + t * 1.5f) * 0.03f * fH * t
+							   * (0.4f + fHiz);
+			const float fGeri = t * t * fH * (0.04f + 0.20f * fHiz) + fKavis + fDalga;
+
+			__Vector3 v       = vUst + vSag * ((u - 0.5f) * fEn) - vDir * fGeri;
+			v.y              -= t * fBoy;
+			vtx[n++].Set(v, crVertex, u, t);
+		}
+	}
+
+	n = 0;
+	for (int j = 0; j < NY; j++)
+	{
+		for (int i = 0; i < NX; i++)
+		{
+			const uint16_t a = static_cast<uint16_t>(j * (NX + 1) + i);
+			const uint16_t b = static_cast<uint16_t>(a + 1);
+			const uint16_t c = static_cast<uint16_t>(a + NX + 1);
+			const uint16_t d = static_cast<uint16_t>(c + 1);
+			idx[n++]         = a;
+			idx[n++]         = c;
+			idx[n++]         = b;
+			idx[n++]         = b;
+			idx[n++]         = c;
+			idx[n++]         = d;
+		}
+	}
+
+	DWORD dwLighting = 0, dwCull = 0, dwAlphaBlend = 0, dwSrc = 0, dwDest = 0;
+	DWORD dwCOp = 0, dwCA1 = 0, dwCA2 = 0, dwAOp = 0, dwAA1 = 0, dwAA2 = 0;
+	s_lpD3DDev->GetRenderState(D3DRS_LIGHTING, &dwLighting);
+	s_lpD3DDev->GetRenderState(D3DRS_CULLMODE, &dwCull);
+	s_lpD3DDev->GetRenderState(D3DRS_ALPHABLENDENABLE, &dwAlphaBlend);
+	s_lpD3DDev->GetRenderState(D3DRS_SRCBLEND, &dwSrc);
+	s_lpD3DDev->GetRenderState(D3DRS_DESTBLEND, &dwDest);
+	s_lpD3DDev->GetTextureStageState(0, D3DTSS_COLOROP, &dwCOp);
+	s_lpD3DDev->GetTextureStageState(0, D3DTSS_COLORARG1, &dwCA1);
+	s_lpD3DDev->GetTextureStageState(0, D3DTSS_COLORARG2, &dwCA2);
+	s_lpD3DDev->GetTextureStageState(0, D3DTSS_ALPHAOP, &dwAOp);
+	s_lpD3DDev->GetTextureStageState(0, D3DTSS_ALPHAARG1, &dwAA1);
+	s_lpD3DDev->GetTextureStageState(0, D3DTSS_ALPHAARG2, &dwAA2);
+
+	__Matrix44 mtx;
+	mtx.Identity();
+	s_lpD3DDev->SetTransform(D3DTS_WORLD, mtx.toD3D());
+	s_lpD3DDev->SetRenderState(D3DRS_LIGHTING, FALSE);
+	s_lpD3DDev->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	if (dwA < 255)
+	{
+		s_lpD3DDev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+		s_lpD3DDev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+		s_lpD3DDev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+	}
+	else
+	{
+		s_lpD3DDev->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+	}
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2);
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+	s_lpD3DDev->SetTexture(0, pTex);
+	s_lpD3DDev->SetFVF(FVF_XYZCOLORT1);
+	s_lpD3DDev->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, (NX + 1) * (NY + 1), NX * NY * 2, idx, D3DFMT_INDEX16,
+		vtx, sizeof(__VertexXyzColorT1));
+
+	s_lpD3DDev->SetTexture(0, nullptr);
+	s_lpD3DDev->SetRenderState(D3DRS_LIGHTING, dwLighting);
+	s_lpD3DDev->SetRenderState(D3DRS_CULLMODE, dwCull);
+	s_lpD3DDev->SetRenderState(D3DRS_ALPHABLENDENABLE, dwAlphaBlend);
+	s_lpD3DDev->SetRenderState(D3DRS_SRCBLEND, dwSrc);
+	s_lpD3DDev->SetRenderState(D3DRS_DESTBLEND, dwDest);
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_COLOROP, dwCOp);
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_COLORARG1, dwCA1);
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_COLORARG2, dwCA2);
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_ALPHAOP, dwAOp);
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_ALPHAARG1, dwAA1);
+	s_lpD3DDev->SetTextureStageState(0, D3DTSS_ALPHAARG2, dwAA2);
 }
