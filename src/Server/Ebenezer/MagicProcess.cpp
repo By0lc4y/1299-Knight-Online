@@ -2923,13 +2923,13 @@ void CMagicProcess::ExecuteType9(int magicid, int sid, int tid, int data1, int d
 			break;
 
 		case 3:
-			m_pSrcUser->MykoGozAc(pType->StateChange, pType->Duration, pType->Radius);
+			m_pSrcUser->MykoGozAc(pType->StateChange, pType->Duration, pType->Radius, magicid);
 			break;
 
 		case 4:
 		{
 			// Lupine Eyes: kullanan ve yakindaki (50 m) parti uyeleri
-			m_pSrcUser->MykoGozAc(pType->StateChange, pType->Duration, pType->Radius);
+			m_pSrcUser->MykoGozAc(pType->StateChange, pType->Duration, pType->Radius, magicid);
 			if (m_pSrcUser->m_sPartyIndex != -1)
 			{
 				_PARTY_GROUP* pParty = m_pMain->m_PartyMap.GetData(m_pSrcUser->m_sPartyIndex);
@@ -2946,7 +2946,7 @@ void CMagicProcess::ExecuteType9(int magicid, int sid, int tid, int data1, int d
 					const float dz = pUser->m_pUserData->m_curz - m_pSrcUser->m_pUserData->m_curz;
 					if (dx * dx + dz * dz > 50.0f * 50.0f)
 						continue;
-					pUser->MykoGozAc(pType->StateChange, pType->Duration, pType->Radius);
+					pUser->MykoGozAc(pType->StateChange, pType->Duration, pType->Radius, magicid);
 				}
 			}
 			break;

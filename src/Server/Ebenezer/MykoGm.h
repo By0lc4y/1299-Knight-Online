@@ -95,6 +95,10 @@ void SkillDelays(int& genel, std::vector<std::pair<int, int>>& liste);
 // Skill animasyon modu (MYKO_SKILL_ANIM): skill no -> 1 = hazirlama suresi 0 olsa da hazirlama animasyonu oynar.
 void SkillAnimModes(std::vector<std::pair<int, int>>& liste);
 
+// Skill sonrasi gorunmez bekleme (MYKO_SKILL_BEKLEME, ms) ve animasyon hizi (MYKO_SKILL_ANIMHIZ, %).
+// nSkill 1..4 = warrior / rogue / mage / priest meslek varsayilani, digerleri skill no.
+void SkillBeklemeVeAnimHiz(std::vector<std::pair<int, int>>& bekleme, std::vector<std::pair<int, int>>& animHiz);
+
 // ---- Etkinlikler (bkz. MykoGm.cpp "Etkinlikler") ----
 // gameserver.ini [MYKO] SAVAS_* ve FT_* ayarlari (LoadMykoSettings / +ayar_yenile cagirir).
 void LoadEtkinlikAyarlari(::CIni& ini);

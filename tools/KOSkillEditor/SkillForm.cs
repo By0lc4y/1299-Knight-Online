@@ -22,8 +22,8 @@ namespace KOSkillEditor
         static readonly View[] Views =
         {
             new View { Name = "Hasar dengesi", Chart = "t3dmg", Dps = true, Keys = new[] { "lvl", "mp", "cast", "cd", "range", "t1hit", "t2dmg", "t3dmg", "t3dot", "t3dur", "t3rad", "t3attr" } },
-            new View { Name = "Animasyon ve kombo", Chart = "gecikme", Keys = new[] { "lvl", "gecikme", "anim1", "animmod", "anim2", "t1combo", "t1act1", "t1act2", "t1act3" } },
-            new View { Name = "Hiz ve sureler", Chart = "cast", Keys = new[] { "lvl", "mp", "hp", "cast", "cd", "succ", "range", "t1rate", "t1combo", "t1delay", "t2rate", "t2arrow", "t2range", "t3dur", "t4dur" } },
+            new View { Name = "Animasyon ve kombo", Chart = "gecikme", Keys = new[] { "lvl", "gecikme", "bekleme", "cast", "animhiz", "anim1", "animmod", "anim2", "t1combo", "t1act1", "t1act2", "t1act3" } },
+            new View { Name = "Hiz ve sureler", Chart = "cast", Keys = new[] { "lvl", "mp", "hp", "cast", "animhiz", "bekleme", "cd", "succ", "range", "t1rate", "t1combo", "t1delay", "t2rate", "t2arrow", "t2range", "t3dur", "t4dur" } },
             new View { Name = "Buff / debuff degerleri", Chart = "t4dur", Keys = new[] { "lvl", "mp", "cd", "t4dur", "t4rad", "t4as", "t4ms", "t4ac", "t4acp", "t4atk", "t4mat", "t4hp", "t4hpp", "t4mp", "t4mpp", "t4hit", "t4avo", "t4str", "t4sta", "t4dex", "t4int", "t4cha", "t4exp" } },
             new View { Name = "Direnc bufflari", Chart = "t4fr", Keys = new[] { "lvl", "mp", "t4dur", "t4fr", "t4cr", "t4lr", "t4mr", "t4dr", "t4pr" } },
             new View { Name = "Hepsi", Chart = "t3dmg", Dps = true, Keys = SkillModel.Fields.Select(f => f.Key).ToArray() },
@@ -173,6 +173,8 @@ namespace KOSkillEditor
             saveBar.Controls.Add(bRevAll);
             var bKombo = Btn("Meslek / R kombo sureleri", 190); bKombo.Click += (s, e) => KomboOzelPenceresi();
             saveBar.Controls.Add(bKombo);
+            var bMeslek = Btn("Meslek bekleme / animasyon hizi", 220); bMeslek.Click += (s, e) => MeslekBeklemeAnimPenceresi();
+            saveBar.Controls.Add(bMeslek);
 
             // --- grafik ---
             var chartBox = new Panel { Dock = DockStyle.Bottom, Height = 190, BackColor = GridBg };
@@ -792,6 +794,41 @@ namespace KOSkillEditor
             }
         }
 
+        // myko: meslege ozel gorunmez bekleme ve animasyon hizi (skillde 0 yazanlar icin)
+        void MeslekBeklemeAnimPenceresi()
+        {
+            string[] adlar = { "", "Warrior", "Rogue", "Mage", "Priest" };
+            using (var d = new Form { Text = "Meslek gorunmez bekleme / animasyon hizi", Width = 520, Height = 330, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false })
+            {
+                d.Controls.Add(new Label { Left = 12, Top = 10, Width = 480, Height = 62, Text = "Skilde 0 yazan alanlar bu meslek ayarini kullanir. Gorunmez bekleme (sn): skill ciktiktan sonra o kadar sure hicbir skill cikmaz, 0 = eski davranis. Animasyon hizi (%): 100 = normal, 150 = 1.5 kat hizli, 0 = eski davranis (hazirlama animasyonu hazirlama suresine yayilir)." });
+                d.Controls.Add(new Label { Left = 150, Top = 78, Width = 150, Text = "Gorunmez bekleme (sn)" });
+                d.Controls.Add(new Label { Left = 320, Top = 78, Width = 150, Text = "Animasyon hizi (%)" });
+                var bek = new NumericUpDown[5]; var hiz = new NumericUpDown[5];
+                for (int i = 1; i <= 4; i++)
+                {
+                    int y = 102 + (i - 1) * 34;
+                    d.Controls.Add(new Label { Left = 12, Top = y + 3, Width = 130, Text = adlar[i] });
+                    bek[i] = new NumericUpDown { Left = 150, Top = y, Width = 90, Minimum = 0, Maximum = 10, DecimalPlaces = 2, Increment = 0.05m, Value = Math.Min(10m, _m.MeslekBeklemeMs[i] / 1000m) };
+                    hiz[i] = new NumericUpDown { Left = 320, Top = y, Width = 90, Minimum = 0, Maximum = 500, Increment = 5, Value = Math.Min(500, _m.MeslekAnimHiz[i]) };
+                    d.Controls.Add(bek[i]); d.Controls.Add(hiz[i]);
+                }
+                var bOk = new Button { Text = "Kaydet", Left = 320, Top = 250, Width = 90, DialogResult = DialogResult.OK };
+                var bNo = new Button { Text = "Vazgec", Left = 415, Top = 250, Width = 80, DialogResult = DialogResult.Cancel };
+                d.Controls.Add(bOk); d.Controls.Add(bNo);
+                d.AcceptButton = bOk; d.CancelButton = bNo;
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                var ms = new int[5]; var yz = new int[5];
+                for (int i = 1; i <= 4; i++)
+                {
+                    ms[i] = (int)Math.Round(bek[i].Value * 1000m);
+                    yz[i] = (int)hiz[i].Value;
+                    if (yz[i] > 0 && yz[i] < 10) yz[i] = 10;
+                }
+                try { MessageBox.Show(this, _m.SaveMeslekBeklemeAnim(ms, yz), "Meslek ayarlari"); }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            }
+        }
+
         static Button Btn(string t, int w)
         {
             var b = new Button { Text = t, Width = w, Height = 26, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(70, 62, 50), ForeColor = Color.White };
@@ -839,6 +876,13 @@ namespace KOSkillEditor
      'Kombo suresi' (normal 0.8 sn) gecmeden basilirsa animasyon 0.2 sn sonra kesilir, 'Skill failed' yazar ve sure bastan sayilir.
    - Skille ozel kombo suresi: skill secin, sagda 'Yakin dovus' > 'Kombo suresi' (0 = 0.8 sn), sonra KAYDET.
    - Sunucu yeniden baslayinca (ya da oyunda +ayar_yenile) gecerli olur.
+
+0b) GORUNMEZ BEKLEME VE ANIMASYON HIZI (yeni)
+   - 'Gorunmez bekleme' (sn): skill ciktiktan sonra hicbir skill bu sure dolmadan cikmaz (Skill failed yazmaz).
+   - 'Animasyon hizi' (%): karakter animasyonunun hizi, hazirlama suresinden ayri. Hazirlama suresi skillin
+     karakterden ne zaman cikacagini belirler, animasyon hizi sadece hareketin hizini.
+   - Ikisinde de 0 = meslek ayari (alttaki 'Meslek bekleme / animasyon hizi' dugmesi), o da 0 ise eski davranis.
+   - Gorunum 'Animasyon ve kombo' ya da 'Hiz ve sureler'. Sunucu yeniden baslayinca (ya da +ayar_yenile) gecerli.
 
 1) BAGLANMA
    - SQL sunucu: karakter editorunde yazdiginiz ad (orn. .\SQLEXPRESS). 'SQL kullanicisi' kutusu da karakter editorundeki gibi.

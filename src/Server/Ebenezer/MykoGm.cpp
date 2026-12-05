@@ -2671,6 +2671,38 @@ std::mutex s_gecikmeLock;
 int s_genelGecikme = MYKO_SKILL_GECIKME_VARSAYILAN;
 std::vector<std::pair<int, int>> s_skillGecikme;
 std::vector<std::pair<int, int>> s_skillAnim; // skill no -> animasyon modu
+std::vector<std::pair<int, int>> s_skillBekleme; // skill no (1..4 = meslek) -> skill sonrasi gorunmez bekleme (ms)
+std::vector<std::pair<int, int>> s_skillAnimHiz; // skill no (1..4 = meslek) -> animasyon hizi (%)
+
+// nSkill + tek deger sutunlu myko tablosunu okur (deger 0 / sinir disi satirlar atlanir)
+std::vector<std::pair<int, int>> TekDegerTablosuOku(const char* tablo, const char* sutun, int enAz, int enCok)
+{
+	DbCalistir(fmt::format("IF OBJECT_ID('dbo.{0}', 'U') IS NULL CREATE TABLE dbo.{0} (nSkill int NOT NULL PRIMARY KEY, {1} int NOT NULL);",
+				   tablo, sutun),
+		{});
+
+	std::vector<std::pair<int, int>> liste;
+	try
+	{
+		auto conn = Baglanti();
+		if (conn != nullptr)
+		{
+			nanodbc::result r = conn->CreateStatement(fmt::format("SELECT nSkill, {} FROM {}", sutun, tablo)).execute();
+			while (r.next())
+			{
+				int skill = r.get<int>(0, 0);
+				int deger = r.get<int>(1, 0);
+				if (skill > 0 && deger > 0)
+					liste.emplace_back(skill, std::clamp(deger, enAz, enCok));
+			}
+		}
+	}
+	catch (const nanodbc::database_error& err)
+	{
+		db::utils::LogDatabaseError(err, fmt::format("MykoGm::LoadSkillDelays({})", tablo).c_str());
+	}
+	return liste;
+}
 } // namespace
 
 void LoadSkillDelays()
@@ -2731,9 +2763,15 @@ CREATE TABLE dbo.MYKO_SKILL_ANIM (
 		db::utils::LogDatabaseError(err, "MykoGm::LoadSkillDelays(MYKO_SKILL_ANIM)");
 	}
 
+	// Skill sonrasi gorunmez bekleme (ms) ve animasyon hizi (%), skill editorunden. nSkill 1..4 = meslek varsayilani.
+	auto beklemeListe = TekDegerTablosuOku("MYKO_SKILL_BEKLEME", "nMs", 1, 10000);
+	auto animHizListe = TekDegerTablosuOku("MYKO_SKILL_ANIMHIZ", "nYuzde", 10, 500);
+
 	{
 		std::lock_guard<std::mutex> lock(s_gecikmeLock);
-		s_skillAnim = std::move(animListe);
+		s_skillAnim     = std::move(animListe);
+		s_skillBekleme  = std::move(beklemeListe);
+		s_skillAnimHiz  = std::move(animHizListe);
 	}
 
 	int genel = MYKO_SKILL_GECIKME_VARSAYILAN;
@@ -2778,6 +2816,13 @@ void SkillAnimModes(std::vector<std::pair<int, int>>& liste)
 {
 	std::lock_guard<std::mutex> lock(s_gecikmeLock);
 	liste = s_skillAnim;
+}
+
+void SkillBeklemeVeAnimHiz(std::vector<std::pair<int, int>>& bekleme, std::vector<std::pair<int, int>>& animHiz)
+{
+	std::lock_guard<std::mutex> lock(s_gecikmeLock);
+	bekleme = s_skillBekleme;
+	animHiz = s_skillAnimHiz;
 }
 
 } // namespace MykoGm

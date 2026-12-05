@@ -15,6 +15,7 @@
 #include <N3Base/N3ShapeExtra.h>
 #include <N3Base/N3SndObj.h>
 
+#include <algorithm>
 #include <map>
 #include <string>
 
@@ -549,6 +550,8 @@ void CPlayerBase::TickAnimation()
 		fAniSpeedDelta = m_fAttackDelta * m_fAttackSpeedServer; // 공격중이면 공격 스피드 적용.. (myko: sunucu carpani)
 	else if (PSA_SPELLMAGIC == m_eState)
 		fAniSpeedDelta = m_fSpellAniSpeed; // myko: ok skilleri hizli cekilir
+	if (PSM_STOP == m_eStateMove && PSA_SPELLMAGIC != m_eState && m_fMykoSkillAniHiz != 1.0f)
+		fAniSpeedDelta = std::clamp(fAniSpeedDelta * m_fMykoSkillAniHiz, 0.1f, 9.0f); // myko: skill kombo hareketi
 	__ASSERT(fAniSpeedDelta >= 0.1f && fAniSpeedDelta < 10.0f, "Invalid Animation Speed Delta!!!");
 	m_Chr.AniSpeedDeltaSet(fAniSpeedDelta);            // 에니메이션 스피드 실제 적용..
 	m_Chr.Tick();                                      // 에니메이션 틱..
