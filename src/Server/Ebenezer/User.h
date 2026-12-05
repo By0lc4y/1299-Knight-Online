@@ -530,9 +530,14 @@ public:
 	double m_fMykoGozBitis   = 0.0;
 	int16_t m_sMykoGozMenzil = 0;
 	int m_iMykoGozSkill      = 0; // buff panelindeki ikon icin (istemci kapaninca siler)
-	void MykoGizlen(uint8_t tur, int sure);
+	void MykoGizlen(uint8_t tur, int sure, int skill = 0);
+	void MykoGozBitir();
+	int m_iMykoGizliSkill = 0; // buff panelindeki ikon icin
+	int m_iMykoGizliSure  = 0;
 	void MykoGizlenmeBitir();
 	void MykoGozAc(uint8_t tur, int sure, int menzil, int skill = 0);
+	// Myko: elindeki silah(lar)in element hasari toplami (1 = ates, 4 = zehir; ates / zehir oklari icin)
+	int MykoSilahElement(int element) const;
 	bool MykoGorebilir(const CUser* pHedef) const;
 	void MykoGizlilikGonder(CUser* pAlici); // nullptr -> bolgeye
 	void MykoGizlilikKontrol(double currentTime);
@@ -572,6 +577,7 @@ public:
 	int ExchangeDone();
 	void HPTimeChange(double currentTime);
 	void HPTimeChangeType3(double currentTime);
+	void MykoSaniyelikKontrol(double currentTime); // Myko: EbenezerApp::MykoSaniyeTick
 	void ItemDurationChange(int slot, int maxvalue, int curvalue, int amount);
 	void ItemWoreOut(int type, int damage);
 	void Dead();

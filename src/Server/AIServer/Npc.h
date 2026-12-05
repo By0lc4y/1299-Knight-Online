@@ -94,6 +94,7 @@ struct _MagicType3
 	int16_t sHPAmount;       // 지속 damage ( 지속총양 / (지속시간 / 2) )
 	uint8_t byHPDuration;    // 지속 시간
 	uint8_t byHPInterval;    // 지속 간격
+	uint8_t byMykoAdim = 2;  // Myko: tik araligi (sn). Ates / zehir oklari 1, digerleri 2.
 	double fStartTime;       // 지속이 시작되는 시간..
 };
 

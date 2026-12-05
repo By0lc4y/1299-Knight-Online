@@ -22,8 +22,8 @@ namespace KOSkillEditor
         static readonly View[] Views =
         {
             new View { Name = "Hasar dengesi", Chart = "t3dmg", Dps = true, Keys = new[] { "lvl", "mp", "cast", "cd", "range", "t1hit", "t2dmg", "t3dmg", "t3dot", "t3dur", "t3rad", "t3attr" } },
-            new View { Name = "Animasyon ve kombo", Chart = "gecikme", Keys = new[] { "lvl", "gecikme", "bekleme", "cast", "animhiz", "anim1", "animmod", "anim2", "t1combo", "t1act1", "t1act2", "t1act3" } },
-            new View { Name = "Hiz ve sureler", Chart = "cast", Keys = new[] { "lvl", "mp", "hp", "cast", "animhiz", "bekleme", "cd", "succ", "range", "t1rate", "t1combo", "t1delay", "t2rate", "t2arrow", "t2range", "t3dur", "t4dur" } },
+            new View { Name = "Animasyon ve kombo", Chart = "gecikme", Keys = new[] { "lvl", "gecikme", "bekleme", "cast", "animhiz", "animsure", "anim1", "animmod", "anim2", "t1combo", "t1act1", "t1act2", "t1act3" } },
+            new View { Name = "Hiz ve sureler", Chart = "cast", Keys = new[] { "lvl", "mp", "hp", "cast", "animhiz", "animsure", "bekleme", "cd", "succ", "range", "t1rate", "t1combo", "t1delay", "t2rate", "t2arrow", "t2range", "t3dur", "t4dur" } },
             new View { Name = "Buff / debuff degerleri", Chart = "t4dur", Keys = new[] { "lvl", "mp", "cd", "t4dur", "t4rad", "t4as", "t4ms", "t4ac", "t4acp", "t4atk", "t4mat", "t4hp", "t4hpp", "t4mp", "t4mpp", "t4hit", "t4avo", "t4str", "t4sta", "t4dex", "t4int", "t4cha", "t4exp" } },
             new View { Name = "Direnc bufflari", Chart = "t4fr", Keys = new[] { "lvl", "mp", "t4dur", "t4fr", "t4cr", "t4lr", "t4mr", "t4dr", "t4pr" } },
             new View { Name = "Hepsi", Chart = "t3dmg", Dps = true, Keys = SkillModel.Fields.Select(f => f.Key).ToArray() },
@@ -175,6 +175,8 @@ namespace KOSkillEditor
             saveBar.Controls.Add(bKombo);
             var bMeslek = Btn("Meslek bekleme / animasyon hizi", 220); bMeslek.Click += (s, e) => MeslekBeklemeAnimPenceresi();
             saveBar.Controls.Add(bMeslek);
+            var bRogue = Btn("Rogue hazir ayari (5 Aralik)", 200); bRogue.Click += (s, e) => RogueHazirAyar();
+            saveBar.Controls.Add(bRogue);
 
             // --- grafik ---
             var chartBox = new Panel { Dock = DockStyle.Bottom, Height = 190, BackColor = GridBg };
@@ -794,13 +796,48 @@ namespace KOSkillEditor
             }
         }
 
+        // myko: kullanicinin 5 Aralik Rogue listesi (tum rogue kopyalari, iki irk). KAYDET ile yazilir.
+        void RogueHazirAyar()
+        {
+            if (_m.Skills.Count == 0) { Status("Once BAGLAN / YUKLE.", true); return; }
+            int n = 0;
+            Action<Skill, string, long> set = (t, key, v) =>
+            {
+                var f = SkillModel.Get(key);
+                if (!t.Available(f)) return;
+                if (t.Saved(f) == v && !t.Mismatch(f)) t.Pending.Remove(f.Key); else t.Pending[f.Key] = v;
+                n++;
+            };
+            foreach (var t in _m.Skills.Where(x => x.BaseClass == 2))
+            {
+                int k = t.Id % 1000;
+                bool ok = t.Type1 == 2 || t.Type2 == 2;
+                if (ok)
+                {
+                    set(t, "cast", k == 515 || k == 555 ? 6 : 9);   // ok 0.9 sn'de cikar (Multiple Shot / Arrow Shower 0.6)
+                    set(t, "animsure", 1100);                       // tum animasyon 1.1 sn
+                    set(t, "bekleme", 0);                           // animasyon bitince bekleme yok
+                    continue;
+                }
+                if (k == 30) set(t, "cast", 10);                                  // Strength of Wolf 1.0
+                else if (k == 610 || k == 650) set(t, "cast", 10);                // Blood Drain / Vampiric Touch 1.0
+                else if (k == 645) set(t, "cast", 11);                            // Stealth 1.1
+                else if (k == 700) set(t, "cast", 13);                            // Hide 1.5 - 0.2
+                else if (k == 715 || k == 735) set(t, "cast", 10);                // Cat's / Lupine Eyes 1.0
+                else if (k == 736 || k == 748) set(t, "cast", 13);                // Cure Curse / Disease 1.5 - 0.2
+                if (k >= 600 && k < 800) set(t, "bekleme", 0);                    // Assassin: animasyon bitince bekleme yok
+            }
+            RefreshValues();
+            Status("Rogue hazir ayari: " + n + " deger hazirlandi. Oyun kapaliyken KAYDET'e basin, sonra sunucuyu yeniden baslatin.", false);
+        }
+
         // myko: meslege ozel gorunmez bekleme ve animasyon hizi (skillde 0 yazanlar icin)
         void MeslekBeklemeAnimPenceresi()
         {
             string[] adlar = { "", "Warrior", "Rogue", "Mage", "Priest" };
             using (var d = new Form { Text = "Meslek gorunmez bekleme / animasyon hizi", Width = 520, Height = 330, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false })
             {
-                d.Controls.Add(new Label { Left = 12, Top = 10, Width = 480, Height = 62, Text = "Skilde 0 yazan alanlar bu meslek ayarini kullanir. Gorunmez bekleme (sn): skill ciktiktan sonra o kadar sure hicbir skill cikmaz, 0 = eski davranis. Animasyon hizi (%): 100 = normal, 150 = 1.5 kat hizli, 0 = eski davranis (hazirlama animasyonu hazirlama suresine yayilir)." });
+                d.Controls.Add(new Label { Left = 12, Top = 10, Width = 480, Height = 62, Text = "Skilde varsayilan (bekleme -1, hiz 0) yazan alanlar bu meslek ayarini kullanir. Gorunmez bekleme (sn): skill ciktiktan sonra o kadar sure hicbir skill cikmaz, -1 = eski davranis, 0 = hic bekleme yok. Animasyon hizi (%): 100 = normal, 150 = 1.5 kat hizli, 0 = eski davranis (hazirlama animasyonu hazirlama suresine yayilir)." });
                 d.Controls.Add(new Label { Left = 150, Top = 78, Width = 150, Text = "Gorunmez bekleme (sn)" });
                 d.Controls.Add(new Label { Left = 320, Top = 78, Width = 150, Text = "Animasyon hizi (%)" });
                 var bek = new NumericUpDown[5]; var hiz = new NumericUpDown[5];
@@ -808,7 +845,7 @@ namespace KOSkillEditor
                 {
                     int y = 102 + (i - 1) * 34;
                     d.Controls.Add(new Label { Left = 12, Top = y + 3, Width = 130, Text = adlar[i] });
-                    bek[i] = new NumericUpDown { Left = 150, Top = y, Width = 90, Minimum = 0, Maximum = 10, DecimalPlaces = 2, Increment = 0.05m, Value = Math.Min(10m, _m.MeslekBeklemeMs[i] / 1000m) };
+                    bek[i] = new NumericUpDown { Left = 150, Top = y, Width = 90, Minimum = -1, Maximum = 10, DecimalPlaces = 2, Increment = 0.05m, Value = _m.MeslekBeklemeMs[i] < 0 ? -1m : Math.Min(10m, _m.MeslekBeklemeMs[i] / 1000m) };
                     hiz[i] = new NumericUpDown { Left = 320, Top = y, Width = 90, Minimum = 0, Maximum = 500, Increment = 5, Value = Math.Min(500, _m.MeslekAnimHiz[i]) };
                     d.Controls.Add(bek[i]); d.Controls.Add(hiz[i]);
                 }
@@ -820,7 +857,7 @@ namespace KOSkillEditor
                 var ms = new int[5]; var yz = new int[5];
                 for (int i = 1; i <= 4; i++)
                 {
-                    ms[i] = (int)Math.Round(bek[i].Value * 1000m);
+                    ms[i] = bek[i].Value < 0 ? -1 : (int)Math.Round(bek[i].Value * 1000m);
                     yz[i] = (int)hiz[i].Value;
                     if (yz[i] > 0 && yz[i] < 10) yz[i] = 10;
                 }
@@ -881,7 +918,11 @@ namespace KOSkillEditor
    - 'Gorunmez bekleme' (sn): skill ciktiktan sonra hicbir skill bu sure dolmadan cikmaz (Skill failed yazmaz).
    - 'Animasyon hizi' (%): karakter animasyonunun hizi, hazirlama suresinden ayri. Hazirlama suresi skillin
      karakterden ne zaman cikacagini belirler, animasyon hizi sadece hareketin hizini.
-   - Ikisinde de 0 = meslek ayari (alttaki 'Meslek bekleme / animasyon hizi' dugmesi), o da 0 ise eski davranis.
+   - Varsayilan (bekleme -1 sn, hiz 0) = meslek ayari (alttaki 'Meslek bekleme / animasyon hizi' dugmesi), o da yoksa eski davranis.
+   - Gorunmez bekleme 0 = HIC bekleme yok: animasyon bitince sonraki skill hemen cikar.
+   - 'Animasyon suresi' (sn): skillin toplam animasyonu (hazirlama + birakma). Hazirlama suresi okun / skillin ne zaman
+     ciktigini belirler, animasyon bu sureye tamamlanir (or. okcu: hazirlama 0.9, animasyon 1.1). 0 = kapali.
+   - 'Rogue hazir ayari (5 Aralik)' dugmesi: rogue listesindeki hazirlama / animasyon / bekleme degerlerini hazirlar, KAYDET ile yazilir.
    - Gorunum 'Animasyon ve kombo' ya da 'Hiz ve sureler'. Sunucu yeniden baslayinca (ya da +ayar_yenile) gecerli.
 
 1) BAGLANMA

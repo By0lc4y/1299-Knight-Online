@@ -52,6 +52,38 @@ inline int AlInt(Anahtar a)
 	return static_cast<int>(std::lround(Al(a)));
 }
 
+// Myko: rogue ates / zehir oklari (Fire Arrow 505, Poison Arrow 510, Fire Shot 530, Poison Shot 535,
+// Explosive Shot 545, Viper 550). Doner: 0 = degil, 1..3 = kademe (OK_ELEMENT_BONUS_n); element 1 = ates, 4 = zehir.
+inline int OkElementKademe(int magicid, int* element = nullptr)
+{
+	const int sinif = (magicid / 1000) % 100;
+	if (magicid < 100000 || magicid >= 300000 || (sinif != 2 && sinif != 7 && sinif != 8))
+		return 0;
+	int kademe = 0, el = 0;
+	switch (magicid % 1000)
+	{
+		case 505: kademe = 1; el = 1; break;
+		case 510: kademe = 1; el = 4; break;
+		case 530: kademe = 2; el = 1; break;
+		case 535: kademe = 2; el = 4; break;
+		case 545: kademe = 3; el = 1; break;
+		case 550: kademe = 3; el = 4; break;
+		default: return 0;
+	}
+	if (element != nullptr)
+		*element = el;
+	return kademe;
+}
+
+// silahin ates / zehir hasarina gore saniyelik ek hasar (her 10 element hasari icin OK_ELEMENT_BONUS_n)
+inline int OkElementBonus(int kademe, int elementHasari)
+{
+	if (kademe < 1 || kademe > 3 || elementHasari <= 0)
+		return 0;
+	const Anahtar a = kademe == 1 ? OK_ELEMENT_BONUS_1 : kademe == 2 ? OK_ELEMENT_BONUS_2 : OK_ELEMENT_BONUS_3;
+	return std::min(30000, (elementHasari / 10) * AlInt(a));
+}
+
 // yuzde -> carpan (100 -> 1.0)
 inline double Carpan(Anahtar a)
 {

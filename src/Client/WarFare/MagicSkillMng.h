@@ -85,7 +85,14 @@ public:
 	//       ve animasyon hizi (%, type 9). Satir yoksa eski davranis.
 	static std::map<uint32_t, int> s_MykoSkillBeklemeMs;
 	static std::map<uint32_t, int> s_MykoSkillAnimHiz;
+	static std::map<uint32_t, int> s_MykoSkillAnimSureMs;
+	// skille ozel, yoksa meslege ozel deger; ikisi de yoksa -1
 	static int MykoSkillOzelDeger(const std::map<uint32_t, int>& liste, const __TABLE_UPC_SKILL* pSkill);
+	// toplam animasyon suresi (sn): hazirlamanin basindan animasyon bitene kadar; ayarlanmamissa 0
+	static float MykoAnimSure(const __TABLE_UPC_SKILL* pSkill);
+	float m_fMykoSonHazirlama = 0.0f; // son cikan skilin gercek hazirlama suresi (sn)
+	bool m_bMykoReleaseLock   = false; // animasyon suresi ayarli skill: animasyon bitmeden yeni skill yok (R / W / S keser)
+	void MykoAnimSureBirak(__TABLE_UPC_SKILL* pSkill);
 	// skill sonrasi gorunmez bekleme (sn), ayarlanmamissa -1
 	static float MykoBeklemeSec(const __TABLE_UPC_SKILL* pSkill);
 	// animasyon hizi carpani (1 = normal), ayarlanmamissa 0 (hazirlama animasyonu hazirlama suresine yayilir)
@@ -186,6 +193,7 @@ public:
 	void MykoComboFail(__TABLE_UPC_SKILL* pSkill);
 	// myko: R / W / S / yere sol tik: yakin dovus skill animasyonunu keser, kombo acilir.
 	void MykoComboCancel();
+	bool m_bMykoSkillAnimRogue = false; // oynayan skill animasyonu rogue (assassin) skili: R vurusu araya girebilir
 	bool MykoSkillAnimPlaying() const
 	{
 		return (m_bMykoSkillAnim || m_fMykoFailLeft > 0.0f) && MykoDengeAl(MykoDenge::C_SKILL_ANIM_KILIDI) >= 0.5;

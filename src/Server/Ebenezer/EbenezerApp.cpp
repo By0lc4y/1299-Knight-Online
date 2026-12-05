@@ -161,6 +161,8 @@ EbenezerApp::EbenezerApp(EbenezerLogger& logger) :
 	_packetCheckThread = std::make_unique<TimerThread>(
 		6min, std::bind(&EbenezerApp::WritePacketLog, this));
 
+	_mykoSaniyeThread = std::make_unique<TimerThread>(1s, std::bind(&EbenezerApp::MykoSaniyeTick, this));
+
 	_readQueueThread = std::make_unique<EbenezerReadQueueThread>();
 }
 
@@ -170,6 +172,9 @@ EbenezerApp::~EbenezerApp()
 
 	// wait for all of these threads to be fully shut down.
 	spdlog::info("EbenezerApp::~EbenezerApp: Waiting for worker threads to fully shut down.");
+
+	if (_mykoSaniyeThread != nullptr)
+		_mykoSaniyeThread->shutdown();
 
 	if (_gameTimeThread != nullptr)
 	{
@@ -527,6 +532,7 @@ bool EbenezerApp::OnStart()
 	_aliveTimeThread->start();
 	_marketBBSTimeThread->start();
 	_packetCheckThread->start();
+	_mykoSaniyeThread->start();
 
 	_readQueueThread->start();
 
@@ -3192,6 +3198,18 @@ int EbenezerApp::GetKnightsGrade(int nPoints)
 		nGrade = 1;
 
 	return nGrade;
+}
+
+void EbenezerApp::MykoSaniyeTick()
+{
+	const double simdi = TimeGet();
+	int socketCount    = GetUserSocketCount();
+	for (int i = 0; i < socketCount; i++)
+	{
+		auto pUser = GetUserPtrUnchecked(i);
+		if (pUser != nullptr && pUser->GetState() == CONNECTION_STATE_GAMESTART)
+			pUser->MykoSaniyelikKontrol(simdi);
+	}
 }
 
 void EbenezerApp::CheckAliveUser()

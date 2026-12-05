@@ -243,8 +243,9 @@ void CPlayerMySelf::Tick()
 				{
 					// cannot auto-attack while casting
 					// myko: skill animasyonu oynarken otomatik vurus araya girip animasyonu kesmesin (R'ye basmak keser)
-					bool bCastingNow = CGameProcedure::s_pProcMain->m_pMagicSkillMng->IsCasting()
-									   || CGameProcedure::s_pProcMain->m_pMagicSkillMng->MykoSkillAnimPlaying();
+					// myko: rogue (assassin) skillerinde R vurusu skill ile ayni anda devam eder
+					CMagicSkillMng* pMsm = CGameProcedure::s_pProcMain->m_pMagicSkillMng;
+					bool bCastingNow     = pMsm->IsCasting() || (pMsm->MykoSkillAnimPlaying() && !pMsm->m_bMykoSkillAnimRogue);
 					if (!bCastingNow)
 					{
 						if (IsAttackableTarget(pTarget))

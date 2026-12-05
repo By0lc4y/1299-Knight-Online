@@ -232,7 +232,16 @@
 	X(MORADON_KARSI_PARTI, "08 Ticaret ve pazar", "Moradon'da Karus + El Morad parti kurabilir (1 / 0)",           \
 		"Iki oyuncu da Moradon'dayken farkli ulkeden parti daveti gecer.", 1, 0, 1, 1)                             \
 	X(MORADON_KARSI_TICARET, "08 Ticaret ve pazar", "Moradon'da Karus + El Morad ticaret yapabilir (1 / 0)",       \
-		"Iki oyuncu da Moradon'dayken farkli ulkeden ticaret (trade) gecer.", 1, 0, 1, 1)
+		"Iki oyuncu da Moradon'dayken farkli ulkeden ticaret (trade) gecer.", 1, 0, 1, 1)                             \
+	X(OK_ELEMENT_SURE, "03 Oyuncu > Oyuncu", "Ates / zehir oku: sureli hasar suresi (sn)",                         \
+		"Fire Arrow / Fire Shot / Explosive Shot ve Poison Arrow / Poison Shot / Viper vurunca hedef bu kadar saniye " \
+		"her saniye hasar alir (oyuncu ve canavar). 0 = kapali (eski davranis).", 4, 0, 30, 0)                       \
+	X(OK_ELEMENT_BONUS_1, "03 Oyuncu > Oyuncu", "Fire / Poison Arrow: silahin her 10 ates / zehir hasarina ek",      \
+		"Saniyelik sureli hasara eklenir. Silahta 30 Flame Damage varsa 3 x bu deger.", 10, 0, 1000, 0)            \
+	X(OK_ELEMENT_BONUS_2, "03 Oyuncu > Oyuncu", "Fire / Poison Shot: silahin her 10 ates / zehir hasarina ek",      \
+		"Saniyelik sureli hasara eklenir.", 20, 0, 1000, 0)                                                          \
+	X(OK_ELEMENT_BONUS_3, "03 Oyuncu > Oyuncu", "Explosive Shot / Viper: silahin her 10 ates / zehir hasarina ek",  \
+		"Saniyelik sureli hasara eklenir.", 30, 0, 1000, 0)
 
 namespace MykoDenge
 {

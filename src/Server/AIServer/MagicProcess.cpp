@@ -43,6 +43,7 @@ void CMagicProcess::MagicPacket(char* pBuf)
 	data6                = GetShort(pBuf, index);
 	TotalDex             = GetShort(pBuf, index);
 	righthand_damage     = GetShort(pBuf, index);
+	m_iMykoOkBonus       = std::max(0, static_cast<int>(GetShort(pBuf, index))); // Myko: ates / zehir oku bonusu
 
 	//TRACE(_T("MagicPacket - command=%d, tid=%d, magicid=%d\n"), command, tid, magicid);
 
@@ -407,9 +408,12 @@ void CMagicProcess::ExecuteType3(int magicid, int tid, int data1, int data2, int
 			}
 		}
 
-		if (pNpc->m_NpcState != NPC_DEAD && pNpc->m_iHP > 0)
+		if (pNpc->m_NpcState != NPC_DEAD && pNpc->m_iHP > 0
+			&& !MykoOkDotEkle(pNpc, magicid, pType, dexpoint, righthand_damage))
 			MykoZehirEkle(pNpc, pType, dexpoint, righthand_damage);
 	}
+	else if (pNpc->m_NpcState != NPC_DEAD && pNpc->m_iHP > 0)
+		MykoOkDotEkle(pNpc, magicid, pType, dexpoint, righthand_damage); // Myko: ates oklari (sureli hasari yok)
 
 	m_pSrcUser->SendMagicAttackResult(MAGIC_EFFECTING, magicid, tid, data1, result, data3, moral);
 }
@@ -1107,6 +1111,48 @@ int16_t CMagicProcess::GetWeatherDamage(int16_t damage, int16_t attribute)
 	return damage;
 }
 
+bool CMagicProcess::MykoOkDotEkle(CNpc* pNpc, int magicid, const model::MagicType3* pType, int dexpoint, int righthand_damage)
+{
+	const int sure = MykoDenge::AlInt(MykoDenge::OK_ELEMENT_SURE);
+	if (pNpc == nullptr || pType == nullptr || m_pSrcUser == nullptr || sure <= 0
+		|| MykoDenge::OkElementKademe(magicid) == 0)
+		return false;
+
+	int taban = 0; // skilin kendi sureli hasari (zehir oklari) ayni toplamla bu sureye sigar
+	if (pType->TimeDamage < 0)
+	{
+		const int toplam = GetMagicDamage(
+			pNpc->m_sNid + NPC_BAND, pType->TimeDamage, pType->Attribute, dexpoint, righthand_damage);
+		if (toplam < 0)
+			taban = -toplam / std::clamp(sure, 1, 30);
+	}
+	const int tik = std::clamp(taban + m_iMykoOkBonus, 0, 30000);
+	if (tik <= 0)
+		return true; // ok skili: eski zehir islenmesin (ayarli sure 0 degil)
+
+	int bos = -1, enEski = 0;
+	for (int i = 0; i < MAX_MAGIC_TYPE3; i++)
+	{
+		if (pNpc->m_MagicType3[i].sHPAttackUserID == -1 && pNpc->m_MagicType3[i].byHPDuration == 0)
+		{
+			bos = i;
+			break;
+		}
+		if (pNpc->m_MagicType3[i].fStartTime < pNpc->m_MagicType3[enEski].fStartTime)
+			enEski = i;
+	}
+	if (bos < 0)
+		bos = enEski;
+
+	pNpc->m_MagicType3[bos].sHPAttackUserID = m_pSrcUser->m_iUserId;
+	pNpc->m_MagicType3[bos].fStartTime      = TimeGet();
+	pNpc->m_MagicType3[bos].byHPDuration    = static_cast<uint8_t>(std::clamp(sure, 1, 30));
+	pNpc->m_MagicType3[bos].byHPInterval    = 1;
+	pNpc->m_MagicType3[bos].byMykoAdim      = 1;
+	pNpc->m_MagicType3[bos].sHPAmount       = static_cast<int16_t>(-tik);
+	return true;
+}
+
 // Myko: sureli hasar (zehir / yanma / donma). Her atis ayri bir zehir ekler (ust uste biner). Tik 2 saniyede bir.
 void CMagicProcess::MykoZehirEkle(CNpc* pNpc, const model::MagicType3* pType, int dexpoint, int righthand_damage)
 {
@@ -1141,6 +1187,7 @@ void CMagicProcess::MykoZehirEkle(CNpc* pNpc, const model::MagicType3* pType, in
 	pNpc->m_MagicType3[bos].fStartTime      = TimeGet();
 	pNpc->m_MagicType3[bos].byHPDuration    = pType->Duration;
 	pNpc->m_MagicType3[bos].byHPInterval    = 2;
+	pNpc->m_MagicType3[bos].byMykoAdim      = 2;
 	pNpc->m_MagicType3[bos].sHPAmount       = static_cast<int16_t>(std::max(-30000, tik));
 }
 

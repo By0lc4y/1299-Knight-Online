@@ -724,7 +724,12 @@ bool CUIStateBar::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 				if (!pSkill)
 					return false;
 
-				if (CGameProcedure::s_pProcMain->m_pMagicSkillMng->IsPositiveMagic(MagicID))
+				// Myko: Hide / Stealth / Cat's Eyes / Lupine Eyes (tablo tipi 9) da cift tikla biter
+				const bool bMykoTip9 = pSkill->dw1stTableType == 9 || pSkill->dw2ndTableType == 9;
+				if (bMykoTip9)
+					pMagicImg->fDuration = 0.0f; // ikon hemen kalkar, sunucu etkiyi bitirir
+
+				if (bMykoTip9 || CGameProcedure::s_pProcMain->m_pMagicSkillMng->IsPositiveMagic(MagicID))
 				{
 					if (pSkill->dw1stTableType == 3 || pSkill->dw2ndTableType == 3)
 						pMagicImg->fDuration = 0.0f;

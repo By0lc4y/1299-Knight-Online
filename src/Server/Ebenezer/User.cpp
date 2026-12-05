@@ -7885,7 +7885,7 @@ void CUser::Dead()
 		MykoGizlenmeBitir();
 	if (m_sMykoDonusum != 0)
 		MykoDonusumBitir();
-	m_byMykoGoz = 0;
+	MykoGozBitir();
 
 	// Myko: savas bolgesindeki olumler sayilir (sure dolunca daha az olen irk kazanir).
 	if ((m_pUserData->m_bZone == ZONE_BATTLE && m_pMain->m_byBattleOpen == NATION_BATTLE)
@@ -8223,9 +8223,15 @@ void CUser::HPTimeChangeType3(double currentTime)
 	int sendIndex = 0;
 	char sendBuffer[128] {};
 
-	// Get the current time for all the last times...
+	// Myko: her sureli hasar kendi araliginda vurur (ates / zehir oklari 1 sn, digerleri 2 sn). Eskiden biri
+	// vakti gelince hepsi birlikte vuruyordu.
+	bool vakti[MAX_TYPE3_REPEAT] = {};
 	for (int g = 0; g < MAX_TYPE3_REPEAT; g++)
-		m_fHPLastTime[g] = currentTime;
+	{
+		vakti[g] = m_fHPLastTime[g] != 0.0 && (currentTime - m_fHPLastTime[g]) > m_bHPInterval[g];
+		if (vakti[g] || m_fHPLastTime[g] == 0.0)
+			m_fHPLastTime[g] = currentTime;
+	}
 
 	// Make sure the user is not dead first!!!
 	if (m_bResHpType == USER_DEAD)
@@ -8233,6 +8239,9 @@ void CUser::HPTimeChangeType3(double currentTime)
 
 	for (int h = 0; h < MAX_TYPE3_REPEAT; h++)
 	{
+		if (!vakti[h] || m_bHPAmount[h] == 0)
+			continue;
+
 		// Myko: mage master5/10 pasifi zehir / yanma hasarini da azaltir
 		HpChange(m_bHPAmount[h] < 0 ? -MykoAlinanHasar(-m_bHPAmount[h]) : m_bHPAmount[h]); // Reduce HP...
 
@@ -15459,11 +15468,12 @@ void CUser::SendMykoSettings()
 
 	// type 8: skill sonrasi gorunmez bekleme listesi (ms), type 9: animasyon hizi listesi (%).
 	// Parca parca: uint8 ilk parca mi, uint8 adet, adet x (uint32 skill (1..4 = meslek), int16 deger)
-	std::vector<std::pair<int, int>> beklemeListe, animHizListe;
-	MykoGm::SkillBeklemeVeAnimHiz(beklemeListe, animHizListe);
-	for (int tip = 8; tip <= 9; tip++)
+	// type 10: toplam animasyon suresi listesi (ms)
+	std::vector<std::pair<int, int>> beklemeListe, animHizListe, animSureListe;
+	MykoGm::SkillBeklemeVeAnimHiz(beklemeListe, animHizListe, animSureListe);
+	for (int tip = 8; tip <= 10; tip++)
 	{
-		const auto& l = tip == 8 ? beklemeListe : animHizListe;
+		const auto& l = tip == 8 ? beklemeListe : tip == 9 ? animHizListe : animSureListe;
 		i             = 0;
 		do
 		{
@@ -15596,6 +15606,11 @@ void CUser::MykoGizlilikGonder(CUser* pAlici)
 	SetShort(buf, _socketId, idx);
 	SetByte(buf, MYKO_DURUM_GIZLI, idx);
 	SetDWORD(buf, m_byMykoGizli, idx);
+	// ek (yeni istemci, sadece kendisi icin kullanir): skill no + kalan sure (sn) -> buff paneli ikonu
+	SetDWORD(buf, static_cast<uint32_t>(m_iMykoGizliSkill), idx);
+	SetShort(buf,
+		static_cast<int16_t>(m_byMykoGizli > 0 ? std::clamp(static_cast<int>(m_fMykoGizliBitis - TimeGet() + 0.5), 1, 32000) : 0),
+		idx);
 
 	if (pAlici != nullptr)
 		pAlici->Send(buf, idx);
@@ -15603,7 +15618,7 @@ void CUser::MykoGizlilikGonder(CUser* pAlici)
 		m_pMain->Send_Region(buf, idx, m_pUserData->m_bZone, m_RegionX, m_RegionZ);
 }
 
-void CUser::MykoGizlen(uint8_t tur, int sure)
+void CUser::MykoGizlen(uint8_t tur, int sure, int skill)
 {
 	if (m_bResHpType == USER_DEAD || (tur != 1 && tur != 2))
 		return;
@@ -15614,6 +15629,8 @@ void CUser::MykoGizlen(uint8_t tur, int sure)
 	const bool bYeni   = (m_byMykoGizli == 0);
 	m_byMykoGizli      = tur;
 	m_fMykoGizliBitis  = TimeGet() + sure;
+	m_iMykoGizliSkill  = skill;
+	m_iMykoGizliSure   = sure;
 	MykoGizlilikGonder(nullptr);
 
 	if (bYeni)
@@ -15627,7 +15644,8 @@ void CUser::MykoGizlenmeBitir()
 
 	m_byMykoGizli     = 0;
 	m_fMykoGizliBitis = 0.0;
-	MykoGizlilikGonder(nullptr);
+	MykoGizlilikGonder(nullptr); // skill no gider, sure 0: istemci ikonu siler
+	m_iMykoGizliSkill = 0;
 	Send2AI_UserUpdateInfo();
 }
 
@@ -15654,6 +15672,40 @@ void CUser::MykoGozAc(uint8_t tur, int sure, int menzil, int skill)
 	SetShort(buf, static_cast<int16_t>(std::min(sure, 32000)), idx);
 	Send(buf, idx);
 	m_iMykoGozSkill = skill;
+}
+
+void CUser::MykoSaniyelikKontrol(double currentTime)
+{
+	if (m_bType3Flag)
+	{
+		for (int i = 0; i < MAX_TYPE3_REPEAT; i++)
+		{
+			if (m_fHPLastTime[i] != 0.0 && (currentTime - m_fHPLastTime[i]) > m_bHPInterval[i])
+			{
+				HPTimeChangeType3(currentTime);
+				break;
+			}
+		}
+	}
+
+	if (m_byMykoGizli > 0 || m_byMykoGoz > 0 || m_sMykoDonusum != 0)
+		MykoGizlilikKontrol(currentTime);
+}
+
+int CUser::MykoSilahElement(int element) const
+{
+	int toplam = 0;
+	for (int slot : { LEFTHAND, RIGHTHAND })
+	{
+		model::Item* pItem = m_pMain->m_ItemTableMap.GetData(m_pUserData->m_sItemArray[slot].nNum);
+		if (pItem == nullptr)
+			continue;
+		if (element == 1)
+			toplam += pItem->FireDamage;
+		else if (element == 4)
+			toplam += pItem->PoisonDamage;
+	}
+	return std::max(0, toplam);
 }
 
 bool CUser::MykoGorebilir(const CUser* pHedef) const
@@ -15683,6 +15735,13 @@ void CUser::MykoGizlilikKontrol(double currentTime)
 		MykoGizlenmeBitir();
 
 	if (m_byMykoGoz > 0 && currentTime >= m_fMykoGozBitis)
+		MykoGozBitir();
+}
+
+void CUser::MykoGozBitir()
+{
+	if (m_byMykoGoz == 0)
+		return;
 	{
 		m_byMykoGoz = 0;
 

@@ -6994,7 +6994,7 @@ void CNpc::DurationMagic_3(double currentTime)
 		if (currentTime < (m_MagicType3[i].fStartTime + m_MagicType3[i].byHPInterval))
 			continue;
 
-		m_MagicType3[i].byHPInterval += 2;
+		m_MagicType3[i].byHPInterval += std::max<uint8_t>(1, m_MagicType3[i].byMykoAdim);
 		//TRACE(_T("DurationMagic_3,, [%d] curtime = %.2f, dur=%.2f, nid=%d, damage=%d\n"), i, currentTime, m_MagicType3[i].fStartTime, m_sNid+NPC_BAND, m_MagicType3[i].sHPAmount);
 
 		// damage 계산식...
@@ -7014,6 +7014,7 @@ void CNpc::DurationMagic_3(double currentTime)
 				m_MagicType3[i].fStartTime      = 0.0;
 				m_MagicType3[i].byHPDuration    = 0;
 				m_MagicType3[i].byHPInterval    = 2;
+				m_MagicType3[i].byMykoAdim      = 2;
 				m_MagicType3[i].sHPAmount       = 0;
 				m_MagicType3[i].sHPAttackUserID = -1;
 			}
@@ -7031,6 +7032,7 @@ void CNpc::DurationMagic_3(double currentTime)
 			m_MagicType3[i].fStartTime      = 0.0;
 			m_MagicType3[i].byHPDuration    = 0;
 			m_MagicType3[i].byHPInterval    = 2;
+			m_MagicType3[i].byMykoAdim      = 2;
 			m_MagicType3[i].sHPAmount       = 0;
 			m_MagicType3[i].sHPAttackUserID = -1;
 		}
