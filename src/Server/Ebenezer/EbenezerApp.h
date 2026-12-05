@@ -104,6 +104,8 @@ public:
 	int64_t GenerateItemSerial();
 	void KickOutAllUsers();
 	void CheckAliveUser();
+	// Myko: saniyede bir: gizlilik / goz skili sureleri ve sureli hasar (oyuncu paket gondermese de islesin)
+	void MykoSaniyeTick();
 	int GetKnightsGrade(int nPoints);
 	void WritePacketLog();
 	void MarketBBSSellDelete(int16_t index);
@@ -410,6 +412,7 @@ private:
 	std::unique_ptr<TimerThread> _aliveTimeThread;
 	std::unique_ptr<TimerThread> _marketBBSTimeThread;
 	std::unique_ptr<TimerThread> _packetCheckThread;
+	std::unique_ptr<TimerThread> _mykoSaniyeThread;
 
 	std::unique_ptr<ReadQueueThread> _readQueueThread;
 

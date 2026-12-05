@@ -773,18 +773,36 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 		m_pGameProcMain->m_pMykoPazar->KapatmaSor();
 		return false;
 	}
+	// myko: Cat's Eyes (x715) ile Lupine Eyes (x735) ayni anda kullanilamaz
+	if (MykoMeslek(pSkill) == 2 && (pSkill->dwID % 1000 == 715 || pSkill->dwID % 1000 == 735) && m_pGameProcMain != nullptr)
+	{
+		const int iIstenen = pSkill->dwID % 1000 == 735 ? 4 : 3;
+		if (m_pGameProcMain->m_iMykoGoz != 0 && m_pGameProcMain->m_iMykoGoz != iIstenen)
+		{
+			m_pGameProcMain->MsgOutput(iIstenen == 4 ? "Cat's Eyes acikken Lupine Eyes kullanilamaz."
+													 : "Lupine Eyes acikken Cat's Eyes kullanilamaz.",
+				0xffff4040);
+			return false;
+		}
+	}
 	// myko: yakin dovus kombo kurali
 	//  - skill animasyonu bitmeden yeni skill yok (R / W / S / yere sol tik animasyonu keser = kombo)
 	//  - kombo ile kesildiyse ve bir onceki yakin dovus skilinden bu skilin kombo suresi (normal 0.8 sn) gecmediyse:
 	//    animasyon oynar, 0.2 sn sonra kesilir, "Skill failed"; sure bastan sayilir.
 	// myko: duz vurus (R) kombo suresi: R vurusundan sonra bu sure gecmeden skill kullanilamaz (5 numarali satir)
+	// myko: animasyon suresi ayarli skilin animasyonu bitmeden yeni skill yok (R / W / S / hareket keser)
+	if (MykoIsGatedSkill(pSkill) && m_bMykoReleaseLock && m_fMykoReleaseLeft > 0.0f)
+	{
+		m_bMykoGeciciRet = true;
+		return false;
+	}
 	// myko: skill editorundeki gorunmez bekleme: bir onceki skilin beklemesi bitmeden yeni skill sessizce bekler
 	if (MykoIsGatedSkill(pSkill) && m_fMykoBeklemeLeft > 0.0f)
 	{
 		m_bMykoGeciciRet = true;
 		return false;
 	}
-	if (MykoIsGatedSkill(pSkill))
+	if (MykoIsGatedSkill(pSkill) && MykoMeslek(pSkill) != 2) // myko: rogue (assassin) R vurusundan sonra beklemez
 	{
 		const int iRMs = MykoOzelMs(5);
 		if (iRMs > 0 && CN3Base::TimeGet() - s_fMykoSonR < iRMs / 1000.0f)
@@ -1138,26 +1156,34 @@ std::map<uint32_t, int> CMagicSkillMng::s_MykoSkillDelayMs;
 std::map<uint32_t, int> CMagicSkillMng::s_MykoSkillAnimMode;
 std::map<uint32_t, int> CMagicSkillMng::s_MykoSkillBeklemeMs;
 std::map<uint32_t, int> CMagicSkillMng::s_MykoSkillAnimHiz;
+std::map<uint32_t, int> CMagicSkillMng::s_MykoSkillAnimSureMs;
 
-// skille ozel deger, yoksa meslege ozel (1 warrior, 2 rogue, 3 mage, 4 priest), o da yoksa 0
+// skille ozel deger, yoksa meslege ozel (1 warrior, 2 rogue, 3 mage, 4 priest), o da yoksa -1
 int CMagicSkillMng::MykoSkillOzelDeger(const std::map<uint32_t, int>& liste, const __TABLE_UPC_SKILL* pSkill)
 {
 	if (pSkill == nullptr || !MykoIsGatedSkill(pSkill))
-		return 0;
+		return -1;
 	auto it = liste.find(pSkill->dwID);
-	if (it != liste.end() && it->second > 0)
+	if (it != liste.end() && it->second >= 0)
 		return it->second;
 	const int iMeslek = MykoMeslek(pSkill);
 	if (iMeslek <= 0)
-		return 0;
+		return -1;
 	it = liste.find(static_cast<uint32_t>(iMeslek));
-	return it != liste.end() ? it->second : 0;
+	return it != liste.end() ? it->second : -1;
 }
 
+// 0 = gercekten beklemesiz, -1 = ayarlanmamis (eski davranis)
 float CMagicSkillMng::MykoBeklemeSec(const __TABLE_UPC_SKILL* pSkill)
 {
 	const int ms = MykoSkillOzelDeger(s_MykoSkillBeklemeMs, pSkill);
-	return ms > 0 ? std::clamp(ms, 1, 10000) / 1000.0f : -1.0f;
+	return ms >= 0 ? std::clamp(ms, 0, 10000) / 1000.0f : -1.0f;
+}
+
+float CMagicSkillMng::MykoAnimSure(const __TABLE_UPC_SKILL* pSkill)
+{
+	const int ms = MykoSkillOzelDeger(s_MykoSkillAnimSureMs, pSkill);
+	return ms > 0 ? std::clamp(ms, 50, 10000) / 1000.0f : 0.0f;
 }
 
 float CMagicSkillMng::MykoAnimHiz(const __TABLE_UPC_SKILL* pSkill)
@@ -1326,6 +1352,18 @@ void CMagicSkillMng::MykoComboFail(__TABLE_UPC_SKILL* pSkill)
 
 void CMagicSkillMng::MykoComboCancel()
 {
+	// myko: animasyon suresi ayarli skilin birakma animasyonu R / W / S ile kesilir
+	if (m_bMykoReleaseLock)
+	{
+		m_bMykoReleaseLock = false;
+		if (m_fMykoReleaseLeft > 0.0f)
+		{
+			m_fMykoReleaseLeft = -1.0f;
+			if (s_pPlayer != nullptr && !s_pPlayer->IsDead() && s_pPlayer->State() == PSA_SPELLMAGIC
+				&& s_pPlayer->m_dwMagicID == 0xffffffff)
+				s_pPlayer->Action(PSA_BASIC, true);
+		}
+	}
 	if (!m_bMykoSkillAnim && m_fMykoFailLeft <= 0.0f)
 		return;
 
@@ -1350,7 +1388,7 @@ void CMagicSkillMng::SetSkillCooldown(__TABLE_UPC_SKILL* pSkill)
 		s_fMykoSonR = CN3Base::TimeGet(); // R ile otomatik ok / mizrak atisi da duz vurus sayilir
 	// myko: skill editorundeki gorunmez bekleme (skille / meslege ozel). Buyulerde eski 0.3 sn beklemenin yerine gecer.
 	const float fBekleme = MykoBeklemeSec(pSkill);
-	if (fBekleme > 0.0f)
+	if (fBekleme >= 0.0f)
 	{
 		m_fMykoBeklemeLeft = fBekleme;
 		if (pSkill->dw1stTableType != 1 && pSkill->dw2ndTableType != 1)
@@ -1362,6 +1400,7 @@ void CMagicSkillMng::SetSkillCooldown(__TABLE_UPC_SKILL* pSkill)
 		if (s_pPlayer != nullptr)
 			s_pPlayer->m_fMykoSkillAniHiz = MykoAnimHiz(pSkill) > 0.0f ? MykoAnimHiz(pSkill) : 1.0f;
 		// yakin dovus skilli cikti: kombo hareketleri (AnimationAdd) gercekten bitene kadar yeni skill yok (Tick)
+		m_bMykoSkillAnimRogue = MykoMeslek(pSkill) == 2;
 		m_bMykoSkillAnim     = true;
 		m_fMykoSkillAnimTime = 0.0f;
 		m_iMykoPrevAniCount  = s_pPlayer->AnimationCountRemain();
@@ -1824,6 +1863,7 @@ void CMagicSkillMng::Tick()
 		if (m_fMykoReleaseLeft < 0.0f)
 		{
 			m_fMykoReleaseLeft = -1.0f;
+			m_bMykoReleaseLock = false;
 			if (s_pPlayer->AnimationCountRemain() > 1)
 			{
 				// sirada kombo animasyonu var (savasci / rogue type1 skilleri): onlar bitsin
@@ -2053,7 +2093,7 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 			s_pPlayer->m_iMagicAni = pSkill->iSelfAnimID2;
 			if (pSkill->dw1stTableType == 2 || pSkill->dw2ndTableType == 2)
 			{
-				m_fDelay      = MykoBeklemeSec(pSkill) > 0.0f ? MykoBeklemeSec(pSkill) : 0.1f;
+				m_fDelay      = MykoBeklemeSec(pSkill) >= 0.0f ? MykoBeklemeSec(pSkill) : 0.1f;
 				int LeftItem  = s_pPlayer->ItemClass_LeftHand();
 				int RightItem = s_pPlayer->ItemClass_RightHand();
 				if (RightItem == ITEM_CLASS_BOW_CROSS || LeftItem == ITEM_CLASS_BOW_CROSS)
@@ -2071,6 +2111,7 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 			if (pSkill->dw1stTableType == 2 || pSkill->dw2ndTableType == 2) //화살쏘기..
 			{
 				int16_t Data[6] = { (int16_t) m_vTargetPos.x, (int16_t) m_vTargetPos.y, (int16_t) m_vTargetPos.z, (int16_t) idx, 0, 0 };
+				MykoAnimSureBirak(pSkill); // myko: ok cikti, birakma hareketi kalan animasyon suresinde biter
 				FlyingType2(pSkill, SourceID, m_iTarget, Data);
 				return;
 			}
@@ -2107,6 +2148,8 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 				s_pPlayer->IDNumber(), pSkill->iSelfPart2, pSkill->iSelfFX2, s_pPlayer->IDNumber(), pSkill->iSelfPart2, -3);
 	}
 
+	MykoAnimSureBirak(pSkill);
+
 	// myko: birakma animasyonunun normal suresi kadar bekle, sonra karakter normal duruma doner (Tick).
 	// Birakma animasyonu yoksa hazirlama animasyonu son karede donmus olur: hemen birak.
 	if (s_pPlayer->State() == PSA_SPELLMAGIC)
@@ -2121,6 +2164,25 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 		m_fMykoReleaseLeft = std::clamp(fLeft, 0.05f, MykoReleaseMax()); // myko: uzun birakma animasyonlari da tam oynasin (denge editoru)
 		m_bMykoReleaseGated = MykoIsGatedSkill(pSkill);
 	}
+}
+
+// myko: toplam animasyon suresi ayarli skill: birakma hareketi kalan surede (sure - hazirlama) biter,
+// bitene kadar yeni skill cikmaz (R / W / S keser)
+void CMagicSkillMng::MykoAnimSureBirak(__TABLE_UPC_SKILL* pSkill)
+{
+	m_bMykoReleaseLock      = false;
+	const float fAnimSure   = MykoAnimSure(pSkill);
+	if (fAnimSure <= 0.0f || s_pPlayer == nullptr || s_pPlayer->State() != PSA_SPELLMAGIC)
+		return;
+
+	const float fKalan = std::max(0.05f, fAnimSure - std::max(0.0f, m_fMykoSonHazirlama));
+	const float fLen   = s_pPlayer->CurrentAniLength();
+	if (fLen > 0.0f)
+		s_pPlayer->m_fSpellAniSpeed = std::clamp(fLen / fKalan, 0.1f, 9.0f);
+	s_pPlayer->m_fCastFreezeTime = 0.0f;
+	m_fMykoReleaseLeft           = fKalan;
+	m_bMykoReleaseGated          = MykoIsGatedSkill(pSkill);
+	m_bMykoReleaseLock           = true;
 }
 
 void CMagicSkillMng::FailCast(__TABLE_UPC_SKILL* pSkill)
@@ -2166,13 +2228,24 @@ void CMagicSkillMng::ProcessCasting()
 		if (pSkill != nullptr)
 		{
 			//캐스팅 성공적으로 완료...
-			const float fSpeed         = MykoSkillSpeed(pSkill);
+			const float fAnimSure      = MykoAnimSure(pSkill);
+			// myko: animasyon suresi ayarli skillde hazirlama suresi aynen kullanilir (OK_HIZI / Ignition carpmaz)
+			const float fSpeed         = fAnimSure > 0.0f ? 1.0f : MykoSkillSpeed(pSkill);
 			float fCastingTime          = ((float) pSkill->iCastTime) / 10.0f * s_pPlayer->m_fAttackDelta / fSpeed * MykoCastMul(pSkill);
 			s_pPlayer->m_fSpellAniSpeed = fSpeed;
 			const float fAnimHiz        = MykoAnimHiz(pSkill);
+			m_fMykoSonHazirlama         = fCastingTime;
 			// myko: skill editorunde animasyon hizi ayarliysa hazirlama animasyonu o hizda oynar (hazirlama suresinden
 			// bagimsiz): animasyon erken biterse skill cikana kadar son karede bekler, gec biterse skill yine zamaninda cikar.
-			if (fAnimHiz > 0.0f)
+			if (fAnimSure > 0.0f)
+			{
+				// toplam animasyon suresi ayarli: hazirlama (germe) hareketi skill cikana kadar tam oynar,
+				// kalan sure birakma hareketine verilir (SuccessCast)
+				const float fAniLen = s_pPlayer->CurrentAniLength();
+				if (fAniLen > 0.0f && fCastingTime > 0.05f)
+					s_pPlayer->m_fSpellAniSpeed = std::clamp(fAniLen / fCastingTime, 0.1f, 9.0f);
+			}
+			else if (fAnimHiz > 0.0f)
 				s_pPlayer->m_fSpellAniSpeed = std::clamp(fSpeed * fAnimHiz, 0.1f, 9.0f);
 			// myko: hazirlama animasyonu, buyunun cikacagi ana kadar surer (animasyon bitip donup beklemesin).
 			// Ok skilleri haric (onlar OK_HIZI ile ayarli).

@@ -4686,11 +4686,13 @@ void CGameProcMain::MsgRecv_MykoSettings(Packet& pkt)
 			CMagicSkillMng::s_MykoSkillAnimMode[dwID] = iMod;
 		}
 	}
-	else if (iType == 8 || iType == 9)
+	else if (iType >= 8 && iType <= 10)
 	{
-		// skill editoru: 8 = skill sonrasi gorunmez bekleme (ms), 9 = animasyon hizi (%).
-		// uint8 ilk parca mi, uint8 adet, adet x (uint32 skill (1..4 = meslek), int16 deger)
-		auto& liste       = iType == 8 ? CMagicSkillMng::s_MykoSkillBeklemeMs : CMagicSkillMng::s_MykoSkillAnimHiz;
+		// skill editoru: 8 = skill sonrasi gorunmez bekleme (ms, 0 = beklemesiz), 9 = animasyon hizi (%),
+		// 10 = toplam animasyon suresi (ms). uint8 ilk parca mi, uint8 adet, adet x (uint32 skill (1..4 = meslek), int16 deger)
+		auto& liste       = iType == 8 ? CMagicSkillMng::s_MykoSkillBeklemeMs
+							: iType == 9 ? CMagicSkillMng::s_MykoSkillAnimHiz
+										 : CMagicSkillMng::s_MykoSkillAnimSureMs;
 		const bool bFirst = pkt.read<uint8_t>() != 0;
 		const int iCount  = pkt.read<uint8_t>();
 		if (bFirst)
@@ -4699,8 +4701,12 @@ void CGameProcMain::MsgRecv_MykoSettings(Packet& pkt)
 		{
 			uint32_t dwID = pkt.read<uint32_t>();
 			int iDeger    = pkt.read<int16_t>();
-			if (iDeger > 0)
-				liste[dwID] = iType == 8 ? std::clamp(iDeger, 1, 10000) : std::clamp(iDeger, 10, 500);
+			if (iType == 8 && iDeger >= 0)
+				liste[dwID] = std::clamp(iDeger, 0, 10000);
+			else if (iType == 9 && iDeger > 0)
+				liste[dwID] = std::clamp(iDeger, 10, 500);
+			else if (iType == 10 && iDeger > 0)
+				liste[dwID] = std::clamp(iDeger, 50, 10000);
 		}
 	}
 }
@@ -5789,6 +5795,20 @@ void CGameProcMain::MsgRecv_UserState(Packet& pkt)
 	{
 		pBPC->m_iMykoGizli = iState;
 		MykoGizlilikGuncelle(pBPC);
+
+		// Myko: Hide / Stealth sag ustteki buff panelinde (yeni sunucu skill no + kalan sure gonderir)
+		if (pBPC == s_pPlayer && pkt.rpos() + 6 <= pkt.size() && m_pUIStateBarAndMiniMap != nullptr)
+		{
+			const uint32_t dwSkill    = pkt.read<uint32_t>();
+			const int iSure           = pkt.read<int16_t>();
+			__TABLE_UPC_SKILL* pSkill = dwSkill != 0 ? s_pTbl_Skill.Find(dwSkill) : nullptr;
+			if (pSkill != nullptr)
+			{
+				m_pUIStateBarAndMiniMap->DelMagic(pSkill);
+				if (iState > 0 && iSure > 0)
+					m_pUIStateBarAndMiniMap->AddMagic(pSkill, static_cast<float>(iSure));
+			}
+		}
 	}
 	else if (0x21 == static_cast<uint8_t>(eSP)) // Myko: Cat's Eyes / Lupine Eyes (tur | menzil << 8)
 	{

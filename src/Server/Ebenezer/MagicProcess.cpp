@@ -101,6 +101,19 @@ void CMagicProcess::MagicPacket(char* pBuf)
 
 	if (command == MAGIC_CANCEL)
 	{
+		// Myko: buff panelinde cift tik -> Hide / Stealth / Cat's Eyes / Lupine Eyes biter
+		if (m_pSrcUser != nullptr && m_pSrcUser->GetSocketID() == sid)
+		{
+			model::MagicType9* pType9 = m_pMain->m_MagicType9TableMap.GetData(magicid);
+			if (pType9 != nullptr)
+			{
+				if (pType9->StateChange == 1 || pType9->StateChange == 2 || pType9->StateChange == 5)
+					m_pSrcUser->MykoGizlenmeBitir();
+				else if (pType9->StateChange == 3 || pType9->StateChange == 4)
+					m_pSrcUser->MykoGozBitir();
+				return;
+			}
+		}
 		Type3Cancel(magicid, sid); // Type 3 cancel procedure.
 		Type4Cancel(magicid, sid); // Type 4 cancel procedure.
 		return;
@@ -349,6 +362,10 @@ void CMagicProcess::MagicPacket(char* pBuf)
 	if (pTable == nullptr)
 		return;
 
+	// Myko: Wild Advent mob hedefte de AIServer'a gitmeden burada islenir
+	if (command == MAGIC_EFFECTING && MykoWildAdvent(magicid, sid, tid, data1, data3))
+		return;
+
 	if (command == MAGIC_EFFECTING)
 	{
 		int initial_result = 1;
@@ -455,6 +472,15 @@ void CMagicProcess::MagicPacket(char* pBuf)
 				else
 				{
 					SetShort(sendBuffer, 0, sendIndex);
+				}
+
+				// Myko: ates / zehir oku saniyelik ek hasari (silahin element hasarina gore), AIServer sureli hasara ekler
+				{
+					int element = 0;
+					const int kademe = MykoDenge::OkElementKademe(magicid, &element);
+					SetShort(sendBuffer,
+						static_cast<int16_t>(MykoDenge::OkElementBonus(kademe, m_pSrcUser->MykoSilahElement(element))),
+						sendIndex);
 				}
 
 				m_pMain->Send_AIServer(m_pSrcUser->m_pUserData->m_bZone, sendBuffer, sendIndex);
@@ -1437,6 +1463,12 @@ void CMagicProcess::ExecuteType3(int magicid, int sid, int tid, int data1, int /
 		casted_member.push_back(tid);
 	}
 
+	// Myko: ates / zehir oklari: hedef OK_ELEMENT_SURE sn boyunca her saniye hasar alir (normal sureli hasar yerine)
+	int iMykoElement       = 0;
+	const int iMykoKademe  = MykoDenge::OkElementKademe(magicid, &iMykoElement);
+	const bool bMykoOkDot  = !bFlag && m_pSrcUser != nullptr && iMykoKademe > 0
+							&& MykoDenge::AlInt(MykoDenge::OK_ELEMENT_SURE) > 0;
+
 	// THIS IS WHERE THE FUN STARTS!!!
 	for (int userId : casted_member)
 	{
@@ -1670,7 +1702,7 @@ void CMagicProcess::ExecuteType3(int magicid, int sid, int tid, int data1, int /
 					duration_damage = pType->TimeDamage;
 
 				// For continuous damages...
-				for (int k = 0; k < MAX_TYPE3_REPEAT; k++)
+				for (int k = 0; k < MAX_TYPE3_REPEAT && !bMykoOkDot; k++)
 				{
 					if (pTUser->m_bHPInterval[k] == 5)
 					{
@@ -1703,6 +1735,34 @@ void CMagicProcess::ExecuteType3(int magicid, int sid, int tid, int data1, int /
 			}
 			//  end of Send Party Packet......//
 			//
+		}
+
+		if (bMykoOkDot && pTUser->m_bResHpType != USER_DEAD)
+		{
+			const int sure = std::clamp(MykoDenge::AlInt(MykoDenge::OK_ELEMENT_SURE), 1, 30);
+			int taban      = 0; // skilin kendi sureli hasari (zehir oklari) ayni toplamla bu sureye sigar
+			if (pType->TimeDamage < 0)
+				taban = -GetMagicDamage(sid, userId, pType->TimeDamage, pType->Attribute) / sure;
+			const int tik = std::clamp(
+				std::max(0, taban)
+					+ MykoDenge::OkElementBonus(iMykoKademe, m_pSrcUser->MykoSilahElement(iMykoElement)),
+				0, 30000);
+			if (tik > 0)
+			{
+				for (int k = 0; k < MAX_TYPE3_REPEAT; k++)
+				{
+					if (pTUser->m_bHPInterval[k] == 5)
+					{
+						pTUser->m_fHPStartTime[k] = pTUser->m_fHPLastTime[k] = TimeGet();
+						pTUser->m_bHPDuration[k]                         = static_cast<uint8_t>(sure);
+						pTUser->m_bHPInterval[k]                         = 1;
+						pTUser->m_bHPAmount[k]                           = static_cast<int16_t>(-tik);
+						pTUser->m_sSourceID[k]                           = sid;
+						pTUser->m_bType3Flag                             = true;
+						break;
+					}
+				}
+			}
 		}
 
 		if (pMagic->Type2 == 0 || pMagic->Type2 == 3)
@@ -2551,6 +2611,71 @@ bool CMagicProcess::MykoMageIsinlanma(int magicid, int sid, int tid, int data1, 
 	return true;
 }
 
+bool CMagicProcess::MykoWildAdvent(int magicid, int sid, int tid, int data1, int data3)
+{
+	const int iAile = (magicid / 1000) % 100;
+	if (magicid % 1000 != 770 || (iAile != 2 && iAile != 7 && iAile != 8))
+		return false;
+	if (m_pSrcUser == nullptr || m_pSrcUser->GetSocketID() != sid || m_pSrcUser->m_bResHpType == USER_DEAD)
+		return true;
+
+	constexpr float Menzil = 25.0f;
+	float x = 0.0f, z = 0.0f;
+	bool bOk = false;
+	if (tid >= NPC_BAND)
+	{
+		CNpc* pNpc = m_pMain->m_NpcMap.GetData(tid);
+		if (pNpc != nullptr && pNpc->m_NpcState != NPC_DEAD && pNpc->m_sCurZone == m_pSrcUser->m_pUserData->m_bZone)
+		{
+			x   = pNpc->m_fCurX;
+			z   = pNpc->m_fCurZ;
+			bOk = true;
+		}
+	}
+	else if (tid >= 0 && tid != sid)
+	{
+		auto pTUser = m_pMain->GetUserPtr(tid);
+		if (pTUser != nullptr && pTUser->m_bResHpType != USER_DEAD
+			&& pTUser->m_pUserData->m_bZone == m_pSrcUser->m_pUserData->m_bZone)
+		{
+			x   = pTUser->m_pUserData->m_curx;
+			z   = pTUser->m_pUserData->m_curz;
+			bOk = true;
+		}
+	}
+
+	if (bOk)
+	{
+		const float dx = x - m_pSrcUser->m_pUserData->m_curx;
+		const float dz = z - m_pSrcUser->m_pUserData->m_curz;
+		bOk            = dx * dx + dz * dz <= Menzil * Menzil;
+		if (!bOk)
+			m_pSrcUser->SendGmFeedback("Wild Advent: hedef 25 metreden uzak.");
+	}
+	else
+		m_pSrcUser->SendGmFeedback("Wild Advent: once bir mob ya da dusman secin.");
+
+	int sendIndex = 0;
+	char sendBuffer[64] {};
+	SetByte(sendBuffer, WIZ_MAGIC_PROCESS, sendIndex);
+	SetByte(sendBuffer, bOk ? MAGIC_EFFECTING : MAGIC_FAIL, sendIndex);
+	SetDWORD(sendBuffer, magicid, sendIndex);
+	SetShort(sendBuffer, sid, sendIndex);
+	SetShort(sendBuffer, tid, sendIndex);
+	SetShort(sendBuffer, data1, sendIndex);
+	SetShort(sendBuffer, bOk ? 1 : 0, sendIndex);
+	SetShort(sendBuffer, data3, sendIndex);
+	SetShort(sendBuffer, 0, sendIndex);
+	SetShort(sendBuffer, 0, sendIndex);
+	SetShort(sendBuffer, 0, sendIndex);
+	m_pMain->Send_Region(sendBuffer, sendIndex, m_pSrcUser->m_pUserData->m_bZone, m_pSrcUser->m_RegionX,
+		m_pSrcUser->m_RegionZ, nullptr, false);
+
+	if (bOk)
+		m_pSrcUser->Warp(x, z);
+	return true;
+}
+
 void CMagicProcess::ExecuteType8(int magicid, int sid, int tid, int data1, int /*data2*/,
 	int data3)                     // Warp, resurrection, and summon spells.
 {
@@ -2915,11 +3040,21 @@ void CMagicProcess::ExecuteType9(int magicid, int sid, int tid, int data1, int d
 		return;
 
 	int result = 1;
+
+	// Myko: Cat's Eyes ile Lupine Eyes ayni anda kullanilamaz (biri acikken digeri)
+	if ((pType->StateChange == 3 || pType->StateChange == 4) && m_pSrcUser->m_byMykoGoz != 0
+		&& m_pSrcUser->m_byMykoGoz != pType->StateChange && TimeGet() < m_pSrcUser->m_fMykoGozBitis)
+	{
+		m_pSrcUser->SendGmFeedback(m_pSrcUser->m_byMykoGoz == 4 ? "Lupine Eyes acikken Cat's Eyes kullanilamaz."
+																 : "Cat's Eyes acikken Lupine Eyes kullanilamaz.");
+		return;
+	}
+
 	switch (pType->StateChange)
 	{
 		case 1:
 		case 2:
-			m_pSrcUser->MykoGizlen(pType->StateChange, pType->Duration);
+			m_pSrcUser->MykoGizlen(pType->StateChange, pType->Duration, magicid);
 			break;
 
 		case 3:
@@ -2984,7 +3119,7 @@ void CMagicProcess::ExecuteType9(int magicid, int sid, int tid, int data1, int d
 				if (dx * dx + dz * dz > fMenzil * fMenzil)
 					continue;
 
-				pUser->MykoGizlen(2, pType->Duration);
+				pUser->MykoGizlen(2, pType->Duration, magicid);
 			}
 			break;
 		}

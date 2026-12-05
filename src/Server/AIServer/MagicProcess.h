@@ -44,6 +44,9 @@ public:
 	void AreaAttackDamage(int magictype, int rx, int rz, int magicid, int moral, int data1,
 		int data2, int data3, int dexpoint, int righthand_damage);
 	void MykoZehirEkle(CNpc* pNpc, const model::MagicType3* pType, int dexpoint, int righthand_damage);
+	// Myko: ates / zehir oklari: OK_ELEMENT_SURE sn, her saniye (skilin sureli hasari + silah element bonusu)
+	bool MykoOkDotEkle(CNpc* pNpc, int magicid, const model::MagicType3* pType, int dexpoint, int righthand_damage);
+	int m_iMykoOkBonus = 0; // Ebenezer'in gonderdigi saniyelik element bonusu
 
 	model::Magic* IsAvailable(int magicid, int tid, uint8_t type);
 	void MagicPacket(char* pBuf);
