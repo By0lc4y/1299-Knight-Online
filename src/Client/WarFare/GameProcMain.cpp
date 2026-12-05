@@ -4686,6 +4686,23 @@ void CGameProcMain::MsgRecv_MykoSettings(Packet& pkt)
 			CMagicSkillMng::s_MykoSkillAnimMode[dwID] = iMod;
 		}
 	}
+	else if (iType == 8 || iType == 9)
+	{
+		// skill editoru: 8 = skill sonrasi gorunmez bekleme (ms), 9 = animasyon hizi (%).
+		// uint8 ilk parca mi, uint8 adet, adet x (uint32 skill (1..4 = meslek), int16 deger)
+		auto& liste       = iType == 8 ? CMagicSkillMng::s_MykoSkillBeklemeMs : CMagicSkillMng::s_MykoSkillAnimHiz;
+		const bool bFirst = pkt.read<uint8_t>() != 0;
+		const int iCount  = pkt.read<uint8_t>();
+		if (bFirst)
+			liste.clear();
+		for (int i = 0; i < iCount; i++)
+		{
+			uint32_t dwID = pkt.read<uint32_t>();
+			int iDeger    = pkt.read<int16_t>();
+			if (iDeger > 0)
+				liste[dwID] = iType == 8 ? std::clamp(iDeger, 1, 10000) : std::clamp(iDeger, 10, 500);
+		}
+	}
 }
 
 // myko: what the targeted monster can drop, shown as a tooltip on the target bar.
@@ -5786,6 +5803,20 @@ void CGameProcMain::MsgRecv_UserState(Packet& pkt)
 					0xff80ff80);
 			else if (m_iMykoGoz == 0 && iOnceki > 0)
 				MsgOutput("Goz skilinin suresi bitti", 0xffc0c0c0);
+
+			// Myko: sag ustteki buff paneline ikon (yeni sunucu skill no + sure gonderir)
+			if (pkt.rpos() + 6 <= pkt.size() && m_pUIStateBarAndMiniMap != nullptr)
+			{
+				const uint32_t dwSkill = pkt.read<uint32_t>();
+				const int iSure        = pkt.read<int16_t>();
+				__TABLE_UPC_SKILL* pSkill = dwSkill != 0 ? s_pTbl_Skill.Find(dwSkill) : nullptr;
+				if (pSkill != nullptr)
+				{
+					m_pUIStateBarAndMiniMap->DelMagic(pSkill); // yeniden basildiysa eski ikon gitsin
+					if (m_iMykoGoz > 0 && iSure > 0)
+						m_pUIStateBarAndMiniMap->AddMagic(pSkill, static_cast<float>(iSure));
+				}
+			}
 			MykoGizlilikTick();
 		}
 	}

@@ -112,6 +112,8 @@ namespace KOSkillEditor
             new Field { Key = "animmod", Label = "Animasyon modu", Group = "Karakter animasyonu", TypeNo = 0, DbCol = "nMod", ExtraTable = "MYKO_SKILL_ANIM", ExtraKey = "nSkill",
                 Choices = new[] { "Otomatik (sureye gore)", "Sure 0 da olsa animasyon" },
                 Help = "Hazirlama suresi ile animasyonu birbirinden ayirir. 'Otomatik' = oyunun eski davranisi: hazirlama suresi 0 olunca hazirlama animasyonu hic oynamaz (or. mage 42 Fire Blade'de sadece kilic sallar). 'Sure 0 da olsa animasyon' = hazirlama suresi 0 iken de hazirlama animasyonu kendi hizinda oynar, hasar beklemeden gider; yani sureyi degistirmek skillin gorunusunu DEGISTIRMEZ. Hazirlama suresini 0 yaptiginizda editor bunu kendisi secer. Oyuna yeni KnightOnLine.exe ve sunucuyu yeniden baslatma (ya da +ayar_yenile) ile gecer." },
+            new Field { Key = "animhiz", Label = "Animasyon hizi", Group = "Karakter animasyonu", TypeNo = 0, DbCol = "nYuzde", ExtraTable = "MYKO_SKILL_ANIMHIZ", ExtraKey = "nSkill", Unit = "%",
+                Help = "Skillin karakter animasyonunun hizi, hazirlama suresinden AYRI. 100 = normal, 150 = 1.5 kat hizli, 50 = yarisi kadar yavas (10 - 500). Hazirlama animasyonu, birakma animasyonu ve yakin dovus kombo hareketlerine uygulanir. Hazirlama suresi (cast) yine skillin karakterden ne zaman cikacagini belirler: animasyon erken biterse skill cikana kadar son karede bekler. 0 = meslek ayari ('Meslek bekleme / animasyon hizi' dugmesi); o da 0 ise eski davranis (hazirlama animasyonu hazirlama suresine yayilir). Yeni KnightOnLine.exe ve sunucu yeniden baslatma (ya da +ayar_yenile) gerekir." },
             new Field { Key = "anim2", Label = "Birakma animasyonu", Group = "Karakter animasyonu", TypeNo = 0, TblCol = "iSelfAnimID2", Names = true, Anim = true,
                 Help = "Skill ciktigi anda oynayan hareket. Bu hareket bitmeden sonraki skill cikmaz (R / W / S ile kesilebilir)." },
             new Field { Key = "t1act1", Label = "Kombo hareketi 1", Group = "Karakter animasyonu", TypeNo = 1, TblCol = "iAct1", Names = true, Anim = true, Help = "Yakin dovus skillinin 1. vurus hareketi." },
@@ -126,6 +128,8 @@ namespace KOSkillEditor
             F("t1cdmg", "Kombo hasari", "Yakin dovus (warrior / rogue hancer)", 1, "ComboDamage", "iComboDamage", "Her kombo vurusunun hasari."),
             new Field { Key = "gecikme", Label = "Kombo suresi", Group = "Kombo suresi (her skill)", TypeNo = 0, DbCol = "nGecikme", ExtraTable = "MYKO_SKILL_GECIKME", ExtraKey = "nSkill", Scale = 1000, Unit = "sn",
                 Help = "Bir onceki skilden sonra bu skill en erken kac saniyede kullanilir (ok skilleri dahil: okun ne siklikla atilacagi). Erken basilirsa 'Skill failed'. Yakin dovusta: R / W / S ya da yere sol tik animasyonu keser (kombo), erken basilirsa animasyon 0.2 sn sonra kesilir. 0 = meslek kombo suresi (alttaki 'Meslek / R kombo sureleri' dugmesi); o da 0 ise yakin dovusta 0.8 sn, digerlerinde sinir yok. Sunucu yeniden baslayinca (ya da +ayar_yenile) gecerli olur." },
+            new Field { Key = "bekleme", Label = "Gorunmez bekleme", Group = "Kombo suresi (her skill)", TypeNo = 0, DbCol = "nMs", ExtraTable = "MYKO_SKILL_BEKLEME", ExtraKey = "nSkill", Scale = 1000, Unit = "sn",
+                Help = "Bu skill karakterden ciktiktan sonra HICBIR skill bu sure dolmadan cikmaz (sessizce bekler, 'Skill failed' yazmaz; tusa basili tutarsaniz sure bitince cikar). Buyu / ok skillerinde oyunun eski 0.3 sn (ok 0.1 sn) beklemesinin yerine gecer ve o sure normal vurus da yapilmaz. 0 = meslek ayari ('Meslek bekleme / animasyon hizi' dugmesi); o da 0 ise eski davranis (buyulerde denge editorundeki 'Buyu ciktiktan sonra kisa bekleme', yakin dovusta yok). Kombo suresinden farki: kombo suresi bu skilin ONCEKI skilden ne kadar sonra kullanilabilecegidir, gorunmez bekleme ise bu skilden SONRAKI her skilin beklemesidir." },
             F("t1delay", "Vurus gecikmesi", "Yakin dovus (warrior / rogue hancer)", 1, "Delay", "iDelay", "Skillden sonraki bekleme (100 = normal). Oyun bunu pek kullanmaz."),
             // ---- ok (type 2) ----
             F("t2dmg", "Ok hasari %", "Ok (rogue okculuk)", 2, "AddDamage", "iPower", "Normal ok atisinin yuzde kaci kadar vurur. 100 = normal, 150 = 1.5 kati.", 1, "%"),
@@ -339,6 +343,23 @@ namespace KOSkillEditor
                         else if (ById.TryGetValue(id, out s)) s.Db["gecikme"] = ms;
                     }
 
+                // myko: gorunmez bekleme (ms) ve animasyon hizi (%). nSkill 1..4 = meslek ayari.
+                MeslekBeklemeMs = new int[5]; MeslekAnimHiz = new int[5];
+                foreach (var tb in new[] { new { T = "MYKO_SKILL_BEKLEME", C = "nMs", K = "bekleme" }, new { T = "MYKO_SKILL_ANIMHIZ", C = "nYuzde", K = "animhiz" } })
+                {
+                    using (var cmd = new SqlCommand(TekDegerTabloSql(tb.T, tb.C), c)) cmd.ExecuteNonQuery();
+                    foreach (var s in Skills) s.Db[tb.K] = 0;
+                    using (var cmd = new SqlCommand("SELECT nSkill, " + tb.C + " FROM " + tb.T, c))
+                    using (var r = cmd.ExecuteReader())
+                        while (r.Read())
+                        {
+                            int id = (int)ToLong(r[0]); long v = ToLong(r[1]);
+                            Skill s;
+                            if (id >= 1 && id <= 4) { if (tb.K == "bekleme") MeslekBeklemeMs[id] = (int)v; else MeslekAnimHiz[id] = (int)v; }
+                            else if (ById.TryGetValue(id, out s)) s.Db[tb.K] = v;
+                        }
+                }
+
                 // myko: skill animasyon modu (0 = otomatik). Sunucu da acilirken bu tabloyu olusturur.
                 using (var cmd = new SqlCommand(AnimTableSql, c)) cmd.ExecuteNonQuery();
                 foreach (var s in Skills) s.Db["animmod"] = 0;
@@ -450,6 +471,33 @@ namespace KOSkillEditor
             }
             return "Meslek / R kombo sureleri kaydedildi. Sunucuyu yeniden baslatin (ya da oyunda +ayar_yenile), sonra oyuna yeniden girin.";
         }
+        // Meslek ayarlari (satir 1..4): skillde 0 yazanlar icin gorunmez bekleme (ms) ve animasyon hizi (%)
+        public int[] MeslekBeklemeMs = new int[5], MeslekAnimHiz = new int[5];
+        static string TekDegerTabloSql(string t, string col) { return "IF OBJECT_ID('dbo." + t + "', 'U') IS NULL CREATE TABLE dbo." + t + " (nSkill int NOT NULL PRIMARY KEY, " + col + " int NOT NULL)"; }
+
+        public string SaveMeslekBeklemeAnim(int[] ms, int[] yuzde)
+        {
+            if (ConnectionString == null) return "Bunun icin veritabanina baglanin.";
+            using (var c = Open())
+            {
+                foreach (var tb in new[] { new { T = "MYKO_SKILL_BEKLEME", C = "nMs", V = ms, En = 0, Cok = 10000 }, new { T = "MYKO_SKILL_ANIMHIZ", C = "nYuzde", V = yuzde, En = 10, Cok = 500 } })
+                {
+                    using (var cmd = new SqlCommand(TekDegerTabloSql(tb.T, tb.C), c)) cmd.ExecuteNonQuery();
+                    for (int i = 1; i <= 4; i++)
+                    {
+                        int v = tb.V[i] <= 0 ? 0 : Math.Max(tb.En, Math.Min(tb.Cok, tb.V[i]));
+                        using (var cmd = new SqlCommand("DELETE FROM " + tb.T + " WHERE nSkill = @k; IF @v > 0 INSERT INTO " + tb.T + " (nSkill, " + tb.C + ") VALUES (@k, @v)", c))
+                        {
+                            cmd.Parameters.AddWithValue("@k", i);
+                            cmd.Parameters.AddWithValue("@v", v);
+                            cmd.ExecuteNonQuery();
+                        }
+                        if (tb.T == "MYKO_SKILL_BEKLEME") MeslekBeklemeMs[i] = v; else MeslekAnimHiz[i] = v;
+                    }
+                }
+            }
+            return "Meslek gorunmez bekleme / animasyon hizi kaydedildi. Sunucuyu yeniden baslatin (ya da oyunda +ayar_yenile), sonra oyuna yeniden girin.";
+        }
         const string AnimTableSql = "IF OBJECT_ID('dbo.MYKO_SKILL_ANIM', 'U') IS NULL CREATE TABLE dbo.MYKO_SKILL_ANIM (nSkill int NOT NULL PRIMARY KEY, nMod int NOT NULL)";
         const string DelayTableSql = "IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NULL CREATE TABLE dbo.MYKO_SKILL_GECIKME (nSkill int NOT NULL PRIMARY KEY, nGecikme int NOT NULL)";
 
@@ -475,7 +523,8 @@ namespace KOSkillEditor
         public string Check(Field f, long raw)
         {
             if (f.Choices != null && (raw < 0 || raw >= f.Choices.Length)) return f.Label + ": gecersiz secim";
-            if (f.Extra && f.Choices == null && (raw < 0 || raw > 10000)) return f.Label + ": 0 ile 10 sn arasinda olmali";
+            if (f.Key == "animhiz" && raw != 0 && (raw < 10 || raw > 500)) return f.Label + ": 0 (varsayilan) ya da 10 ile 500 arasinda olmali";
+            if (f.Extra && f.Choices == null && f.Key != "animhiz" && (raw < 0 || raw > 10000)) return f.Label + ": 0 ile 10 sn arasinda olmali";
             if (f.DbCol != null && ConnectionString != null)
             {
                 Dictionary<string, string> d; string ty;
@@ -626,6 +675,11 @@ namespace KOSkillEditor
                     using (var cmd = new SqlCommand("IF OBJECT_ID('dbo.MYKO_SKILL_GECIKME', 'U') IS NOT NULL DELETE FROM MYKO_SKILL_GECIKME" +
                         (ids != null ? " WHERE nSkill > 0 AND nSkill IN (" + (ids.Count == 0 ? "-1" : string.Join(",", ids)) + ")" : ""), c, tr))
                         rows += cmd.ExecuteNonQuery();
+                    // gorunmez bekleme / animasyon hizi: secili skillerde silinir; TUM skillerde meslek ayarlari da silinir
+                    foreach (var t2 in new[] { "MYKO_SKILL_BEKLEME", "MYKO_SKILL_ANIMHIZ" })
+                        using (var cmd = new SqlCommand("IF OBJECT_ID('dbo." + t2 + "', 'U') IS NOT NULL DELETE FROM " + t2 +
+                            (ids != null ? " WHERE nSkill > 4 AND nSkill IN (" + (ids.Count == 0 ? "-1" : string.Join(",", ids)) + ")" : ""), c, tr))
+                            rows += cmd.ExecuteNonQuery();
                     // animasyon modu: otomatige doner
                     using (var cmd = new SqlCommand("IF OBJECT_ID('dbo.MYKO_SKILL_ANIM', 'U') IS NOT NULL DELETE FROM MYKO_SKILL_ANIM" +
                         (ids != null ? " WHERE nSkill IN (" + (ids.Count == 0 ? "-1" : string.Join(",", ids)) + ")" : ""), c, tr))

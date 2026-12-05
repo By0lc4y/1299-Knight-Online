@@ -15457,6 +15457,34 @@ void CUser::SendMykoSettings()
 	}
 	while (i < animListe.size());
 
+	// type 8: skill sonrasi gorunmez bekleme listesi (ms), type 9: animasyon hizi listesi (%).
+	// Parca parca: uint8 ilk parca mi, uint8 adet, adet x (uint32 skill (1..4 = meslek), int16 deger)
+	std::vector<std::pair<int, int>> beklemeListe, animHizListe;
+	MykoGm::SkillBeklemeVeAnimHiz(beklemeListe, animHizListe);
+	for (int tip = 8; tip <= 9; tip++)
+	{
+		const auto& l = tip == 8 ? beklemeListe : animHizListe;
+		i             = 0;
+		do
+		{
+			char listBuffer[16 + ParcaAdet * 6] {};
+			size_t adet = std::min(ParcaAdet, l.size() - i);
+			sendIndex   = 0;
+			SetByte(listBuffer, WIZ_MYKO_SETTINGS, sendIndex);
+			SetByte(listBuffer, static_cast<uint8_t>(tip), sendIndex);
+			SetByte(listBuffer, i == 0 ? 1 : 0, sendIndex);
+			SetByte(listBuffer, static_cast<uint8_t>(adet), sendIndex);
+			for (size_t k = 0; k < adet; k++)
+			{
+				SetDWORD(listBuffer, static_cast<uint32_t>(l[i + k].first), sendIndex);
+				SetShort(listBuffer, std::clamp(l[i + k].second, 0, 10000), sendIndex);
+			}
+			Send(listBuffer, sendIndex);
+			i += adet;
+		}
+		while (i < l.size());
+	}
+
 	SendMykoDenge();
 }
 
@@ -15603,7 +15631,7 @@ void CUser::MykoGizlenmeBitir()
 	Send2AI_UserUpdateInfo();
 }
 
-void CUser::MykoGozAc(uint8_t tur, int sure, int menzil)
+void CUser::MykoGozAc(uint8_t tur, int sure, int menzil, int skill)
 {
 	if (tur != 3 && tur != 4)
 		return;
@@ -15621,7 +15649,11 @@ void CUser::MykoGozAc(uint8_t tur, int sure, int menzil)
 	SetShort(buf, _socketId, idx);
 	SetByte(buf, MYKO_DURUM_GOZ, idx);
 	SetDWORD(buf, static_cast<uint32_t>(tur) | (static_cast<uint32_t>(m_sMykoGozMenzil) << 8), idx);
+	// ek (yeni istemci): skill no + sure (sn) -> sag ustteki buff paneline ikon. Eski istemci okumaz.
+	SetDWORD(buf, static_cast<uint32_t>(skill), idx);
+	SetShort(buf, static_cast<int16_t>(std::min(sure, 32000)), idx);
 	Send(buf, idx);
+	m_iMykoGozSkill = skill;
 }
 
 bool CUser::MykoGorebilir(const CUser* pHedef) const
@@ -15660,7 +15692,10 @@ void CUser::MykoGizlilikKontrol(double currentTime)
 		SetShort(buf, _socketId, idx);
 		SetByte(buf, MYKO_DURUM_GOZ, idx);
 		SetDWORD(buf, 0, idx);
+		SetDWORD(buf, static_cast<uint32_t>(m_iMykoGozSkill), idx); // buff panelinden silinecek ikon
+		SetShort(buf, 0, idx);
 		Send(buf, idx);
+		m_iMykoGozSkill = 0;
 	}
 }
 

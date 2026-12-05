@@ -529,9 +529,10 @@ public:
 	uint8_t m_byMykoGoz      = 0;
 	double m_fMykoGozBitis   = 0.0;
 	int16_t m_sMykoGozMenzil = 0;
+	int m_iMykoGozSkill      = 0; // buff panelindeki ikon icin (istemci kapaninca siler)
 	void MykoGizlen(uint8_t tur, int sure);
 	void MykoGizlenmeBitir();
-	void MykoGozAc(uint8_t tur, int sure, int menzil);
+	void MykoGozAc(uint8_t tur, int sure, int menzil, int skill = 0);
 	bool MykoGorebilir(const CUser* pHedef) const;
 	void MykoGizlilikGonder(CUser* pAlici); // nullptr -> bolgeye
 	void MykoGizlilikKontrol(double currentTime);

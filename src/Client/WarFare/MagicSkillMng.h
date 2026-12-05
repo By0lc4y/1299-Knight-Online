@@ -81,6 +81,16 @@ public:
 	static std::map<uint32_t, int> s_MykoSkillDelayMs;
 	// myko: skill animasyon modu (skill editoru): 1 = hazirlama suresi 0 olsa da animasyon oynar
 	static std::map<uint32_t, int> s_MykoSkillAnimMode;
+	// myko: skill editoru, skille (ya da 1..4 = meslege) ozel skill sonrasi gorunmez bekleme (ms, type 8)
+	//       ve animasyon hizi (%, type 9). Satir yoksa eski davranis.
+	static std::map<uint32_t, int> s_MykoSkillBeklemeMs;
+	static std::map<uint32_t, int> s_MykoSkillAnimHiz;
+	static int MykoSkillOzelDeger(const std::map<uint32_t, int>& liste, const __TABLE_UPC_SKILL* pSkill);
+	// skill sonrasi gorunmez bekleme (sn), ayarlanmamissa -1
+	static float MykoBeklemeSec(const __TABLE_UPC_SKILL* pSkill);
+	// animasyon hizi carpani (1 = normal), ayarlanmamissa 0 (hazirlama animasyonu hazirlama suresine yayilir)
+	static float MykoAnimHiz(const __TABLE_UPC_SKILL* pSkill);
+	float m_fMykoBeklemeLeft = 0.0f; // skill editorundeki gorunmez beklemenin kalani: bitmeden yeni skill cikmaz
 	// myko: denge editorunun istemci degerleri (WIZ_MYKO_SETTINGS type 6), gelmezse varsayilan
 	static double s_MykoDenge[MykoDenge::ADET];
 	static double MykoDengeAl(MykoDenge::Anahtar a);
