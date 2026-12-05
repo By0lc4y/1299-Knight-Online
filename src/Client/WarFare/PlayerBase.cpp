@@ -2835,5 +2835,5 @@ void CPlayerBase::MykoPelerinCiz(float fAlpha)
 		return;
 
 	// orijinal pelerin (Item\\cloak_<irk>.n3cplug), sirttaki kemige bagli. Dosya yoksa cizilmez.
-	MykoPelerinCiz(static_cast<int>(m_InfoBase.eRace), m_InfoBase.iKnightsID, iKod, m_Chr);
+	::MykoPelerinCiz(static_cast<int>(m_InfoBase.eRace), m_InfoBase.iKnightsID, iKod, m_Chr);
 }
