@@ -2190,6 +2190,10 @@ void CMagicSkillMng::MykoTlBasla(__TABLE_UPC_SKILL* pSkill)
 		return;
 	const float fHaz = s_pPlayer->AniLengthOf(s_pPlayer->m_iMagicAni);
 	m_iMykoTlBirakma = MykoBirakmaAni(pSkill);
+	// hazirlama ve birakma ayni animasyonsa (okcu skillerinde oyle) tek animasyon tum sureye yayilir:
+	// oyun ayni animasyona gecisi yok saydigi icin eskiden animasyon yarisinda bitip donup kaliyordu
+	if (m_iMykoTlBirakma == s_pPlayer->m_iMagicAni)
+		m_iMykoTlBirakma = -1;
 	const float fBir = m_iMykoTlBirakma >= 0 ? s_pPlayer->AniLengthOf(m_iMykoTlBirakma) : 0.0f;
 	if (fHaz + fBir <= 0.0f)
 		return;
@@ -2200,8 +2204,8 @@ void CMagicSkillMng::MykoTlBasla(__TABLE_UPC_SKILL* pSkill)
 	m_bMykoTlGecti = false;
 	m_bMykoTl      = true;
 	s_pPlayer->m_fSpellAniSpeed = m_fMykoTlHiz;
-	m_pGameProcMain->MsgOutput(fmt::format("[anim] hazirlama {:.2f} sn, animasyon {:.2f} sn (germe {:.2f} + atis {:.2f} sn, hiz {:.2f})",
-								   pSkill->iCastTime / 10.0f, fAnimSure, fHaz, fBir, m_fMykoTlHiz),
+	m_pGameProcMain->MsgOutput(fmt::format("[anim] hazirlama {:.2f} sn, animasyon {:.2f} sn (germe #{} {:.2f} + atis #{} {:.2f} sn, hiz {:.2f})",
+								   pSkill->iCastTime / 10.0f, fAnimSure, s_pPlayer->m_iMagicAni, fHaz, m_iMykoTlBirakma, fBir, m_fMykoTlHiz),
 		0xffa0a0a0);
 }
 
