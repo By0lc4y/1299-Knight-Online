@@ -2192,7 +2192,9 @@ void CMagicSkillMng::MykoTlBasla(__TABLE_UPC_SKILL* pSkill)
 	m_iMykoTlBirakma = MykoBirakmaAni(pSkill);
 	// hazirlama ve birakma ayni animasyonsa (okcu skillerinde oyle) tek animasyon tum sureye yayilir:
 	// oyun ayni animasyona gecisi yok saydigi icin eskiden animasyon yarisinda bitip donup kaliyordu
-	if (m_iMykoTlBirakma == s_pPlayer->m_iMagicAni)
+	// 0 = birakma animasyonu yok (oyun verisinde bos deger; 0 numara duz durus animasyonu, eskiden sureye
+	// eklenip hareketi 2-3 kat hizlandiriyordu)
+	if (m_iMykoTlBirakma == s_pPlayer->m_iMagicAni || m_iMykoTlBirakma <= 0)
 		m_iMykoTlBirakma = -1;
 	const float fBir = m_iMykoTlBirakma >= 0 ? s_pPlayer->AniLengthOf(m_iMykoTlBirakma) : 0.0f;
 	if (fHaz + fBir <= 0.0f)
