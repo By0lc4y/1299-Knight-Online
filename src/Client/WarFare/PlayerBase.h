@@ -157,6 +157,7 @@ public:
 	float m_fMykoSkillAniHiz        = 1.0f; // myko: yakin dovus skill kombo hareketlerinin hizi (skill editoru)
 	// myko: su an oynayan (ust beden) animasyonun normal hizdaki suresi (sn), yoksa 0
 	float CurrentAniLength() const;
+	float AniLengthOf(int iAni); // myko: verilen animasyonun normal hizdaki uzunlugu, saniye
 	float m_fCastTimeServer         = 1.0f;        // myko: skill hazirlama suresi carpani (WIZ_MYKO_SETTINGS type 3). 2.0 = 2 kat uzun        // myko: PSA_SPELLMAGIC animasyon hizi (ok skillerinde hizlanir)
 	float m_fAttackSpeedServer      = 1.0f;        // myko: sunucunun gonderdigi saldiri hizi carpani (WIZ_MYKO_SETTINGS). 1.0 = normal
 	float m_fAttackDelta            = 1.0f;        // 스킬이나 마법에 의해 변하는 공격 속도.. 1.0 이 기본이고 클수록 더 빨리 공격한다.
