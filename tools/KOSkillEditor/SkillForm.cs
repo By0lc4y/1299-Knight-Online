@@ -160,9 +160,11 @@ namespace KOSkillEditor
             lblPending = new Label { AutoSize = true, ForeColor = Color.Khaki, Margin = new Padding(16, 6, 0, 0), Text = "" };
             bulk.Controls.Add(lblPending);
 
-            var saveBar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 40, BackColor = PanelBg, Padding = new Padding(6, 5, 6, 0), WrapContents = false };
+            var saveBar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 72, BackColor = PanelBg, Padding = new Padding(6, 5, 6, 0), WrapContents = true };
             btnSave = Btn("KAYDET (sunucu + oyun)", 180); btnSave.BackColor = Color.FromArgb(60, 90, 50); btnSave.Click += (s, e) => Save();
             saveBar.Controls.Add(btnSave);
+            var bRogue = Btn("Rogue hazir ayari (5 Aralik)", 200); bRogue.BackColor = Color.FromArgb(50, 70, 110); bRogue.Click += (s, e) => RogueHazirAyar();
+            saveBar.Controls.Add(bRogue);
             var bCancel = Btn("Kaydedilmemisleri iptal", 170); bCancel.Click += (s, e) => { foreach (var x in _m.Skills) x.Pending.Clear(); RefreshValues(); };
             saveBar.Controls.Add(bCancel);
             var bSync = Btn("Uyusmazliklari duzelt", 160); bSync.Click += (s, e) => SyncMismatch();
@@ -175,8 +177,6 @@ namespace KOSkillEditor
             saveBar.Controls.Add(bKombo);
             var bMeslek = Btn("Meslek bekleme / animasyon hizi", 220); bMeslek.Click += (s, e) => MeslekBeklemeAnimPenceresi();
             saveBar.Controls.Add(bMeslek);
-            var bRogue = Btn("Rogue hazir ayari (5 Aralik)", 200); bRogue.Click += (s, e) => RogueHazirAyar();
-            saveBar.Controls.Add(bRogue);
 
             // --- grafik ---
             var chartBox = new Panel { Dock = DockStyle.Bottom, Height = 190, BackColor = GridBg };
