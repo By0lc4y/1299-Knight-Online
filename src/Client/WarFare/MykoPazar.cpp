@@ -1,6 +1,7 @@
 // MykoPazar.cpp: oyuncu pazari (merchant / tezgah) penceresi. Aciklama: MykoPazar.h
 
 #include "StdAfx.h"
+#include <cmath>
 #include "MykoPazar.h"
 #include "APISocket.h"
 #include "GameProcMain.h"
@@ -75,9 +76,10 @@ constexpr int PR_ALT_Y[4] = { 472, 624, 776, 928 };
 
 // vitrin resmindeki 4 kare (orijinal 1713 x 500)
 constexpr float VR_W = 980.0f, VR_H = 241.0f; // Myko: yeni vitrin resmi (980 x 241, ic kareler)
-constexpr int VR_KARE_X[4] = { 83, 300, 515, 728 };
-constexpr int VR_KARE_Y = 41, VR_KARE_W = 172, VR_KARE_H = 158;
-constexpr int VR_ICERI = 2; // Myko: esya ikonu kareyi tam doldursun
+// Myko: resimden olculen koyu ic alanlar (bronz cercevenin ici): x 83-256, 299-469, 513-684, 727-899; y 40-200
+constexpr int VR_KARE_X[4] = { 83, 299, 513, 727 };
+constexpr int VR_KARE_R[4] = { 257, 470, 685, 900 };
+constexpr int VR_KARE_Y = 40, VR_KARE_B = 201;
 
 std::string Tr(const char* szUtf8)
 {
@@ -317,10 +319,16 @@ CN3Texture* CMykoPazar::Ikon(const std::string& szFN)
 	return p;
 }
 
-void CMykoPazar::IkonCiz(const RECT& rc, const std::string& szIconFN, int iCount, bool bSoluk)
+void CMykoPazar::IkonCiz(const RECT& rc, const std::string& szIconFN, int iCount, bool bSoluk, bool bDoldur)
 {
 	CN3Texture* p = Ikon(szIconFN);
-	if (p != nullptr && p->Get() != nullptr)
+	if (p != nullptr && p->Get() != nullptr && bDoldur)
+	{
+		constexpr float UV = 45.0f / 64.0f;
+		Dortgen(p->Get(), static_cast<float>(rc.left), static_cast<float>(rc.top), static_cast<float>(rc.right),
+			static_cast<float>(rc.bottom), 0, 0, UV, UV, bSoluk ? 0x70ffffff : 0xffffffff);
+	}
+	else if (p != nullptr && p->Get() != nullptr)
 	{
 		// Myko: envanterdeki gibi kareyi dolduran, kare (en = boy) ve ortalanmis ikon
 		constexpr float UV = 45.0f / 64.0f;
@@ -1233,16 +1241,17 @@ void CMykoPazar::RenderTezgahYazilari()
 			Dortgen(pVitrin->Get(), (float) rc.left, (float) rc.top, (float) rc.right, (float) rc.bottom, 0, 0, 1, 1, 0xffffffff);
 			for (int k = 0; k < 4; k++)
 			{
-				RECT r = { rc.left + static_cast<int>((VR_KARE_X[k] + VR_ICERI) * s), rc.top + static_cast<int>((VR_KARE_Y + VR_ICERI) * s),
-					rc.left + static_cast<int>((VR_KARE_X[k] + VR_KARE_W - VR_ICERI) * s),
-					rc.top + static_cast<int>((VR_KARE_Y + VR_KARE_H - VR_ICERI) * s) };
+				RECT r = { rc.left + static_cast<int>(std::lround(VR_KARE_X[k] * s)),
+					rc.top + static_cast<int>(std::lround(VR_KARE_Y * s)),
+					rc.left + static_cast<int>(std::lround(VR_KARE_R[k] * s)),
+					rc.top + static_cast<int>(std::lround(VR_KARE_B * s)) };
 				const int e = t.Esyalar[k];
 				if (e == 0)
 					continue;
 				std::string szIcon, szName;
 				bool bSayili = false;
 				if (EsyaBilgi(e, szIcon, szName, bSayili))
-					IkonCiz(r, szIcon, 0, false);
+					IkonCiz(r, szIcon, 0, false, true); // vitrin karesini tam doldurur
 				m_VitrinAlanlari.push_back({ r, e, iID, t.Fiyatlar[k] });
 			}
 			continue;

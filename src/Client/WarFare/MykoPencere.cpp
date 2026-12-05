@@ -10,12 +10,19 @@
 #include "PlayerOtherMgr.h"
 #include "PacketDef.h"
 #include "UIQuestMenu.h"
+#include "UIManager.h"
+#include "ClientResourceFormatter.h"
+#include "text_resources.h"
 
 #include <N3Base/DFont.h>
 #include <N3Base/N3Base.h>
 #include <N3Base/N3Chr.h>
 #include <N3Base/N3Texture.h>
 #include <N3Base/N3UIDef.h>
+#include <N3Base/N3UIArea.h>
+#include <N3Base/N3UIButton.h>
+#include <N3Base/N3UIImage.h>
+#include <N3Base/N3UIString.h>
 #include <shared/Ini.h>
 #include <shared/packets.h>
 
@@ -62,7 +69,8 @@ enum : uint8_t
 	P_PELERIN = 5,
 	P_DONUSUM = 6,
 	P_SIMGE   = 7,
-	P_SECIM   = 8  // u16 npc, str2 baslik, u8 n, n x str2 : NPC konusma menusu (Priest Minerva'daki gibi)
+	P_SECIM   = 8, // u16 npc, str2 baslik, u8 n, n x str2 : NPC konusma menusu (Priest Minerva'daki gibi)
+	P_DUKKAN  = 9  // u8 tur: 1 pelerin magazasi, 2 simge kaydi (orijinal arayuz dosyalari)
 };
 
 constexpr int SIMGE_KENAR    = 32;
@@ -597,11 +605,39 @@ void MykoSimgeAyarla(int iKlan, const std::vector<uint16_t>& v)
 	s_SimgeSurum[iKlan]++;
 }
 
+namespace
+{
+// orijinal ekran: oyun klasorunde Symbol\Symbol.bmp (eski: simge.bmp)
+bool SimgeDosyaOku(std::vector<uint16_t>& v, std::string& szHata)
+{
+	if (BmpOku(CN3Base::PathGet() + "Symbol\\Symbol.bmp", v, szHata))
+		return true;
+	std::string szHata2;
+	if (BmpOku(CN3Base::PathGet() + "simge.bmp", v, szHata2))
+		return true;
+	return false;
+}
+
+void SimgeGonder(const std::vector<uint16_t>& v)
+{
+	if (CGameProcedure::s_pSocket == nullptr || v.size() != SIMGE_KENAR * SIMGE_KENAR)
+		return;
+	std::vector<uint8_t> buf(16 + v.size() * 2, 0);
+	int i = 0;
+	CAPISocket::MP_AddByte(buf.data(), i, WIZ_MYKO_PENCERE);
+	CAPISocket::MP_AddByte(buf.data(), i, 2); // SIMGE
+	CAPISocket::MP_AddShort(buf.data(), i, static_cast<int16_t>(SIMGE_KENAR));
+	for (uint16_t px : v)
+		CAPISocket::MP_AddShort(buf.data(), i, static_cast<int16_t>(px));
+	CGameProcedure::s_pSocket->Send(buf.data(), i);
+}
+} // namespace
+
 void MykoSimgeYolla()
 {
 	std::vector<uint16_t> v;
 	std::string szHata;
-	if (!BmpOku(CN3Base::PathGet() + "simge.bmp", v, szHata))
+	if (!SimgeDosyaOku(v, szHata))
 	{
 		ChatYaz("Klan simgesi: " + szHata, 0xffff8080);
 		return;
@@ -820,6 +856,10 @@ CMykoPencere::~CMykoPencere()
 
 void CMykoPencere::Release()
 {
+	delete m_pUIPelerin;
+	m_pUIPelerin = nullptr;
+	delete m_pUISimge;
+	m_pUISimge = nullptr;
 	for (auto& [_, p] : m_Yazilar)
 		delete p;
 	m_Yazilar.clear();
@@ -1134,6 +1174,26 @@ void CMykoPencere::MsgRecv(Packet& pkt)
 			break;
 		}
 
+		case P_DUKKAN:
+		{
+			const int iTur = pkt.read<uint8_t>();
+			if (iTur == 1)
+			{
+				if (m_pUIPelerin == nullptr)
+					m_pUIPelerin = new CUIMykoPelerinDukkan();
+				if (m_pUIPelerin->Yukle())
+					m_pUIPelerin->Ac(pkt);
+			}
+			else if (iTur == 2)
+			{
+				if (m_pUISimge == nullptr)
+					m_pUISimge = new CUIMykoSimge();
+				if (m_pUISimge->Yukle())
+					m_pUISimge->Ac(pkt);
+			}
+			break;
+		}
+
 		case P_SIMGE:
 		{
 			const int iKlan = pkt.read<int16_t>();
@@ -1410,4 +1470,670 @@ void CMykoPencere::RenderBilgi()
 	Doldur(rc, 0xa0000000);
 	Cerceve(rc, m_crBilgi);
 	YaziCiz(FONT_BASLIK, m_szBilgi, W / 2, rc.top + 5, m_crBilgi, true);
+}
+
+// =============================================================================================
+// Orijinal 1299 arayuz dosyalariyla Sarvice [Cape Merchant] pencereleri
+// =============================================================================================
+namespace
+{
+const char* const UIF_PELERIN   = "UI_us\\co_KnightsMantleShop_us.uif";
+const char* const UIF_SIMGE     = "UI_us\\co_knights_crest_us.uif";
+const char* const UIF_SIMGE_CHR = "UI_us\\co_knights_crest_chr_us.uif";
+
+enum : uint8_t
+{
+	C_PELERIN_AL = 3,
+	C_ANAHTAR_AL = 4
+};
+
+std::string ParaYaz(uint32_t v)
+{
+	std::string s = std::to_string(v);
+	for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3)
+		s.insert(static_cast<size_t>(i), ",");
+	return s;
+}
+
+// arayuz yazilari mob isimlerindeki yazi tipiyle (oyunun geri kalani gibi)
+struct UifYaziTipi
+{
+	UifYaziTipi()
+	{
+		CN3UIString::s_szMykoFont = fmt::format_text_resource(IDS_FONT_ID);
+	}
+	~UifYaziTipi()
+	{
+		CN3UIString::s_szMykoFont.clear();
+	}
+	UifYaziTipi(const UifYaziTipi&)            = delete;
+	UifYaziTipi& operator=(const UifYaziTipi&) = delete;
+};
+
+bool UifVar(const std::string& sz)
+{
+	if (DosyaVar(sz))
+		return true;
+	ChatYaz("Arayuz dosyasi bulunamadi: " + sz, 0xffff8080);
+	return false;
+}
+
+CN3UIString* YaziBul(CN3UIBase* pUI, const std::string& szYazi)
+{
+	for (CN3UIBase* p : pUI->GetChildren())
+	{
+		if (p != nullptr && p->UIType() == UI_TYPE_STRING && static_cast<CN3UIString*>(p)->GetString() == szYazi)
+			return static_cast<CN3UIString*>(p);
+	}
+	return nullptr;
+}
+
+void Yerlestir(CN3UIBase* p, int l, int t, int r, int b)
+{
+	if (p == nullptr)
+		return;
+	RECT rc = { l, t, r, b };
+	p->SetRegion(rc);
+}
+
+RECT Bolge(CN3UIBase* p)
+{
+	return p != nullptr ? p->GetRegion() : RECT {};
+}
+
+// 32x32 simge -> doku (alan icinde gostermek icin)
+CN3Texture* s_pSimgeAlan = nullptr;
+
+void SimgeAlanDokusu(const std::vector<uint16_t>& v)
+{
+	delete s_pSimgeAlan;
+	s_pSimgeAlan = nullptr;
+	if (v.size() != SIMGE_KENAR * SIMGE_KENAR || CN3Base::s_lpD3DDev == nullptr)
+		return;
+	auto* p = new CN3Texture();
+	D3DLOCKED_RECT lr {};
+	if (!p->Create(SIMGE_KENAR, SIMGE_KENAR, D3DFMT_A8R8G8B8, FALSE) || p->Get() == nullptr
+		|| FAILED(p->Get()->LockRect(0, &lr, nullptr, 0)))
+	{
+		delete p;
+		return;
+	}
+	for (int y = 0; y < SIMGE_KENAR; y++)
+	{
+		auto* satir = reinterpret_cast<DWORD*>(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch);
+		for (int x = 0; x < SIMGE_KENAR; x++)
+		{
+			const uint16_t px = v[y * SIMGE_KENAR + x];
+			if ((px & 0x8000) == 0)
+			{
+				satir[x] = 0;
+				continue;
+			}
+			const DWORD r = ((px >> 10) & 31) * 255 / 31, g = ((px >> 5) & 31) * 255 / 31, bl = (px & 31) * 255 / 31;
+			satir[x]      = 0xff000000 | (r << 16) | (g << 8) | bl;
+		}
+	}
+	p->Get()->UnlockRect(0);
+	s_pSimgeAlan = p;
+}
+
+void SimgeAlanCiz(CN3UIBase* pAlan)
+{
+	if (pAlan == nullptr || s_pSimgeAlan == nullptr || s_pSimgeAlan->Get() == nullptr)
+		return;
+	const RECT rc = pAlan->GetRegion();
+	Dortgen(s_pSimgeAlan->Get(), static_cast<float>(rc.left), static_cast<float>(rc.top), static_cast<float>(rc.right),
+		static_cast<float>(rc.bottom), 0, 0, 1, 1, 0xffffffff);
+}
+
+void OnizleCiz(CN3UIBase* pAlan, float fAci, int iKod, int iKlan)
+{
+	CPlayerMySelf* pMe = CGameBase::s_pPlayer;
+	if (pAlan == nullptr || pMe == nullptr)
+		return;
+	pMe->m_fMykoOnizleAci     = fAci;
+	pMe->m_iMykoOnizlePelerin = iKod;
+	pMe->m_iMykoOnizleKlan    = iKlan;
+	pMe->InventoryChrRender(pAlan->GetRegion());
+	pMe->m_fMykoOnizleAci     = 18.0f;
+	pMe->m_iMykoOnizlePelerin = 0;
+	pMe->m_iMykoOnizleKlan    = 0;
+}
+
+void Gonder(uint8_t sub, int16_t deger, bool bDeger)
+{
+	if (CGameProcedure::s_pSocket == nullptr)
+		return;
+	uint8_t buf[8] {};
+	int i = 0;
+	CAPISocket::MP_AddByte(buf, i, WIZ_MYKO_PENCERE);
+	CAPISocket::MP_AddByte(buf, i, sub);
+	if (bDeger)
+		CAPISocket::MP_AddShort(buf, i, deger);
+	CGameProcedure::s_pSocket->Send(buf, i);
+}
+
+bool BasiliMi(CN3UIBase* p)
+{
+	return p != nullptr && p->IsVisible() && p->GetState() == UI_STATE_BUTTON_DOWN;
+}
+} // namespace
+
+// ---- pelerin magazasi ----
+
+bool CUIMykoPelerinDukkan::Yukle()
+{
+	if (m_bYuklendi)
+		return true;
+	if (!UifVar(UIF_PELERIN))
+		return false;
+
+	{
+		UifYaziTipi yazi;
+		Init(CGameProcedure::s_pUIMgr);
+		if (!LoadFromFile(UIF_PELERIN))
+			return false;
+	}
+
+	for (int i = 0; i < 6; i++)
+	{
+		m_pImgRenk[i]  = GetChildByID<CN3UIImage>(fmt::format("img_color{}", i));
+		m_pAlanRenk[i] = GetChildByID(fmt::format("area_color_{}", i));
+	}
+	for (int i = 0; i < 4; i++)
+	{
+		m_pImgZemin[i]  = GetChildByID<CN3UIImage>(fmt::format("img_backcolor{}", i));
+		m_pImgDesen[i]  = GetChildByID<CN3UIImage>(fmt::format("img_pattern{}", i));
+		m_pAlanDesen[i] = GetChildByID(fmt::format("area_pattern_{}", i));
+	}
+	m_pAlanKarakter  = GetChildByID("area_char");
+	m_pTxtPara       = GetChildByID<CN3UIString>("text_money");
+	m_pTxtEsya       = GetChildByID<CN3UIString>("text_item");
+	m_pTxtGrade      = GetChildByID<CN3UIString>("text_grade");
+	m_pTxtRenkSayfa  = GetChildByID<CN3UIString>("text_colorpage");
+	m_pTxtDesenSayfa = GetChildByID<CN3UIString>("text_patternpage");
+	m_pBtnAl         = GetChildByID("btn_purchase");
+	m_pBtnIptal      = GetChildByID("btn_cancel");
+	m_pBtnSol        = GetChildByID("btn_left");
+	m_pBtnSag        = GetChildByID("btn_right");
+	m_pBtnRenkGeri   = GetChildByID("btn_colordown");
+	m_pBtnRenkIleri  = GetChildByID("btn_colorup");
+	m_pBtnDesenGeri  = GetChildByID("btn_patterndown");
+	m_pBtnDesenIleri = GetChildByID("btn_patternup");
+
+	// Alttaki 3 dugme: Buy / Cancel / Ticket Exchange. Ucuncu dugme ayni dosyanin Cancel dugmesinden kopyalanir
+	// (ayni resim), uc dugme pencerenin altina esit dagitilir.
+	CN3UIString* pYaziAl    = YaziBul(this, "Buy");
+	CN3UIString* pYaziIptal = YaziBul(this, "Cancel");
+	{
+		UifYaziTipi yazi;
+		auto* pKopya = new CN3UIBase();
+		if (pKopya->LoadFromFile(UIF_PELERIN))
+		{
+			CN3UIBase* pBtn     = pKopya->GetChildByID("btn_cancel");
+			CN3UIString* pYazi  = YaziBul(pKopya, "Cancel");
+			if (pBtn != nullptr && pYazi != nullptr)
+			{
+				pBtn->SetParent(this);
+				pBtn->SetID("btn_ticket");
+				pYazi->SetParent(this);
+				pYazi->SetString("Ticket Exchange");
+				m_pBtnBilet = pBtn;
+
+				const RECT rb   = Bolge(m_pBtnAl);
+				const int t     = rb.top, b = rb.bottom;
+				const int w     = 105, gap = 13;
+				const int x0    = (Bolge(this).right - Bolge(this).left - (3 * w + 2 * gap)) / 2;
+				const int dy    = Bolge(pYaziAl).top - t;
+				const int dh    = Bolge(pYaziAl).bottom - Bolge(pYaziAl).top;
+				CN3UIBase* btn[3]  = { m_pBtnAl, m_pBtnIptal, pBtn };
+				CN3UIBase* yaz[3]  = { pYaziAl, pYaziIptal, pYazi };
+				for (int i = 0; i < 3; i++)
+				{
+					const int l = x0 + i * (w + gap);
+					Yerlestir(btn[i], l, t, l + w, b);
+					Yerlestir(yaz[i], l, t + dy, l + w, t + dy + dh);
+				}
+			}
+		}
+		delete pKopya;
+	}
+
+	SetPosCenter();
+	SetVisibleWithNoSound(false);
+	SetStyle(UISTYLE_USER_MOVE_HIDE);
+	m_bYuklendi = true;
+	return true;
+}
+
+void CUIMykoPelerinDukkan::Ac(Packet& pkt)
+{
+	auto oku2 = [&pkt]() -> std::string
+	{
+		std::string s;
+		const int iLen = pkt.read<int16_t>();
+		if (iLen > 0 && iLen < 200)
+			pkt.readString(s, iLen);
+		return s;
+	};
+
+	m_iGrade         = pkt.read<uint8_t>();
+	m_iGerekenGrade  = pkt.read<uint8_t>();
+	m_bLider         = pkt.read<uint8_t>() != 0;
+	m_bAnahtar       = pkt.read<uint8_t>() != 0;
+	m_iMevcut        = pkt.read<int16_t>();
+	m_dwAnahtarFiyat = pkt.read<uint32_t>();
+	m_dwAnahtarEsya  = pkt.read<uint32_t>();
+	m_Renkler.clear();
+	const int n = pkt.read<uint8_t>();
+	for (int i = 0; i < n && i < 20; i++)
+	{
+		__Renk r;
+		r.iRenk     = pkt.read<uint8_t>();
+		r.szAd      = oku2();
+		r.dwDuz     = pkt.read<uint32_t>();
+		r.dwDesenli = pkt.read<uint32_t>();
+		m_Renkler.push_back(r);
+	}
+	m_iDesenSayisi = std::clamp(static_cast<int>(pkt.read<uint8_t>()), 0, 5);
+
+	const bool bIlk = !IsVisible();
+	if (bIlk)
+	{
+		// mevcut pelerin seciliyle acilir
+		m_iSecRenk  = 0;
+		m_iSecDesen = 0;
+		for (size_t i = 0; i < m_Renkler.size(); i++)
+		{
+			if (m_iMevcut > 0 && m_iMevcut != 999 && m_Renkler[i].iRenk == m_iMevcut % 100)
+			{
+				m_iSecRenk  = static_cast<int>(i);
+				m_iSecDesen = m_iMevcut / 100;
+			}
+		}
+		if (m_iSecDesen == 0 && !m_Renkler.empty() && m_Renkler[m_iSecRenk].dwDuz == 0)
+			m_iSecDesen = 1; // siyah sadece desenli satilir
+		m_iRenkSayfa  = m_iSecRenk / 6;
+		m_iDesenSayfa = m_iSecDesen / 4;
+		m_fAci        = 198.0f;
+	}
+	Guncelle();
+	if (bIlk)
+	{
+		SetPosCenter();
+		SetVisible(true);
+	}
+}
+
+uint32_t CUIMykoPelerinDukkan::Fiyat(int iKod) const
+{
+	for (const __Renk& r : m_Renkler)
+	{
+		if (r.iRenk == iKod % 100)
+			return iKod >= 100 ? r.dwDesenli : r.dwDuz;
+	}
+	return 0;
+}
+
+int CUIMykoPelerinDukkan::SeciliKod() const
+{
+	if (m_iSecRenk < 0 || m_iSecRenk >= static_cast<int>(m_Renkler.size()))
+		return 0;
+	return m_iSecDesen * 100 + m_Renkler[m_iSecRenk].iRenk;
+}
+
+void CUIMykoPelerinDukkan::Guncelle()
+{
+	const int iRenkSayfaSay  = std::max(1, (static_cast<int>(m_Renkler.size()) + 5) / 6);
+	const int iDesenSayfaSay = std::max(1, (m_iDesenSayisi + 1 + 3) / 4);
+	m_iRenkSayfa             = std::clamp(m_iRenkSayfa, 0, iRenkSayfaSay - 1);
+	m_iDesenSayfa            = std::clamp(m_iDesenSayfa, 0, iDesenSayfaSay - 1);
+
+	for (int i = 0; i < 6; i++)
+	{
+		const int idx  = m_iRenkSayfa * 6 + i;
+		const bool bVar = idx < static_cast<int>(m_Renkler.size());
+		if (m_pImgRenk[i] != nullptr)
+		{
+			if (bVar)
+				m_pImgRenk[i]->SetTex(fmt::format("item\\cloak_c_{:02}.dxt", m_Renkler[idx].iRenk));
+			m_pImgRenk[i]->SetVisible(bVar);
+		}
+		if (m_pAlanRenk[i] != nullptr)
+			m_pAlanRenk[i]->SetVisible(bVar);
+	}
+
+	const int iRenk = (m_iSecRenk >= 0 && m_iSecRenk < static_cast<int>(m_Renkler.size())) ? m_Renkler[m_iSecRenk].iRenk : 1;
+	for (int i = 0; i < 4; i++)
+	{
+		const int iDesen = m_iDesenSayfa * 4 + i; // 0 = desensiz
+		const bool bVar  = iDesen <= m_iDesenSayisi;
+		if (m_pImgZemin[i] != nullptr)
+		{
+			if (bVar)
+				m_pImgZemin[i]->SetTex(fmt::format("item\\cloak_c_{:02}.dxt", iRenk));
+			m_pImgZemin[i]->SetVisible(bVar);
+		}
+		if (m_pImgDesen[i] != nullptr)
+		{
+			if (bVar && iDesen > 0)
+				m_pImgDesen[i]->SetTex(fmt::format("item\\cloak_m_{:02}.dxt", iDesen));
+			m_pImgDesen[i]->SetVisible(bVar && iDesen > 0);
+		}
+		if (m_pAlanDesen[i] != nullptr)
+			m_pAlanDesen[i]->SetVisible(bVar);
+	}
+	if (m_pTxtRenkSayfa != nullptr)
+		m_pTxtRenkSayfa->SetString(std::to_string(m_iRenkSayfa + 1));
+	if (m_pTxtDesenSayfa != nullptr)
+		m_pTxtDesenSayfa->SetString(std::to_string(m_iDesenSayfa + 1));
+
+	constexpr D3DCOLOR C_TAMAM = 0xff80ff80, C_EKSIK = 0xffff8080;
+	const int iKod      = SeciliKod();
+	const uint32_t dwFiyat = Fiyat(iKod);
+	const bool bParaVar = CGameBase::s_pPlayer != nullptr && CGameBase::s_pPlayer->m_InfoExt.iGold >= static_cast<int64_t>(dwFiyat);
+	if (m_pTxtPara != nullptr)
+	{
+		std::string sz;
+		if (iKod == m_iMevcut)
+			sz = "Your clan already has this cape.";
+		else if (dwFiyat == 0)
+			sz = "This cape is not for sale.";
+		else
+			sz = fmt::format("Price: {} Coins", ParaYaz(dwFiyat));
+		m_pTxtPara->SetString(sz);
+		m_pTxtPara->SetColor(dwFiyat > 0 && bParaVar && iKod != m_iMevcut ? C_TAMAM : C_EKSIK);
+	}
+	if (m_pTxtEsya != nullptr)
+	{
+		if (m_bAnahtar)
+			m_pTxtEsya->SetString("Cape key: exchanged");
+		else
+			m_pTxtEsya->SetString(fmt::format("Cape key needed: Brain of Centaur + {} Coins (Ticket Exchange)",
+				ParaYaz(m_dwAnahtarFiyat)));
+		m_pTxtEsya->SetColor(m_bAnahtar ? C_TAMAM : C_EKSIK);
+	}
+	if (m_pTxtGrade != nullptr)
+	{
+		const bool bGrade = m_iGrade <= m_iGerekenGrade;
+		std::string sz    = fmt::format("Clan grade {} (needs grade {} or higher)", m_iGrade, m_iGerekenGrade);
+		if (!m_bLider)
+			sz += " - only the clan leader can buy";
+		m_pTxtGrade->SetString(sz);
+		m_pTxtGrade->SetColor(bGrade && m_bLider ? C_TAMAM : C_EKSIK);
+	}
+}
+
+bool CUIMykoPelerinDukkan::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
+{
+	if (dwMsg != UIMSG_BUTTON_CLICK || pSender == nullptr)
+		return true;
+
+	if (pSender == m_pBtnIptal)
+	{
+		SetVisible(false);
+		return true;
+	}
+	if (pSender == m_pBtnAl)
+	{
+		const int iKod = SeciliKod();
+		if (iKod > 0)
+			Gonder(C_PELERIN_AL, static_cast<int16_t>(iKod), true);
+		return true;
+	}
+	if (pSender == m_pBtnBilet)
+	{
+		Gonder(C_ANAHTAR_AL, 0, false);
+		return true;
+	}
+	if (pSender == m_pBtnSol)
+		m_fAci -= 20.0f;
+	else if (pSender == m_pBtnSag)
+		m_fAci += 20.0f;
+	else if (pSender == m_pBtnRenkGeri)
+		m_iRenkSayfa--;
+	else if (pSender == m_pBtnRenkIleri)
+		m_iRenkSayfa++;
+	else if (pSender == m_pBtnDesenGeri)
+		m_iDesenSayfa--;
+	else if (pSender == m_pBtnDesenIleri)
+		m_iDesenSayfa++;
+	else
+	{
+		for (int i = 0; i < 6; i++)
+		{
+			if (pSender == m_pAlanRenk[i])
+			{
+				const int idx = m_iRenkSayfa * 6 + i;
+				if (idx < static_cast<int>(m_Renkler.size()))
+				{
+					m_iSecRenk = idx;
+					if (m_iSecDesen == 0 && m_Renkler[idx].dwDuz == 0)
+						m_iSecDesen = 1;
+				}
+			}
+		}
+		for (int i = 0; i < 4; i++)
+		{
+			if (pSender == m_pAlanDesen[i])
+			{
+				const int iDesen = m_iDesenSayfa * 4 + i;
+				if (iDesen <= m_iDesenSayisi)
+					m_iSecDesen = iDesen;
+			}
+		}
+	}
+	Guncelle();
+	return true;
+}
+
+void CUIMykoPelerinDukkan::Tick()
+{
+	CN3UIBase::Tick();
+	if (!IsVisible())
+		return;
+	// ok dugmesi basili tutulursa karakter donmeye devam eder
+	if (BasiliMi(m_pBtnSol))
+		m_fAci -= 90.0f * CN3Base::s_fSecPerFrm;
+	if (BasiliMi(m_pBtnSag))
+		m_fAci += 90.0f * CN3Base::s_fSecPerFrm;
+	if (CGameBase::s_pPlayer != nullptr)
+		CGameBase::s_pPlayer->InventoryChrTick();
+}
+
+void CUIMykoPelerinDukkan::Render()
+{
+	if (!IsVisible())
+		return;
+	CN3UIBase::Render();
+
+	// secili renk / desen cercevesi
+	constexpr D3DCOLOR C_SECILI = 0xffffe060;
+	const int iRenkYer = m_iSecRenk - m_iRenkSayfa * 6;
+	if (iRenkYer >= 0 && iRenkYer < 6 && m_pAlanRenk[iRenkYer] != nullptr)
+		Cerceve(m_pAlanRenk[iRenkYer]->GetRegion(), C_SECILI);
+	const int iDesenYer = m_iSecDesen - m_iDesenSayfa * 4;
+	if (iDesenYer >= 0 && iDesenYer < 4 && m_pAlanDesen[iDesenYer] != nullptr)
+		Cerceve(m_pAlanDesen[iDesenYer]->GetRegion(), C_SECILI);
+
+	const int iKlan = CGameBase::s_pPlayer != nullptr ? CGameBase::s_pPlayer->m_InfoBase.iKnightsID : 0;
+	OnizleCiz(m_pAlanKarakter, m_fAci, SeciliKod(), iKlan);
+}
+
+// ---- klan simgesi (Register Knights Symbol) ----
+
+namespace
+{
+class CUIMykoSimgeChr : public CN3UIBase
+{
+public:
+	CUIMykoSimge* m_pSahip = nullptr;
+
+	bool ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg) override
+	{
+		return m_pSahip != nullptr ? m_pSahip->ReceiveMessage(pSender, dwMsg) : true;
+	}
+
+	void Render() override
+	{
+		if (!IsVisible())
+			return;
+		CN3UIBase::Render();
+		if (m_pSahip != nullptr)
+			m_pSahip->ChrCiz();
+	}
+};
+} // namespace
+
+CUIMykoSimge::~CUIMykoSimge()
+{
+	delete m_pChr;
+	m_pChr = nullptr;
+	delete s_pSimgeAlan;
+	s_pSimgeAlan = nullptr;
+}
+
+bool CUIMykoSimge::Yukle()
+{
+	if (m_bYuklendi)
+		return true;
+	if (!UifVar(UIF_SIMGE) || !UifVar(UIF_SIMGE_CHR))
+		return false;
+
+	UifYaziTipi yazi;
+	Init(CGameProcedure::s_pUIMgr);
+	if (!LoadFromFile(UIF_SIMGE))
+		return false;
+	m_pAlanSimge = GetChildByID("area_crest");
+	m_pBtnOnizle = GetChildByID("btn_ok");
+	m_pBtnSonra  = GetChildByID("btn_cancel");
+	SetPosCenter();
+	SetVisibleWithNoSound(false);
+	SetStyle(UISTYLE_USER_MOVE_HIDE);
+
+	auto* pChr     = new CUIMykoSimgeChr();
+	pChr->m_pSahip = this;
+	pChr->Init(CGameProcedure::s_pUIMgr);
+	if (!pChr->LoadFromFile(UIF_SIMGE_CHR))
+	{
+		delete pChr;
+		return false;
+	}
+	m_pChr          = pChr;
+	m_pChrAlanSimge = m_pChr->GetChildByID("area_crest");
+	m_pChrAlan      = m_pChr->GetChildByID("area_chr");
+	m_pChrBtnUygula = m_pChr->GetChildByID("btn_ok");
+	m_pChrBtnIptal  = m_pChr->GetChildByID("btn_cancel");
+	m_pChr->SetPosCenter();
+	m_pChr->SetVisibleWithNoSound(false);
+	m_pChr->SetStyle(UISTYLE_USER_MOVE_HIDE);
+	m_bYuklendi = true;
+	return true;
+}
+
+bool CUIMykoSimge::DosyaOku(bool bMesaj)
+{
+	std::string szHata;
+	m_Simge.clear();
+	m_bDosya = SimgeDosyaOku(m_Simge, szHata);
+	if (!m_bDosya)
+	{
+		m_Simge.clear();
+		if (bMesaj)
+			ChatYaz("Symbol\\Symbol.bmp bulunamadi ya da okunamadi. Oyun klasorundeki Symbol klasorune 32x32 Symbol.bmp koyun.",
+				0xffff8080);
+	}
+	SimgeAlanDokusu(m_Simge);
+	// onizleme klani (-1): pelerinin uzerinde bu simge
+	if (m_bDosya)
+		s_Simgeler[-1] = m_Simge;
+	else
+		s_Simgeler.erase(-1);
+	s_SimgeSurum[-1]++;
+	return m_bDosya;
+}
+
+void CUIMykoSimge::Ac(Packet& pkt)
+{
+	const uint32_t dwFiyat = pkt.read<uint32_t>();
+	/*const bool bVar =*/pkt.read<uint8_t>();
+	if (CN3UIString* p = YaziBul(this, "5,000,000"); p != nullptr && dwFiyat != 5000000)
+		p->SetString(ParaYaz(dwFiyat));
+	DosyaOku(false);
+	if (m_pChr != nullptr)
+		m_pChr->SetVisible(false);
+	SetPosCenter();
+	SetVisible(true);
+}
+
+void CUIMykoSimge::Kapat()
+{
+	SetVisible(false);
+	if (m_pChr != nullptr)
+		m_pChr->SetVisible(false);
+}
+
+bool CUIMykoSimge::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
+{
+	if (dwMsg != UIMSG_BUTTON_CLICK || pSender == nullptr)
+		return true;
+
+	if (pSender == m_pBtnSonra)
+	{
+		Kapat();
+	}
+	else if (pSender == m_pBtnOnizle)
+	{
+		// Preview: Symbol\Symbol.bmp yeniden okunur, karakter pelerin + simge ile gosterilir
+		if (DosyaOku(true) && m_pChr != nullptr)
+		{
+			m_fAci = 198.0f;
+			m_pChr->SetPosCenter();
+			m_pChr->SetVisible(true);
+		}
+	}
+	else if (pSender == m_pChrBtnUygula)
+	{
+		if (m_bDosya)
+			SimgeGonder(m_Simge);
+		Kapat();
+	}
+	else if (pSender == m_pChrBtnIptal)
+	{
+		if (m_pChr != nullptr)
+			m_pChr->SetVisible(false);
+	}
+	return true;
+}
+
+void CUIMykoSimge::Tick()
+{
+	CN3UIBase::Tick();
+	if (m_pChr != nullptr && m_pChr->IsVisible())
+	{
+		m_fAci += 30.0f * CN3Base::s_fSecPerFrm; // onizlemede karakter yavasca doner
+		if (CGameBase::s_pPlayer != nullptr)
+			CGameBase::s_pPlayer->InventoryChrTick();
+	}
+}
+
+void CUIMykoSimge::Render()
+{
+	if (IsVisible())
+	{
+		CN3UIBase::Render();
+		SimgeAlanCiz(m_pAlanSimge);
+	}
+}
+
+void CUIMykoSimge::ChrCiz()
+{
+	if (m_pChr != nullptr && m_pChr->IsVisible())
+	{
+		const int iKlan = CGameBase::s_pPlayer != nullptr ? CGameBase::s_pPlayer->m_InfoBase.iKnightsID : 0;
+		int iKod        = MykoPelerinNo(iKlan);
+		if (iKod <= 0)
+			iKod = 999;
+		OnizleCiz(m_pChrAlan, m_fAci, iKod, -1);
+	}
 }

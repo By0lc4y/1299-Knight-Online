@@ -187,8 +187,8 @@ void CPlayerMySelf::Tick()
 					if (pTarget->IsAlive())                            //임시 유저가 살아 있는 상태에서만...
 					{
 						// myko: oklar arasi ek sure denge editorunden (orijinal 0.15 sn)
-						float fInterval = (pSkill->iCastTime / 10.f)
-										  + static_cast<float>(CMagicSkillMng::MykoDengeAl(MykoDenge::C_OTO_OK_EK_MS) / 1000.0);
+						// myko: R otomatik ok bekleme suresine girmez; atis animasyonu biter bitmez tekrar atar
+						float fInterval = pSkill->iCastTime / 10.f;
 						if (m_fAttackDelta > 0)
 							fInterval /= m_fAttackDelta;
 						if (m_fAttackSpeedServer > 0)
@@ -550,11 +550,11 @@ void CPlayerMySelf::InventoryChrRender(const RECT& Rect)
 	// 캐릭터 위치와 방향 세팅
 	m_ChrInv.PosSet(0, 0, 0);
 	__Quaternion qt;
-	qt.RotationAxis(0.0f, 1.0f, 0.0f, DegreesToRadians(18.0f)); // 약간 비스듬하게 서있게..
+	qt.RotationAxis(0.0f, 1.0f, 0.0f, DegreesToRadians(m_fMykoOnizleAci)); // 약간 비스듬하게 서있게..
 	m_ChrInv.RotSet(qt);
 
 	// render
-	RenderChrInRect(&m_ChrInv, Rect);
+	RenderChrInRect(&m_ChrInv, Rect, m_iMykoOnizlePelerin, m_iMykoOnizleKlan);
 
 	// restore
 	if (TRUE != dwLighting)
@@ -1014,7 +1014,7 @@ void CPlayerMySelf::KnightsInfoSet(int iID, const std::string& szName, int iGrad
 
 void CPlayerMySelf::SetSoundAndInitFont(uint32_t /*dwFontFlag*/)
 {
-	CPlayerBase::SetSoundAndInitFont();
+	CPlayerBase::SetSoundAndInitFont(D3DFONT_BOLD); // myko: karakter isimleri mob isimleriyle ayni yazi (kalin)
 
 	if (m_InfoExt.szKnights.empty())
 	{

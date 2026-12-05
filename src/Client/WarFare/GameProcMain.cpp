@@ -2,6 +2,7 @@
 //
 //////////////////////////////////////////////////////////////////////
 #include "StdAfx.h"
+#include <shared/MykoParti.h>
 #include "GameProcMain.h"
 
 #include "GameEng.h"
@@ -2884,12 +2885,8 @@ bool CGameProcMain::MsgRecv_UserIn(Packet& pkt, bool bWithFX)
 	else if (2 == iRecruitParty) // 파티 구함..
 	{
 		int iLevel = pUPC->m_InfoBase.iLevel;
-		int iLMin  = iLevel - 8;
-		if (iLMin < 0)
-			iLMin = 0;
-		int iLMax = iLevel + 8;
-		if (iLMax > MAX_LEVEL)
-			iLMax = MAX_LEVEL;
+		int iLMin  = MykoParti::Min(iLevel); // myko: Seeking Party tablosu
+		int iLMax  = MykoParti::Max(iLevel);
 
 		std::string szMsg = fmt::format_text_resource(IDS_WANT_PARTY_MEMBER, iLMin, iLMax);
 		pUPC->InfoStringSet(szMsg, 0xff00ff00);
@@ -4209,7 +4206,7 @@ bool MykoPartiUyesi(int iID)
 		return false;
 	// Myko: kendi nickimiz de partideyken (parti listesinde biri varken) sari
 	if (CGameBase::s_pPlayer != nullptr && iID == CGameBase::s_pPlayer->IDNumber())
-		return pMain->m_pUIPartyOrForce->MemberCount() > 0;
+		return pMain->m_pUIPartyOrForce->MemberCount() > 1; // davet cevap beklerken (tek basina) sari olmaz
 	int iIndex = -1;
 	return pMain->m_pUIPartyOrForce->MemberInfoGetByID(iID, iIndex) != nullptr;
 }
@@ -5385,6 +5382,10 @@ void CGameProcMain::StartAutoAttack(CPlayerBase* target)
 
 	s_pPlayer->RotateTo(target);
 
+	// myko: Moradon'da iki irk arasinda dusmanlik yok: R oyuncuya sadece doner, saldirmaz / yurumez
+	if (s_pPlayer->m_InfoExt.iZoneCur == ZONE_MORADON && target->PlayerType() == PLAYER_OTHER)
+		return;
+
 	if (!s_pPlayer->IsHostileTarget(target))
 		return;
 
@@ -5751,12 +5752,8 @@ void CGameProcMain::MsgRecv_UserState(Packet& pkt)
 		else if (0x02 == iState)
 		{
 			int iLevel = pBPC->m_InfoBase.iLevel;
-			int iLMin  = iLevel - 8;
-			if (iLMin < 0)
-				iLMin = 0;
-			int iLMax = iLevel + 8;
-			if (iLMax > MAX_LEVEL)
-				iLMax = MAX_LEVEL;
+			int iLMin  = MykoParti::Min(iLevel); // myko: Seeking Party tablosu
+			int iLMax  = MykoParti::Max(iLevel);
 
 			std::string szMsg = fmt::format_text_resource(IDS_WANT_PARTY_MEMBER, iLMin, iLMax);
 			pBPC->InfoStringSet(szMsg, 0xff00ff00);
@@ -5949,7 +5946,7 @@ void CGameProcMain::MsgRecv_PartyOrForce(Packet& pkt)
 					szMsg = fmt::format_text_resource(IDS_PARTY_INSERT_ERR);
 
 				MsgOutput(szMsg, D3DCOLOR_ARGB(255, 255, 255, 255));
-				if (m_pUIPartyOrForce->MemberCount() == 1)
+				if (m_pUIPartyOrForce->MemberCount() <= 1)
 					m_pUIPartyOrForce->MemberDestroy(); // 멤버가 한명이면 내가 파티를 만든 경우다.
 			}
 

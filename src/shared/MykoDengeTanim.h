@@ -241,7 +241,11 @@
 	X(OK_ELEMENT_BONUS_2, "03 Oyuncu > Oyuncu", "Fire / Poison Shot: silahin her 10 ates / zehir hasarina ek",      \
 		"Saniyelik sureli hasara eklenir.", 20, 0, 1000, 0)                                                          \
 	X(OK_ELEMENT_BONUS_3, "03 Oyuncu > Oyuncu", "Explosive Shot / Viper: silahin her 10 ates / zehir hasarina ek",  \
-		"Saniyelik sureli hasara eklenir.", 30, 0, 1000, 0)
+		"Saniyelik sureli hasara eklenir.", 30, 0, 1000, 0)                                                         \
+	X(BOLGE_SEVIYE_MORADON, "09 Bolgeler", "Moradon'dan Luferson / El Morad / Eslant gecis leveli",                 \
+		"Bu levelin altindaki oyuncu Moradon'dan bu bolgelere gecemez.", 15, 1, 83, 0)                               \
+	X(BOLGE_SEVIYE_KOLONI, "09 Bolgeler", "Colony Zone gecis leveli",                                               \
+		"Bu levelin altindaki oyuncu Colony Zone'a giremez (eski 20).", 35, 1, 83, 0)
 
 namespace MykoDenge
 {

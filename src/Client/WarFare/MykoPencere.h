@@ -14,6 +14,7 @@
 #pragma once
 
 #include <N3Base/My_3DStruct.h>
+#include <N3Base/N3UIBase.h>
 
 #include <cstdint>
 #include <map>
@@ -114,6 +115,10 @@ private:
 
 	std::map<int, std::pair<std::pair<int, int>, float>> m_BekleyenDonusum; // oyuncu -> ((resim, boy), zaman)
 
+	// orijinal arayuz dosyalariyla acilan pencereler (Sarvice): pelerin magazasi, simge kaydi, simge onizleme
+	class CUIMykoPelerinDukkan* m_pUIPelerin = nullptr;
+	class CUIMykoSimge* m_pUISimge           = nullptr;
+
 	std::map<std::pair<int, std::string>, CDFont*> m_Yazilar;
 	std::map<int, CDFont*> m_Olcu;
 	std::map<std::string, CN3Texture*> m_Ikonlar;
@@ -144,3 +149,93 @@ void MykoSimgeDokulariniSil();
 
 /// Nickin ustune unvan yazar ([Karus Krali] ...). (fX, fY) nickin ortasi / ust kenari. Kullanilan yukseklik.
 int MykoUnvanCiz(const std::string& szID, float fX, float fY);
+
+
+// ---- orijinal 1299 arayuz dosyalari (UI_us) ile Sarvice [Cape Merchant] pencereleri ----
+class CN3UIImage;
+class CN3UIString;
+class CN3UIButton;
+
+/// Sarvice > Cape: UI_us\\co_KnightsMantleShop_us.uif. Solda 3D karakter (alttaki ok dugmeleriyle doner), sagda
+/// 4 desen, altta 6 renk; sag alt kutuda kosullar. Buy / Cancel / Ticket Exchange (pelerin anahtari).
+class CUIMykoPelerinDukkan : public CN3UIBase
+{
+public:
+	bool Yukle();
+	void Ac(Packet& pkt);
+	bool ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg) override;
+	void Tick() override;
+	void Render() override;
+
+private:
+	struct __Renk
+	{
+		int iRenk = 0;
+		std::string szAd;
+		uint32_t dwDuz = 0, dwDesenli = 0;
+	};
+
+	void Guncelle();
+	int SeciliKod() const;
+	uint32_t Fiyat(int iKod) const;
+
+	bool m_bYuklendi = false;
+	CN3UIImage* m_pImgRenk[6] {};
+	CN3UIImage* m_pImgZemin[4] {};
+	CN3UIImage* m_pImgDesen[4] {};
+	CN3UIBase* m_pAlanRenk[6] {};
+	CN3UIBase* m_pAlanDesen[4] {};
+	CN3UIBase* m_pAlanKarakter = nullptr;
+	CN3UIString* m_pTxtPara    = nullptr;
+	CN3UIString* m_pTxtEsya    = nullptr;
+	CN3UIString* m_pTxtGrade   = nullptr;
+	CN3UIString* m_pTxtRenkSayfa  = nullptr;
+	CN3UIString* m_pTxtDesenSayfa = nullptr;
+	CN3UIBase* m_pBtnAl     = nullptr;
+	CN3UIBase* m_pBtnIptal  = nullptr;
+	CN3UIBase* m_pBtnBilet  = nullptr;
+	CN3UIBase* m_pBtnSol    = nullptr;
+	CN3UIBase* m_pBtnSag    = nullptr;
+	CN3UIBase* m_pBtnRenkGeri = nullptr, *m_pBtnRenkIleri = nullptr;
+	CN3UIBase* m_pBtnDesenGeri = nullptr, *m_pBtnDesenIleri = nullptr;
+
+	std::vector<__Renk> m_Renkler;
+	int m_iDesenSayisi  = 5;
+	int m_iGrade        = 5, m_iGerekenGrade = 3;
+	bool m_bLider       = false, m_bAnahtar = false;
+	int m_iMevcut       = 0;
+	uint32_t m_dwAnahtarFiyat = 0, m_dwAnahtarEsya = 0;
+	int m_iRenkSayfa    = 0, m_iDesenSayfa = 0;
+	int m_iSecRenk      = 0; // m_Renkler sirasi
+	int m_iSecDesen     = 0; // 0 desensiz, 1..5
+	float m_fAci        = 198.0f; // sirt bize donuk baslar
+};
+
+/// Sarvice > Register Knights Symbol: UI_us\\co_knights_crest_us.uif (Preview / Later) ve
+/// co_knights_crest_chr_us.uif (karakter pelerin + simge onizleme, Apply / Cancel). Dosya: Symbol\\Symbol.bmp
+class CUIMykoSimge : public CN3UIBase
+{
+public:
+	~CUIMykoSimge() override;
+	bool Yukle();
+	void Ac(Packet& pkt);
+	bool ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg) override;
+	void Tick() override;
+	void Render() override;
+	void Kapat();
+	void ChrCiz(); // onizleme penceresinin karakteri (pelerin + simge)
+
+private:
+	bool DosyaOku(bool bMesaj);
+
+	bool m_bYuklendi            = false;
+	CN3UIBase* m_pChr           = nullptr; // co_knights_crest_chr (ayri pencere)
+	CN3UIBase* m_pAlanSimge     = nullptr;
+	CN3UIBase* m_pChrAlanSimge  = nullptr;
+	CN3UIBase* m_pChrAlan       = nullptr;
+	CN3UIBase* m_pBtnOnizle     = nullptr, *m_pBtnSonra = nullptr;
+	CN3UIBase* m_pChrBtnUygula  = nullptr, *m_pChrBtnIptal = nullptr;
+	bool m_bDosya               = false;
+	std::vector<uint16_t> m_Simge;
+	float m_fAci                = 198.0f;
+};

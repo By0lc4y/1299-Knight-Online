@@ -336,7 +336,7 @@ void CPlayerBase::KnightsInfoSet(int iID, const std::string& /*szName*/, int iGr
 	static_cast<CN3CPlug*>(pPlug)->InitFX(szFXMain, szFXTail, 0xffffffff);
 }
 
-void CPlayerBase::RenderChrInRect(CN3Chr* pChr, const RECT& Rect)
+void CPlayerBase::RenderChrInRect(CN3Chr* pChr, const RECT& Rect, int iMykoPelerin, int iMykoKlan)
 {
 	if (nullptr == pChr)
 		return;
@@ -433,6 +433,9 @@ void CPlayerBase::RenderChrInRect(CN3Chr* pChr, const RECT& Rect)
 	CN3Chr::LODDeltaSet(0);
 	pChr->m_nLOD = 1; // LOD를 0으로 만든다.(최대한 디테일하게..)
 	pChr->Render();
+	// myko: pelerin magazasi / simge onizlemesi: secilen pelerin karakterin sirtinda
+	if (iMykoPelerin > 0)
+		::MykoPelerinCiz(static_cast<int>(m_InfoBase.eRace), iMykoKlan, iMykoPelerin, *pChr, CN3Base::TimeGet(), 0.0f, 0.0f);
 	CN3Chr::LODDeltaSet(iLODPrev);
 
 	// restore

@@ -172,7 +172,7 @@ private:
 	void YaziCiz(int iSize, const std::string& szText, int x, int y, D3DCOLOR color, bool bOrta = false);
 	SIZE YaziBoyu(int iSize, const std::string& szText);
 	CN3Texture* Ikon(const std::string& szFN);
-	void IkonCiz(const RECT& rc, const std::string& szIconFN, int iCount, bool bSoluk);
+	void IkonCiz(const RECT& rc, const std::string& szIconFN, int iCount, bool bSoluk, bool bDoldur = false);
 	void DugmeCiz(const RECT& rc, const std::string& szText, bool bUzerinde, bool bAktif = true);
 
 	e_Mod m_eMod;

@@ -84,13 +84,16 @@ enum : uint8_t
 	P_PELERIN = 5,
 	P_DONUSUM = 6,
 	P_SIMGE   = 7,
-	P_SECIM   = 8
+	P_SECIM   = 8,
+	P_DUKKAN  = 9  // u8 tur: 1 pelerin magazasi (co_KnightsMantleShop), 2 simge kaydi (co_knights_crest)
 };
 
 enum : uint8_t
 {
 	P_TIK          = 1,
-	P_SIMGE_YUKLE  = 2
+	P_SIMGE_YUKLE  = 2,
+	P_PELERIN_AL   = 3, // i16 pelerin kodu (pelerin magazasi > Buy)
+	P_ANAHTAR_AL   = 4  // pelerin magazasi > Ticket Exchange (pelerin anahtari)
 };
 
 constexpr int SIMGE_KENAR = 32;
@@ -175,7 +178,7 @@ struct Ayar
 	int PelerinGrade          = 3;         // pelerin icin klan grade en az bu (1 en iyi); asagisinda gorunmez
 	bool PelerinSadeceKnights = false;     // true = sadece Knights (onayli) klanlar
 	std::map<int, int> PelerinFiyatlari;   // kod -> gold (ini: PELERIN_FIYAT_<kod>)
-	int SimgeFiyat            = 1000000;
+	int SimgeFiyat            = 5000000; // orijinal ekran: "Registering the Knights symbol will cost 5,000,000 Coins"
 	int SimgeEsya             = 0;
 	int SimgeEsyaAdet         = 1;
 	int SimgeGrade            = 0;
@@ -2147,18 +2150,6 @@ void SarviceMenu(CUser* u)
 		{ { "Cape", E_SARVICE_CAPE }, { "Register Knights Symbol", E_SARVICE_SIMGE }, { "Walk away", E_SARVICE_CIK } });
 }
 
-void RenkMenu(EbenezerApp* main, CUser* u)
-{
-	const Klan& k = s_klanlar[u->m_pUserData->m_bKnights];
-	std::string m = fmt::format("Current cape: {}. Choose a colour.", PelerinAdi(k.Pelerin));
-	(void) main;
-	std::vector<std::pair<std::string, int>> v;
-	for (const auto& r : PELERIN_RENKLERI)
-		v.emplace_back(r.Ad, E_RENK + r.Renk);
-	v.emplace_back("Walk away", E_SARVICE_CIK);
-	SecimGonder(u, m, v);
-}
-
 void DesenMenu(CUser* u, int renk)
 {
 	const PelerinRenk* r = RenkBul(renk);
@@ -2175,6 +2166,8 @@ void DesenMenu(CUser* u, int renk)
 	v.emplace_back("Walk away", E_SARVICE_CIK);
 	SecimGonder(u, fmt::format("{} cape. Choose a pattern.", r->Ad), v);
 }
+
+void DukkanGonder(EbenezerApp* main, CUser* u);
 
 void PelerinAl(EbenezerApp* main, CUser* u, int kod)
 {
@@ -2197,6 +2190,7 @@ void PelerinAl(EbenezerApp* main, CUser* u, int kod)
 	KlanKaydet(id);
 	PelerinListesiGonder(main, nullptr);
 	KlanUyelerineYaz(main, id, fmt::format("Your clan's new cape: {}", PelerinAdi(kod)));
+	DukkanGonder(main, u);
 }
 
 void AnahtarDegistir(EbenezerApp* main, CUser* u)
@@ -2218,6 +2212,10 @@ void AnahtarDegistir(EbenezerApp* main, CUser* u)
 	KlanKaydet(id);
 	PelerinListesiGonder(main, nullptr);
 	KlanUyelerineYaz(main, id, "Your clan received the starting cape.");
+	auto itN = s_klanNpc.find(u->GetSocketID());
+	CNpc* n  = itN != s_klanNpc.end() ? main->m_NpcMap.GetData(itN->second) : nullptr;
+	if (n != nullptr && n->m_tNpcType == NPC_MARK)
+		DukkanGonder(main, u); // magazadaki Ticket Exchange ile alindiysa ekran yenilenir
 }
 
 void SimgePenceresi(EbenezerApp* main, CUser* u)
@@ -2240,6 +2238,53 @@ void SimgePenceresi(EbenezerApp* main, CUser* u)
 	PencereGonder(u, p);
 }
 
+// Sarvice > Cape: orijinal pelerin magazasi ekrani (istemci co_KnightsMantleShop_us.uif)
+void DukkanGonder(EbenezerApp* main, CUser* u)
+{
+	const int16_t id = u->m_pUserData->m_bKnights;
+	CKnights* pK     = id > 0 ? main->GetKnightsPtr(id) : nullptr;
+	if (pK == nullptr)
+		return Yaz(u, "You are not in a clan.");
+	const Klan& k = s_klanlar[id];
+	std::vector<char> buf(1024, 0);
+	int idx = 0;
+	SetByte(buf.data(), WIZ_MYKO_PENCERE, idx);
+	SetByte(buf.data(), P_DUKKAN, idx);
+	SetByte(buf.data(), 1, idx);
+	SetByte(buf.data(), static_cast<uint8_t>(pK->m_byGrade), idx);
+	SetByte(buf.data(), static_cast<uint8_t>(s_ayar.PelerinGrade), idx);
+	SetByte(buf.data(), KlanLideri(u) ? 1 : 0, idx);
+	SetByte(buf.data(), (k.Anahtar || k.Pelerin > 0) ? 1 : 0, idx);
+	SetShort(buf.data(), k.Pelerin, idx);
+	SetDWORD(buf.data(), static_cast<uint32_t>(s_ayar.AnahtarFiyat), idx);
+	SetDWORD(buf.data(), static_cast<uint32_t>(s_ayar.AnahtarEsya), idx);
+	SetByte(buf.data(), static_cast<uint8_t>(std::size(PELERIN_RENKLERI)), idx);
+	for (const auto& r : PELERIN_RENKLERI)
+	{
+		SetByte(buf.data(), static_cast<uint8_t>(r.Renk), idx);
+		SetString2(buf.data(), r.Ad, idx);
+		SetDWORD(buf.data(), static_cast<uint32_t>(PelerinFiyati(r.Renk)), idx);
+		SetDWORD(buf.data(), static_cast<uint32_t>(PelerinFiyati(r.Renk + DESEN)), idx);
+	}
+	SetByte(buf.data(), static_cast<uint8_t>(DESEN_SAYISI), idx);
+	u->Send(buf.data(), idx);
+}
+
+// Sarvice > Register Knights Symbol: orijinal simge ekrani (istemci co_knights_crest_us.uif)
+void SimgeEkrani(EbenezerApp* main, CUser* u)
+{
+	(void) main;
+	const Klan& k = s_klanlar[u->m_pUserData->m_bKnights];
+	char buf[64] {};
+	int idx = 0;
+	SetByte(buf, WIZ_MYKO_PENCERE, idx);
+	SetByte(buf, P_DUKKAN, idx);
+	SetByte(buf, 2, idx);
+	SetDWORD(buf, static_cast<uint32_t>(s_ayar.SimgeFiyat), idx);
+	SetByte(buf, k.Simge.empty() ? 0 : 1, idx);
+	u->Send(buf, idx);
+}
+
 void SimgeAl(EbenezerApp* main, CUser* u, const std::string& veri)
 {
 	const std::string eksik = SartEksik(main, u, s_ayar.SimgeGrade, s_ayar.SimgeSadeceKnights, s_ayar.SimgeEsya,
@@ -2247,15 +2292,14 @@ void SimgeAl(EbenezerApp* main, CUser* u, const std::string& veri)
 	if (!eksik.empty())
 		return Yaz(u, eksik);
 	if (veri.size() != SIMGE_BAYT)
-		return Yaz(u, "Simge okunamadi.");
+		return Yaz(u, "The symbol could not be read.");
 	if (!SartOde(u, s_ayar.SimgeEsya, s_ayar.SimgeEsyaAdet, s_ayar.SimgeFiyat))
-		return Yaz(u, "Odeme yapilamadi.");
+		return Yaz(u, "Payment failed.");
 	const int16_t id    = u->m_pUserData->m_bKnights;
 	s_klanlar[id].Simge = veri;
 	SimgeKaydet(id);
 	SimgeGonder(main, nullptr, id);
-	KlanUyelerineYaz(main, id, "Klaninin simgesi degisti.");
-	SimgePenceresi(main, u);
+	KlanUyelerineYaz(main, id, "Your clan's Knights symbol has been registered.");
 }
 
 void KlanPenceresi(EbenezerApp* main, CUser* u)
@@ -2761,7 +2805,7 @@ void LoadAyarlar(::CIni& ini)
 			a.PelerinFiyatlari[kod] = std::min(f, 2000000000);
 	}
 	a.PelerinSadeceKnights = ini.GetInt("MYKO", "PELERIN_SADECE_KNIGHTS", 0) != 0;
-	a.SimgeFiyat         = std::clamp(ini.GetInt("MYKO", "SIMGE_FIYAT", 1000000), 0, 2000000000);
+	a.SimgeFiyat         = std::clamp(ini.GetInt("MYKO", "SIMGE_FIYAT", 5000000), 0, 2000000000);
 	a.SimgeEsya          = std::max(0, ini.GetInt("MYKO", "SIMGE_ESYA", 0));
 	a.SimgeEsyaAdet      = std::clamp(ini.GetInt("MYKO", "SIMGE_ESYA_ADET", 1), 1, 9999);
 	a.SimgeGrade         = std::clamp(ini.GetInt("MYKO", "SIMGE_GRADE", 0), 0, 5);
@@ -2960,13 +3004,8 @@ bool SecimAl(EbenezerApp* main, CUser* u, int olay)
 	}
 	else if (olay == E_SARVICE_CAPE)
 	{
-		const std::string eksik = SartEksik(main, u, s_ayar.PelerinGrade, s_ayar.PelerinSadeceKnights, 0, 0, 0);
-		if (!eksik.empty())
-			Yaz(u, eksik);
-		else if (!s_klanlar[u->m_pUserData->m_bKnights].Anahtar && s_klanlar[u->m_pUserData->m_bKnights].Pelerin <= 0)
-			Yaz(u, "First exchange the cape key at the Knight Clerk.");
-		else
-			RenkMenu(main, u);
+		// orijinal pelerin magazasi ekrani; sartlar ekranin sag altinda yazar, Buy'da kontrol edilir
+		DukkanGonder(main, u);
 	}
 	else if (olay == E_SARVICE_SIMGE)
 	{
@@ -2974,7 +3013,7 @@ bool SecimAl(EbenezerApp* main, CUser* u, int olay)
 		if (pK == nullptr || !KlanLideri(u))
 			Yaz(u, "Only the clan leader can do this.");
 		else
-			SimgePenceresi(main, u);
+			SimgeEkrani(main, u);
 	}
 	else if (olay > E_RENK && olay < E_RENK + 100)
 		DesenMenu(u, olay - E_RENK);
@@ -3016,6 +3055,19 @@ void PaketAl(EbenezerApp* main, CUser* u, char* pBuf)
 		std::string veri(pBuf + index, SIMGE_BAYT);
 		std::lock_guard<std::recursive_mutex> lock(s_kilit);
 		SimgeAl(main, u, veri);
+		return;
+	}
+	if (sub == P_PELERIN_AL)
+	{
+		const int kod = GetShort(pBuf, index);
+		std::lock_guard<std::recursive_mutex> lock(s_kilit);
+		PelerinAl(main, u, kod);
+		return;
+	}
+	if (sub == P_ANAHTAR_AL)
+	{
+		std::lock_guard<std::recursive_mutex> lock(s_kilit);
+		AnahtarDegistir(main, u);
 		return;
 	}
 	if (sub != P_TIK)

@@ -453,7 +453,7 @@ public:
 		m_Chr.RenderCollisionMesh();
 	}
 #endif
-	void RenderChrInRect(CN3Chr* pChr, const RECT& Rect); // Dino 추가, 지정된 사각형안에 캐릭터를 그린다.
+	void RenderChrInRect(CN3Chr* pChr, const RECT& Rect, int iMykoPelerin = 0, int iMykoKlan = 0); // Dino 추가, 지정된 사각형안에 캐릭터를 그린다.
 
 	void Release() override;
 
