@@ -359,21 +359,29 @@ KALE_ODUL_GOLD=1000000  Kazanan klandan Delos'ta olanlara gold
 KALE_ODUL_NP=500        ve ulusal puan
 KALE_SEVIYE=30          Kuşatmaya girmek için seviye
 
-PELERIN_FIYAT=1000000   Pelerin fiyatı (klan lideri öder)
-PELERIN_SAYISI=12       Listede kaç pelerin (oyundaki Item\cloak_c_* desen sayısı, en çok 50)
-PELERIN_ESYA=910045000  Pelerin için gereken eşya (Brain of Centaur, harcanır; 0 = gerekmez)
-PELERIN_ESYA_ADET=1     Kaç tane
-PELERIN_GRADE=0         Klan grade en az (1 en iyi; 0 = bakılmaz)
-PELERIN_SADECE_KNIGHTS=0  1 = sadece Knights (onaylı) klanlar alabilir
-SIMGE_FIYAT=1000000     Klan simgesi ücreti
-SIMGE_ESYA=0            Simge için gereken eşya (0 = gerekmez)
+Pelerin (orijinal 1299 gibi):
+  1) Knight Clerk > "Exchanging the cape key": Brain of Centaur + 10.000.000 coin, klan grade 3 ve ustu
+     -> baslangic pelerini (siyah, desensiz). Brain of Centaur sadece bu ilk seferde gerekir.
+  2) Sarvice [Cape Merchant] (eski adi Sabice / Habice [Mantle]) > Cape: renk ve desen degistirme.
+     Yesil 100m (desenli 110m), Kirmizi 120m (130m), Mavi 110m (120m), Mor 100m (110m),
+     Turuncu 120m (130m), Acik mavi 120m (130m), Siyah desenli 20m.
+  3) Klan grade 4-5'e duserse pelerin gorunmez; 3 ve ustune cikinca kendiliginden gorunur.
+PELERIN_GRADE=3               Pelerin icin en az klan grade (1 en iyi)
+PELERIN_ANAHTAR_FIYAT=10000000
+PELERIN_ANAHTAR_ESYA=910045000  Brain of Centaur
+PELERIN_ANAHTAR_ESYA_ADET=1
+PELERIN_SADECE_KNIGHTS=0      1 = sadece Knights (onayli) klanlar
+PELERIN_FIYAT_<kod>=...       Fiyat degistirmek icin. Kodlar: 2 yesil, 3 kirmizi, 4 mavi, 5 mor, 6 turuncu,
+                              7 acik mavi; 100 + renk = desenli (101 siyah desenli). Ornek: PELERIN_FIYAT_102=110000000
+SIMGE_FIYAT=1000000     Klan simgesi ucreti (Sarvice > Register Knights Symbol)
+SIMGE_ESYA=0            Simge icin gereken esya (0 = gerekmez)
 SIMGE_ESYA_ADET=1
 SIMGE_GRADE=0
 SIMGE_SADECE_KNIGHTS=0
-KLAN_NPC_MESAFE=15      Klan Görevlisi NPC'sine en çok kaç metre uzaktan
-  Pelerin ve simge Klan Görevlisi NPC'sinden alınır (NPC'ye tıkla > Pelerin al / Klan simgesi).
-  Simge: oyun klasörüne simge.bmp (24/32 bit BMP, 32x32 iyi, mor 255,0,255 saydam) koy, "Yukle".
-  Simgenin pelerindeki yeri: oyun Option.ini [MYKO_PELERIN] SimgeX=50 SimgeY=35 SimgeBoy=30 (yüzde).
+KLAN_NPC_MESAFE=15      NPC'ye en cok kac metre uzaktan
+  Simge: oyun klasorune simge.bmp (24/32 bit BMP, 32x32 iyi, mor 255,0,255 saydam) koy, "Yukle".
+  Simgenin pelerindeki yeri: oyun Option.ini [MYKO_PELERIN] SimgeX=50 SimgeY=35 SimgeBoy=30 (yuzde).
+  Pelerin dosyalari: oyun Option.ini [MYKO_PELERIN] Model=Item\... ve Doku<kod>=Item\... ile degisir.
 ITTIFAK_EN_COK=4        Bir ittifakta en çok kaç klan
 
 DONUSUM_ACIK=1          Dönüşüm açık mı

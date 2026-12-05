@@ -121,11 +121,9 @@ private:
 
 // ---- disaridan kullanilanlar (MykoPencere.cpp) ----
 
-/// Klanin pelerin deseni (1..12), yoksa 0.
+/// Klanin pelerin kodu (1 baslangic, 2..7 renk, +100 desenli), yoksa 0.
 int MykoPelerinNo(int iKnightsID);
 
-/// Pelerin desen dokusu (ilk istekte kodla uretilir).
-LPDIRECT3DTEXTURE9 MykoPelerinDoku(int iNo);
 
 class CN3CPlugBase;
 /// Oyuncunun kendi client verisindeki pelerin modeli (Item\cloak*.n3cplug + Item\cloak*.dxt desen).

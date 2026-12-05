@@ -3,6 +3,9 @@
 #include "GameBase.h"
 #include "GameProcedure.h"
 #include "UIQuestMenu.h"
+
+#include <string>
+#include <vector>
 #include "UIManager.h"
 #include "PlayerOtherMgr.h"
 #include "APISocket.h"
@@ -148,16 +151,41 @@ void CUIQuestMenu::MsgSend_SelectMenu(uint8_t index)
 
 void CUIQuestMenu::Open(Packet& pkt)
 {
+	const int iNpcID = pkt.read<int16_t>();
+
+	// NOTE: get the quest's main text
+	const int index  = pkt.read<uint32_t>();
+	std::string szTitle;
+	__TABLE_QUEST_TALK* pTbl_Quest_Talk = CGameBase::s_pTbl_QuestTalk.Find(index);
+	if (pTbl_Quest_Talk == nullptr)
+		return;
+	szTitle = pTbl_Quest_Talk->szTalk;
+
+	std::vector<std::string> menus;
+	for (int j = 0; j < MAX_STRING_MENU; j++)
+	{
+		int iMenu = pkt.read<uint32_t>();
+		if (iMenu >= 0)
+		{
+			std::string sz;
+			if (iMenu == MYKO_MENU_PELERIN_ANAHTARI) // Myko: Knight Clerk'e sunucunun ekledigi secenek
+				sz = "Exchanging the cape key";
+			else if (__TABLE_QUEST_MENU* pTbl_Quest_Menu = CGameBase::s_pTbl_QuestMenu.Find(iMenu);
+					 pTbl_Quest_Menu != nullptr)
+				sz = pTbl_Quest_Menu->szMenu;
+			menus.push_back(sz);
+		}
+	}
+
+	OpenText(iNpcID, szTitle, menus);
+}
+
+void CUIQuestMenu::OpenText(int iNpcID, const std::string& szTitleIn, const std::vector<std::string>& menus)
+{
 	InitBase();
 
 	if (m_pTextSample == nullptr || m_pImageBtn == nullptr || m_pImageMenu == nullptr || m_pBtnMenu == nullptr)
 		return;
-
-	std::string szTitle;
-	std::string szMenu[MAX_STRING_MENU];
-
-	// NOTE: set the NPC name
-	int iNpcID       = pkt.read<int16_t>();
 
 	CPlayerNPC* pNPC = CGameProcedure::s_pOPMgr->NPCGetByID(iNpcID, false);
 	if (pNPC == nullptr)
@@ -165,30 +193,17 @@ void CUIQuestMenu::Open(Packet& pkt)
 
 	m_pStrNpcName->SetString(pNPC->IDString());
 
-	// NOTE: get the quest's main text
-	int index                           = pkt.read<uint32_t>();
-
-	__TABLE_QUEST_TALK* pTbl_Quest_Talk = CGameBase::s_pTbl_QuestTalk.Find(index);
-	if (pTbl_Quest_Talk == nullptr)
-		return;
-
-	szTitle = pTbl_Quest_Talk->szTalk;
+	std::string szTitle = szTitleIn;
 	CGameBase::ConvertPipesToNewlines(szTitle);
 	m_pTextTitle->SetString(szTitle);
 
+	std::string szMenu[MAX_STRING_MENU];
 	m_iMenuCnt = 0;
-
-	for (int j = 0; j < MAX_STRING_MENU; j++)
+	for (const auto& sz : menus)
 	{
-		int iMenu = pkt.read<uint32_t>();
-		if (iMenu >= 0)
-		{
-			__TABLE_QUEST_MENU* pTbl_Quest_Menu = CGameBase::s_pTbl_QuestMenu.Find(iMenu);
-			if (pTbl_Quest_Menu != nullptr)
-				szMenu[j] = pTbl_Quest_Menu->szMenu;
-
-			m_iMenuCnt++;
-		}
+		if (m_iMenuCnt >= MAX_STRING_MENU)
+			break;
+		szMenu[m_iMenuCnt++] = sz;
 	}
 
 	if (m_iMenuCnt == 0)
