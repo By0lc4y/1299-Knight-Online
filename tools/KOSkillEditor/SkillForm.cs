@@ -507,19 +507,54 @@ namespace KOSkillEditor
                 if (RowSkill(r.Index) == s) { grid.CurrentCell = r.Cells[2]; break; }
         }
 
+        // myko: sag panel her skill seciminde / kayitta bastan kuruluyor. Eskiden eski kontroller, her alan icin acilan
+        // ToolTip'ler ve yazi tipleri hic serbest birakilmiyordu; bir sure kayit yapinca Windows'un pencere / GDI siniri
+        // (10000) doluyor, editor arka planda "pencere tanitici olusturulamadi" hatasi verip kaydetmiyordu.
+        readonly ToolTip _detailTip = new ToolTip { AutoPopDelay = 20000 };
+        Font _fBaslik, _fGrup, _fKucuk;
+        readonly Dictionary<float, Font> _fYardim = new Dictionary<float, Font>();
+        bool _detailKuruluyor;
+
+        Font YardimFont(float size)
+        {
+            Font f;
+            if (!_fYardim.TryGetValue(size, out f)) _fYardim[size] = f = new Font(Font.FontFamily, size);
+            return f;
+        }
+
         void ShowDetail(Skill s)
+        {
+            if (_detailKuruluyor) return;
+            _detailKuruluyor = true;
+            try { ShowDetailKur(s); }
+            finally { _detailKuruluyor = false; }
+        }
+
+        void ShowDetailKur(Skill s)
         {
             _sel = s;
             int scroll = detail.VerticalScroll.Value;
             detail.SuspendLayout();
+            _detailTip.RemoveAll();
+            var eskiler = detail.Controls.Cast<Control>().ToList();
             detail.Controls.Clear();
+            // eski kontroller, olay isleyicileri bittikten sonra serbest birakilir (deger kutusunun kendi
+            // Leave / Enter olayi sirasinda panel yenilenebiliyor)
+            if (eskiler.Count > 0 && IsHandleCreated) BeginInvoke((Action)(() => { foreach (var c in eskiler) c.Dispose(); }));
+            else foreach (var c in eskiler) c.Dispose();
+            if (_fBaslik == null)
+            {
+                _fBaslik = new Font(Font.FontFamily, 12f, FontStyle.Bold);
+                _fGrup = new Font(Font, FontStyle.Bold);
+                _fKucuk = new Font(Font.FontFamily, 7.5f);
+            }
             int w = 375;
             if (s == null)
             {
                 detail.Controls.Add(new Label { Width = w, Height = 120, ForeColor = Color.Silver, Text = "Soldaki listeden bir skill secin.\n\nBurada skillin TUM ayarlari gruplar halinde, her birinin ne ise yaradigi ile birlikte gorunur." });
                 detail.ResumeLayout(); return;
             }
-            detail.Controls.Add(new Label { Width = w, Height = 26, ForeColor = Gold, Font = new Font(Font.FontFamily, 12f, FontStyle.Bold), Text = s.Name + "  (" + s.Id + ")" });
+            detail.Controls.Add(new Label { Width = w, Height = 26, ForeColor = Gold, Font = _fBaslik, Text = s.Name + "  (" + s.Id + ")" });
             detail.Controls.Add(new Label { Width = w, AutoSize = false, Height = 20, ForeColor = Color.Silver, Text = s.ClassText + " - " + s.TreeText + " agaci" });
             string desc = s.Desc.Length > 0 && !s.Desc.Contains("?") ? s.Desc : s.DbDesc.Contains("?") ? "" : s.DbDesc;
             if (desc.Length > 0) detail.Controls.Add(Wrap(desc, w, Color.Gainsboro));
@@ -528,7 +563,7 @@ namespace KOSkillEditor
 
             foreach (var grp in SkillModel.Fields.Where(s.Available).GroupBy(f => f.Group))
             {
-                detail.Controls.Add(new Label { Width = w, Height = 28, ForeColor = Gold, Font = new Font(Font, FontStyle.Bold), Padding = new Padding(0, 10, 0, 0), Text = grp.Key.ToUpperInvariant() });
+                detail.Controls.Add(new Label { Width = w, Height = 28, ForeColor = Gold, Font = _fGrup, Padding = new Padding(0, 10, 0, 0), Text = grp.Key.ToUpperInvariant() });
                 foreach (var f in grp) detail.Controls.Add(FieldEditor(s, f, w));
             }
             detail.Controls.Add(Wrap("Kaynak: sunucu veritabani (MAGIC tablolari) gercek hasari belirler; oyun dosyasi (Data\\Skill_Magic_*.tbl) hazirlama / bekleme suresini ve skill bilgisini belirler. Bu editor ikisini birlikte degistirir.", w, Color.Gray));
@@ -583,10 +618,9 @@ namespace KOSkillEditor
             p.Controls.Add(ed);
             p.Controls.Add(new Label { Left = 266, Top = 4, Width = 30, Text = f.Unit, ForeColor = Color.Silver });
             string src = f.DbCol != null && f.TblCol != null ? "sunucu + oyun" : f.DbCol != null ? "sadece sunucu" : "sadece oyun";
-            var srcLab = new Label { Left = 296, Top = 4, Width = 80, Text = src, ForeColor = Color.Gray, Font = new Font(Font.FontFamily, 7.5f) };
+            var srcLab = new Label { Left = 296, Top = 4, Width = 80, Text = src, ForeColor = Color.Gray, Font = _fKucuk };
             p.Controls.Add(srcLab);
-            var tip = new ToolTip { AutoPopDelay = 20000 };
-            tip.SetToolTip(lab, f.Help); tip.SetToolTip(ed, f.Help);
+            _detailTip.SetToolTip(lab, f.Help); _detailTip.SetToolTip(ed, f.Help);
 
             var box = new FlowLayoutPanel { Width = w, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, Margin = new Padding(0, 0, 0, 2) };
             box.Controls.Add(p);
@@ -601,7 +635,7 @@ namespace KOSkillEditor
         Label Wrap(string text, int w, Color c, float size = 0)
         {
             var l = new Label { Width = w, ForeColor = c, Text = text, Margin = new Padding(0, 0, 0, 4) };
-            if (size > 0) l.Font = new Font(Font.FontFamily, size);
+            if (size > 0) l.Font = YardimFont(size);
             using (var g = CreateGraphics()) l.Height = (int)Math.Ceiling(g.MeasureString(text, l.Font, w).Height) + 2;
             return l;
         }
