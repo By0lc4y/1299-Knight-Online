@@ -8085,6 +8085,22 @@ void CGameProcMain::MsgRecv_Knights_GradeChangeAll(Packet& pkt)
 		iRanks[i]  = pkt.read<uint8_t>();
 	}
 
+	// Myko: kendi klanimin grade / siralamasi da guncellensin (klan penceresi + pelerin eki)
+	for (int i = 0; i < iCount; i++)
+	{
+		if (s_pPlayer->m_InfoBase.iKnightsID > 0 && iIDs[i] == s_pPlayer->m_InfoBase.iKnightsID)
+		{
+			if (s_pPlayer->m_InfoExt.iKnightsGrade != iGrades[i] && iGrades[i] > 0)
+				MsgOutput(fmt::format("Klan grade'in degisti: {}. grade", iGrades[i]), 0xff80ff80);
+			s_pPlayer->m_InfoExt.iKnightsGrade = iGrades[i];
+			s_pPlayer->m_InfoExt.iKnightsRank  = iRanks[i];
+			s_pPlayer->KnightsInfoSet(iIDs[i], s_pPlayer->m_InfoExt.szKnights, iGrades[i], iRanks[i]);
+			if (m_pUIVar != nullptr)
+				m_pUIVar->UpdateKnightsInfo();
+			break;
+		}
+	}
+
 	it_UPC it = s_pOPMgr->m_UPCs.begin(), itEnd = s_pOPMgr->m_UPCs.end();
 	for (; it != itEnd; it++)
 	{

@@ -44,6 +44,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <ctime>
 #include <map>
 #include <mutex>
@@ -2347,6 +2348,54 @@ void LoadAyarlar(::CIni& ini)
 	s_ayar               = a;
 }
 
+// ---- klan grade (1299): klan puani = uyelerin toplam NP'si, grade = puan / 24 esiklerine gore (EbenezerApp::GetKnightsGrade).
+// Resmi sunucuda bunu SQL isi yapardi; burada 10 dakikada bir (ilki acilistan 1 dk sonra) KNIGHTS.Points ve
+// ulke ici siralama (Ranking) guncellenir, degisen klanlarin grade'i herkese gider (KNIGHTS_ALLLIST_REQ, ilk 5 = siralama efekti).
+void KlanGradeGuncelle(EbenezerApp* main)
+{
+	const std::string guncelle = R"SQL(
+UPDATE K SET Points = CAST(CASE WHEN T.Toplam > 2000000000 THEN 2000000000 ELSE T.Toplam END AS int)
+FROM KNIGHTS K
+CROSS APPLY (SELECT ISNULL(SUM(CAST(U.Loyalty AS bigint)), 0) AS Toplam FROM USERDATA U WHERE U.Knights = K.IDNum) T
+WHERE K.Points <> CAST(CASE WHEN T.Toplam > 2000000000 THEN 2000000000 ELSE T.Toplam END AS int);
+;WITH R AS (SELECT IDNum, ROW_NUMBER() OVER (PARTITION BY Nation ORDER BY Points DESC, IDNum) AS Sira FROM KNIGHTS WHERE Points > 0)
+UPDATE K SET Ranking = CASE WHEN R.Sira IS NULL OR R.Sira > 255 THEN 0 ELSE R.Sira END
+FROM KNIGHTS K LEFT JOIN R ON R.IDNum = K.IDNum
+WHERE K.Ranking <> CASE WHEN R.Sira IS NULL OR R.Sira > 255 THEN 0 ELSE R.Sira END;
+)SQL";
+	if (!Calistir(guncelle, {}))
+		return;
+
+	auto satirlar = Satirlar("SELECT IDNum, Points, Ranking FROM KNIGHTS", {}, 3);
+
+	// KnightsManager::RecvKnightsAllList bicimi: uint8 adet, adet x (int16 klan, uint32 puan, uint8 sira)
+	size_t i = 0;
+	while (i < satirlar.size())
+	{
+		char buf[512] {};
+		int idx      = 0;
+		int adetYeri = idx;
+		SetByte(buf, 0, idx);
+		int adet = 0;
+		for (; i < satirlar.size() && adet < 60; i++)
+		{
+			const auto& r = satirlar[i];
+			const int id  = std::atoi(r[0].c_str());
+			if (id <= 0 || main->m_KnightsMap.GetData(id) == nullptr)
+				continue;
+			SetShort(buf, static_cast<int16_t>(id), idx);
+			SetDWORD(buf, static_cast<uint32_t>(std::max(0, std::atoi(r[1].c_str()))), idx);
+			SetByte(buf, static_cast<uint8_t>(std::clamp(std::atoi(r[2].c_str()), 0, 255)), idx);
+			adet++;
+		}
+		if (adet == 0)
+			continue;
+		int t = adetYeri;
+		SetByte(buf, static_cast<uint8_t>(adet), t);
+		main->m_KnightsManager.RecvKnightsAllList(buf);
+	}
+}
+
 void Tick(EbenezerApp* main)
 {
 	std::lock_guard<std::recursive_mutex> lock(s_kilit);
@@ -2361,6 +2410,14 @@ void Tick(EbenezerApp* main)
 	{
 		s_son = t;
 		KiraZamanlayici(main);
+		static int64_t s_klanSon = 0;
+		if (s_klanSon == 0)
+			s_klanSon = t - 540; // ilk guncelleme acilistan ~1 dk sonra
+		else if (t - s_klanSon >= 600)
+		{
+			s_klanSon = t;
+			KlanGradeGuncelle(main);
+		}
 		for (int ulke = 1; ulke <= 2; ulke++)
 			if (s_kral[ulke].Kirli)
 				KralKaydet(ulke);
