@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -40,8 +41,23 @@ bool OyuncuKomutu(EbenezerApp* main, CUser* user, std::string_view text);
 // WIZ_MYKO_PENCERE (istemciden)
 void PaketAl(EbenezerApp* main, CUser* user, char* pBuf);
 
-// Klan Gorevlisi (NPC_CLAN) tiklandi: Myko klan penceresi (pelerin, simge, eski NPC konusmasi)
-void KlanNpc(EbenezerApp* main, CUser* user, int16_t nid);
+// Knight Clerk (NPC_CLAN) tiklandi: eski konusmanin ilk menusune "Exchanging the cape key" eklenecek
+void KnightClerk(CUser* user, int16_t nid);
+
+// CUser::SelectMsg: Knight Clerk'in ilk menusuyse secenegi bos yere ekler (mesaj / olay dizileri)
+bool KnightClerkMenuEk(CUser* user, int32_t* mesajlar, int32_t* olaylar, int n);
+
+// Sarvice [Cape Merchant] (NPC_MARK) tiklandi
+void PelerinNpc(EbenezerApp* main, CUser* user, int16_t nid);
+
+// WIZ_SELECT_MSG: bizim menu olayimizsa isler ve true doner
+bool SecimAl(EbenezerApp* main, CUser* user, int olay);
+
+// AI sunucusundan gelen NPC adi: Sabice / Habice [Mantle] -> Sarvice [Cape Merchant]
+void NpcAdiDuzelt(char* ad, size_t boyut);
+
+// Klan grade'leri guncellendi: grade 4-5 klanlarin pelerini gizlenir
+void KlanGradeDegisti(EbenezerApp* main);
 
 // Oyuncu oyuna girdi: unvanlar, pelerinler, kiralik esya hatirlatmasi
 void OyunaGirdi(EbenezerApp* main, CUser* user);

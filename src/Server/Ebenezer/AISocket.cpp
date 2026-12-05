@@ -455,6 +455,7 @@ void CAISocket::RecvNpcInfoAll(char* pBuf)
 		pNpc->m_iWeapon_1 = iweapon_1;
 		pNpc->m_iWeapon_2 = iweapon_2;
 		strcpy_safe(pNpc->m_strName, npcName);
+		MykoSistem::NpcAdiDuzelt(pNpc->m_strName, sizeof(pNpc->m_strName));
 		pNpc->m_byGroup       = byGroup;
 		pNpc->m_byLevel       = byLevel;
 		pNpc->m_sCurZone      = sZone;
@@ -1029,6 +1030,7 @@ void CAISocket::RecvNpcInfo(char* pBuf)
 	pNpc->m_iWeapon_1 = iWeapon_1;
 	pNpc->m_iWeapon_2 = iWeapon_2;
 	strcpy_safe(pNpc->m_strName, npcName);
+	MykoSistem::NpcAdiDuzelt(pNpc->m_strName, sizeof(pNpc->m_strName));
 	pNpc->m_byGroup       = byGroup;
 	pNpc->m_byLevel       = byLevel;
 	pNpc->m_sCurZone      = sZone;

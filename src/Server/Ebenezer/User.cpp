@@ -5080,8 +5080,16 @@ void CUser::NpcEvent(char* pBuf)
 		case NPC_CLAN:
 			SetShort(sendBuffer, 0, sendIndex); // default 0 page
 			m_pMain->m_KnightsManager.AllKnightsList(this, sendBuffer);
-			// Myko: once klan penceresi (pelerin, simge); eski konusma "Klan islemleri" ile acilir
-			MykoSistem::KlanNpc(m_pMain, this, static_cast<int16_t>(nid));
+			memset(sendBuffer, 0, sizeof(sendBuffer));
+			sendIndex = 0;
+			SetShort(sendBuffer, nid, sendIndex);
+			// Myko: ilk menuye "Exchanging the cape key" eklenir (SelectMsg)
+			MykoSistem::KnightClerk(this, static_cast<int16_t>(nid));
+			ClientEvent(sendBuffer);
+			break;
+
+		case NPC_MARK: // Myko: Sarvice [Cape Merchant]
+			MykoSistem::PelerinNpc(m_pMain, this, static_cast<int16_t>(nid));
 			break;
 
 		case NPC_WAREHOUSE:
@@ -13437,6 +13445,10 @@ void CUser::RecvSelectMsg(char* pBuf)
 	// Get the event number that needs to be processed next.
 	menuEntryId = m_iSelMsgEvent[selectedMenuIndex];
 
+	// Myko: pelerin menuleri (Knight Clerk / Sarvice)
+	if (MykoSistem::SecimAl(m_pMain, this, menuEntryId))
+		return;
+
 	pEvent      = m_pMain->m_EventMap.GetData(m_pUserData->m_bZone);
 	if (pEvent == nullptr)
 	{
@@ -13518,14 +13530,23 @@ void CUser::SelectMsg(const EXEC* pExec)
 	if (pExec == nullptr)
 		return;
 
+	int32_t mesajlar[MAX_MESSAGE_EVENT] {}, olaylar[MAX_MESSAGE_EVENT] {};
+	for (int i = 0; i < MAX_MESSAGE_EVENT; i++)
+	{
+		mesajlar[i] = pExec->m_ExecInt[2 + 2 * i];
+		olaylar[i]  = pExec->m_ExecInt[3 + 2 * i];
+	}
+	// Myko: Knight Clerk'in ilk menusune "Exchanging the cape key"
+	MykoSistem::KnightClerkMenuEk(this, mesajlar, olaylar, MAX_MESSAGE_EVENT);
+
 	SetByte(sendBuffer, WIZ_SELECT_MSG, sendIndex);
 	SetShort(sendBuffer, m_sEventNid, sendIndex);
 	//	SetByte(sendBuffer, (uint8_t) pExec->m_ExecInt[0], sendIndex);		// NPC 직업
 	SetDWORD(sendBuffer, pExec->m_ExecInt[1], sendIndex); // 지문 번호
 
 	// 비러머글 퀘스트 >.<
-	for (int i = 0, chat = 2; i < MAX_MESSAGE_EVENT; i++, chat += 2)
-		SetDWORD(sendBuffer, pExec->m_ExecInt[chat], sendIndex);
+	for (int i = 0; i < MAX_MESSAGE_EVENT; i++)
+		SetDWORD(sendBuffer, mesajlar[i], sendIndex);
 
 	Send(sendBuffer, sendIndex);
 
@@ -13539,7 +13560,7 @@ void CUser::SelectMsg(const EXEC* pExec)
 
 	// 비러머글 퀘스트 >.<
 	for (int j = 0; j < MAX_MESSAGE_EVENT; j++)
-		m_iSelMsgEvent[j] = pExec->m_ExecInt[(2 * j) + 3];
+		m_iSelMsgEvent[j] = olaylar[j];
 	//
 }
 

@@ -121,19 +121,14 @@ private:
 
 // ---- disaridan kullanilanlar (MykoPencere.cpp) ----
 
-/// Klanin pelerin deseni (1..12), yoksa 0.
+/// Klanin pelerin kodu (desen * 100 + renk, 999 baslangic), yoksa 0.
 int MykoPelerinNo(int iKnightsID);
 
-/// Pelerin desen dokusu (ilk istekte kodla uretilir).
-LPDIRECT3DTEXTURE9 MykoPelerinDoku(int iNo);
 
-class CN3CPlugBase;
-/// Oyuncunun kendi client verisindeki pelerin modeli (Item\cloak*.n3cplug + Item\cloak*.dxt desen).
-/// Dosyalar yoksa nullptr (o zaman kodla cizilen pelerin kullanilir).
-CN3CPlugBase* MykoPelerinModeli(int iNo);
-
-/// Pelerin modelini cizer; klanin simgesi varsa desenin ustune basilmis dokuyla.
-void MykoPelerinPlugCiz(CN3CPlugBase* pPlug, int iKlan, int iNo, const __Matrix44& mtxParent, const __Matrix44& mtxJoint);
+class CN3Chr;
+/// Orijinal pelerin (Item\\cloak_<irk>.n3cplug + cloak_c / cloak_M dokulari), klan simgesiyle.
+/// iKod: desen * 100 + renk, 999 = baslangic pelerini. Dosya yoksa cizilmez (sohbette uyari).
+void MykoPelerinCiz(int iIrk, int iKlan, int iKod, CN3Chr& chr);
 
 /// Klan simgesi basilmis pelerin dokusu (simge yoksa nullptr). Yer: Option.ini [MYKO_PELERIN] SimgeX/SimgeY/SimgeBoy (%).
 class CN3Texture;

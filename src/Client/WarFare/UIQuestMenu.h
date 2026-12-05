@@ -9,6 +9,12 @@
 
 #include <N3Base/N3UIBase.h>
 
+#include <string>
+#include <vector>
+
+// Myko: Knight Clerk menusune sunucunun ekledigi "Exchanging the cape key" secenegi
+inline constexpr int MYKO_MENU_PELERIN_ANAHTARI = 90000001;
+
 class Packet;
 class CUIQuestMenu : public CN3UIBase
 {
@@ -43,6 +49,8 @@ public:
 	void MsgSend_SelectMenu(uint8_t index);
 	void InitBase();
 	void Open(Packet& pkt);
+	/// Myko: sunucunun yazi olarak yolladigi menu (Sarvice [Cape Merchant] gibi)
+	void OpenText(int iNpcID, const std::string& szTitle, const std::vector<std::string>& menus);
 
 protected:
 	void UpdateTextForScroll();

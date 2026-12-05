@@ -140,7 +140,6 @@ public:
 	CN3Chr* m_pMykoDonusumChr       = nullptr;     // Myko: donusumde cizilen yaratik modeli
 	int m_iMykoDonusumResim         = 0;           // Myko: donusum NPC resim no (0 = yok)
 	int m_iMykoDonusumAni           = -1;
-	float m_fMykoPelerinZaman       = 0.0f;
 
 	/// Myko: oyuncuyu NPC tablosundaki bir yaratigin modeliyle ciz (iResim 0 -> normale don)
 	void MykoDonusumAyarla(int iResim, int iBoy);
