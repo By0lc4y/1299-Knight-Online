@@ -2729,6 +2729,17 @@ float CPlayerBase::CurrentAniLength() const
 	return (pAni->fFrmEnd - pAni->fFrmStart) / pAni->fFrmPerSec;
 }
 
+float CPlayerBase::AniLengthOf(int iAni)
+{
+	CN3AnimControl* pCtrl = m_Chr.AniCtrl();
+	if (pCtrl == nullptr)
+		return 0.0f;
+	const __AnimData* pAni = pCtrl->DataGet(iAni);
+	if (pAni == nullptr || pAni->fFrmPerSec <= 0.0f || pAni->fFrmEnd <= pAni->fFrmStart)
+		return 0.0f;
+	return (pAni->fFrmEnd - pAni->fFrmStart) / pAni->fFrmPerSec;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Myko: donusum (oyuncu bir yaratigin modeliyle cizilir) ve klan pelerini
 

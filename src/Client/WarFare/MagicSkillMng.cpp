@@ -2166,6 +2166,17 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 	}
 }
 
+// myko: skillin birakma (atis) animasyonu (SuccessCast ile ayni secim)
+int CMagicSkillMng::MykoBirakmaAni(const __TABLE_UPC_SKILL* pSkill)
+{
+	if (pSkill == nullptr || s_pPlayer == nullptr)
+		return -1;
+	if ((pSkill->dw1stTableType == 2 || pSkill->dw2ndTableType == 2)
+		&& (s_pPlayer->ItemClass_RightHand() == ITEM_CLASS_BOW_CROSS || s_pPlayer->ItemClass_LeftHand() == ITEM_CLASS_BOW_CROSS))
+		return ANI_SHOOT_QUARREL_B;
+	return pSkill->iSelfAnimID2;
+}
+
 // myko: toplam animasyon suresi ayarli skill: birakma hareketi kalan surede (sure - hazirlama) biter,
 // bitene kadar yeni skill cikmaz (R / W / S keser)
 void CMagicSkillMng::MykoAnimSureBirak(__TABLE_UPC_SKILL* pSkill)
@@ -2176,7 +2187,9 @@ void CMagicSkillMng::MykoAnimSureBirak(__TABLE_UPC_SKILL* pSkill)
 		return;
 
 	const float fKalan = std::max(0.05f, fAnimSure - std::max(0.0f, m_fMykoSonHazirlama));
-	const float fLen   = s_pPlayer->CurrentAniLength();
+	float fLen         = s_pPlayer->AniLengthOf(MykoBirakmaAni(pSkill));
+	if (fLen <= 0.0f)
+		fLen = s_pPlayer->CurrentAniLength();
 	if (fLen > 0.0f)
 		s_pPlayer->m_fSpellAniSpeed = std::clamp(fLen / fKalan, 0.1f, 9.0f);
 	s_pPlayer->m_fCastFreezeTime = 0.0f;
@@ -2239,11 +2252,15 @@ void CMagicSkillMng::ProcessCasting()
 			// bagimsiz): animasyon erken biterse skill cikana kadar son karede bekler, gec biterse skill yine zamaninda cikar.
 			if (fAnimSure > 0.0f)
 			{
-				// toplam animasyon suresi ayarli: hazirlama (germe) hareketi skill cikana kadar tam oynar,
-				// kalan sure birakma hareketine verilir (SuccessCast)
-				const float fAniLen = s_pPlayer->CurrentAniLength();
-				if (fAniLen > 0.0f && fCastingTime > 0.05f)
-					s_pPlayer->m_fSpellAniSpeed = std::clamp(fAniLen / fCastingTime, 0.1f, 9.0f);
+				// toplam animasyon suresi ayarli: animasyon hizi SADECE animasyon suresinden gelir, hazirlama suresinden
+				// bagimsiz. Hiz = (hazirlama hareketi + birakma hareketi) / animasyon suresi. Hazirlama suresi sadece
+				// skillin (okun) ne zaman cikacagini belirler; hazirlama hareketi erken biterse son karede bekler.
+				float fHaz = s_pPlayer->AniLengthOf(pSkill->iSelfAnimID1);
+				if (fHaz <= 0.0f)
+					fHaz = s_pPlayer->CurrentAniLength();
+				const float fBir = s_pPlayer->AniLengthOf(MykoBirakmaAni(pSkill));
+				if (fHaz + fBir > 0.0f)
+					s_pPlayer->m_fSpellAniSpeed = std::clamp((fHaz + fBir) / fAnimSure, 0.1f, 9.0f);
 			}
 			else if (fAnimHiz > 0.0f)
 				s_pPlayer->m_fSpellAniSpeed = std::clamp(fSpeed * fAnimHiz, 0.1f, 9.0f);
