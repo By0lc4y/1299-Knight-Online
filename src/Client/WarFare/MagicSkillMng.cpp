@@ -1353,6 +1353,8 @@ void CMagicSkillMng::MykoComboFail(__TABLE_UPC_SKILL* pSkill)
 void CMagicSkillMng::MykoComboCancel()
 {
 	// myko: animasyon suresi ayarli skilin birakma animasyonu R / W / S ile kesilir
+	if (m_bMykoTl && s_pPlayer != nullptr && s_pPlayer->m_dwMagicID == 0xffffffff)
+		m_bMykoTl = false;
 	if (m_bMykoReleaseLock)
 	{
 		m_bMykoReleaseLock = false;
@@ -1552,6 +1554,7 @@ void CMagicSkillMng::StartSkillMagicAtPosPacket(__TABLE_UPC_SKILL* pSkill, const
 	m_fMykoReleaseLeft           = -1.0f; // myko: yeni hazirlama basliyor
 	s_pPlayer->m_fCastFreezeTime = 10.0f;
 	s_pPlayer->Action(PSA_SPELLMAGIC, false, nullptr);
+	MykoTlBasla(pSkill);
 
 	////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1721,6 +1724,7 @@ void CMagicSkillMng::StartSkillMagicAtTargetPacket(__TABLE_UPC_SKILL* pSkill, in
 	m_fMykoReleaseLeft           = -1.0f; // myko: yeni hazirlama basliyor
 	s_pPlayer->m_fCastFreezeTime = 10.0f;
 	s_pPlayer->Action(PSA_SPELLMAGIC, false, pTargetPlayer);
+	MykoTlBasla(pSkill);
 
 	uint8_t byBuff[32];
 	int iOffset = 0;
@@ -1854,6 +1858,8 @@ void CMagicSkillMng::Tick()
 	m_fDelay -= CN3Base::s_fSecPerFrm;
 	if (m_fDelay < 0.0f)
 		m_fDelay = 0.0f;
+
+	MykoTlTick();
 
 	// myko: birakma animasyonu bitti (ya da son karede donup kaldi): karakteri normal duruma al ki
 	// hareket etmeden de normal saldiri / yeni skill yapilabilsin.
@@ -2090,19 +2096,23 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 			//flying처리하기..
 			int SourceID           = s_pPlayer->IDNumber();
 
-			s_pPlayer->m_iMagicAni = pSkill->iSelfAnimID2;
+			if (!m_bMykoTl)
+				s_pPlayer->m_iMagicAni = pSkill->iSelfAnimID2;
 			if (pSkill->dw1stTableType == 2 || pSkill->dw2ndTableType == 2)
 			{
 				m_fDelay      = MykoBeklemeSec(pSkill) >= 0.0f ? MykoBeklemeSec(pSkill) : 0.1f;
 				int LeftItem  = s_pPlayer->ItemClass_LeftHand();
 				int RightItem = s_pPlayer->ItemClass_RightHand();
-				if (RightItem == ITEM_CLASS_BOW_CROSS || LeftItem == ITEM_CLASS_BOW_CROSS)
+				if (!m_bMykoTl && (RightItem == ITEM_CLASS_BOW_CROSS || LeftItem == ITEM_CLASS_BOW_CROSS))
 				{
 					s_pPlayer->m_iMagicAni = ANI_SHOOT_QUARREL_B;
 				}
 			}
-			s_pPlayer->m_fCastFreezeTime = 0.0f;
-			s_pPlayer->Action(PSA_SPELLMAGIC, false);
+			if (!m_bMykoTl)
+			{
+				s_pPlayer->m_fCastFreezeTime = 0.0f;
+				s_pPlayer->Action(PSA_SPELLMAGIC, false);
+			}
 			//s_pPlayer->Action(PSA_BASIC, false);
 
 			CGameProcedure::s_pFX->Stop(SourceID, SourceID, pSkill->iSelfFX1, -1, true);
@@ -2134,7 +2144,7 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 		}
 		else
 		{
-			if (pSkill->iSelfAnimID2 >= 0)
+			if (pSkill->iSelfAnimID2 >= 0 && !m_bMykoTl)
 			{
 				s_pPlayer->m_iMagicAni       = pSkill->iSelfAnimID2;
 				s_pPlayer->m_fCastFreezeTime = 0.0f;
@@ -2148,7 +2158,11 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 				s_pPlayer->IDNumber(), pSkill->iSelfPart2, pSkill->iSelfFX2, s_pPlayer->IDNumber(), pSkill->iSelfPart2, -3);
 	}
 
-	MykoAnimSureBirak(pSkill);
+	if (m_bMykoTl)
+	{
+		MykoAnimSureBirak(pSkill);
+		return; // zaman cizelgesi animasyonu kendisi bitirir
+	}
 
 	// myko: birakma animasyonunun normal suresi kadar bekle, sonra karakter normal duruma doner (Tick).
 	// Birakma animasyonu yoksa hazirlama animasyonu son karede donmus olur: hemen birak.
@@ -2163,6 +2177,60 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 		}
 		m_fMykoReleaseLeft = std::clamp(fLeft, 0.05f, MykoReleaseMax()); // myko: uzun birakma animasyonlari da tam oynasin (denge editoru)
 		m_bMykoReleaseGated = MykoIsGatedSkill(pSkill);
+	}
+}
+
+// myko: animasyon suresi ayarli skill: hazirlama + birakma hareketi tek cizelgede, sabit hizda,
+// toplam "Animasyon suresi" kadar oynar. Hazirlama suresi sadece skillin (okun) ne zaman cikacagini belirler.
+void CMagicSkillMng::MykoTlBasla(__TABLE_UPC_SKILL* pSkill)
+{
+	m_bMykoTl            = false;
+	const float fAnimSure = MykoAnimSure(pSkill);
+	if (fAnimSure <= 0.0f || s_pPlayer == nullptr)
+		return;
+	const float fHaz = s_pPlayer->AniLengthOf(s_pPlayer->m_iMagicAni);
+	m_iMykoTlBirakma = MykoBirakmaAni(pSkill);
+	const float fBir = m_iMykoTlBirakma >= 0 ? s_pPlayer->AniLengthOf(m_iMykoTlBirakma) : 0.0f;
+	if (fHaz + fBir <= 0.0f)
+		return;
+	m_fMykoTlHiz   = std::clamp((fHaz + fBir) / fAnimSure, 0.1f, 9.0f);
+	m_fMykoTlGecis = fBir > 0.0f ? fHaz / m_fMykoTlHiz : 1000.0f;
+	m_fMykoTlSon   = fAnimSure;
+	m_fMykoTlGecen = 0.0f;
+	m_bMykoTlGecti = false;
+	m_bMykoTl      = true;
+	s_pPlayer->m_fSpellAniSpeed = m_fMykoTlHiz;
+	m_pGameProcMain->MsgOutput(fmt::format("[anim] hazirlama {:.2f} sn, animasyon {:.2f} sn (germe {:.2f} + atis {:.2f} sn, hiz {:.2f})",
+								   pSkill->iCastTime / 10.0f, fAnimSure, fHaz, fBir, m_fMykoTlHiz),
+		0xffa0a0a0);
+}
+
+void CMagicSkillMng::MykoTlTick()
+{
+	if (!m_bMykoTl || s_pPlayer == nullptr)
+		return;
+	if (s_pPlayer->IsDead() || s_pPlayer->State() != PSA_SPELLMAGIC)
+	{
+		m_bMykoTl = false;
+		return;
+	}
+	m_fMykoTlGecen += CN3Base::s_fSecPerFrm;
+	s_pPlayer->m_fSpellAniSpeed = m_fMykoTlHiz;
+	if (!m_bMykoTlGecti && m_fMykoTlGecen >= m_fMykoTlGecis)
+	{
+		// germe bitti: atis hareketi ayni hizla baslar (ok henuz cikmamis olabilir, fark etmez)
+		m_bMykoTlGecti               = true;
+		s_pPlayer->m_iMagicAni       = m_iMykoTlBirakma;
+		s_pPlayer->m_fCastFreezeTime = 0.0f;
+		s_pPlayer->Action(PSA_SPELLMAGIC, false);
+		s_pPlayer->m_fSpellAniSpeed = m_fMykoTlHiz;
+	}
+	if (m_fMykoTlGecen >= m_fMykoTlSon && s_pPlayer->m_dwMagicID == 0xffffffff)
+	{
+		m_bMykoTl          = false;
+		m_bMykoReleaseLock = false;
+		m_fMykoReleaseLeft = -1.0f;
+		s_pPlayer->Action(PSA_BASIC, true);
 	}
 }
 
@@ -2186,20 +2254,18 @@ void CMagicSkillMng::MykoAnimSureBirak(__TABLE_UPC_SKILL* pSkill)
 	if (fAnimSure <= 0.0f || s_pPlayer == nullptr || s_pPlayer->State() != PSA_SPELLMAGIC)
 		return;
 
-	const float fKalan = std::max(0.05f, fAnimSure - std::max(0.0f, m_fMykoSonHazirlama));
-	float fLen         = s_pPlayer->AniLengthOf(MykoBirakmaAni(pSkill));
-	if (fLen <= 0.0f)
-		fLen = s_pPlayer->CurrentAniLength();
-	if (fLen > 0.0f)
-		s_pPlayer->m_fSpellAniSpeed = std::clamp(fLen / fKalan, 0.1f, 9.0f);
-	s_pPlayer->m_fCastFreezeTime = 0.0f;
-	m_fMykoReleaseLeft           = fKalan;
+	if (!m_bMykoTl)
+		return;
+	// skill (ok) cikti; animasyon kendi cizelgesinde devam eder, bitene kadar yeni skill yok
+	const float fKalan = std::max(0.02f, m_fMykoTlSon - m_fMykoTlGecen);
+	m_fMykoReleaseLeft = fKalan;
 	m_bMykoReleaseGated          = MykoIsGatedSkill(pSkill);
 	m_bMykoReleaseLock           = true;
 }
 
 void CMagicSkillMng::FailCast(__TABLE_UPC_SKILL* pSkill)
 {
+	m_bMykoTl = false;
 	s_pPlayer->m_dwMagicID    = 0xffffffff;
 	s_pPlayer->m_fCastingTime = 0.0f;
 
@@ -2244,7 +2310,9 @@ void CMagicSkillMng::ProcessCasting()
 			const float fAnimSure      = MykoAnimSure(pSkill);
 			// myko: animasyon suresi ayarli skillde hazirlama suresi aynen kullanilir (OK_HIZI / Ignition carpmaz)
 			const float fSpeed         = fAnimSure > 0.0f ? 1.0f : MykoSkillSpeed(pSkill);
-			float fCastingTime          = ((float) pSkill->iCastTime) / 10.0f * s_pPlayer->m_fAttackDelta / fSpeed * MykoCastMul(pSkill);
+			// myko: animasyon suresi ayarli skillde hazirlama suresi editordeki deger (eski carpanlar yok)
+			float fCastingTime          = fAnimSure > 0.0f ? ((float) pSkill->iCastTime) / 10.0f
+															: ((float) pSkill->iCastTime) / 10.0f * s_pPlayer->m_fAttackDelta / fSpeed * MykoCastMul(pSkill);
 			s_pPlayer->m_fSpellAniSpeed = fSpeed;
 			const float fAnimHiz        = MykoAnimHiz(pSkill);
 			m_fMykoSonHazirlama         = fCastingTime;
@@ -2255,12 +2323,7 @@ void CMagicSkillMng::ProcessCasting()
 				// toplam animasyon suresi ayarli: animasyon hizi SADECE animasyon suresinden gelir, hazirlama suresinden
 				// bagimsiz. Hiz = (hazirlama hareketi + birakma hareketi) / animasyon suresi. Hazirlama suresi sadece
 				// skillin (okun) ne zaman cikacagini belirler; hazirlama hareketi erken biterse son karede bekler.
-				float fHaz = s_pPlayer->AniLengthOf(pSkill->iSelfAnimID1);
-				if (fHaz <= 0.0f)
-					fHaz = s_pPlayer->CurrentAniLength();
-				const float fBir = s_pPlayer->AniLengthOf(MykoBirakmaAni(pSkill));
-				if (fHaz + fBir > 0.0f)
-					s_pPlayer->m_fSpellAniSpeed = std::clamp((fHaz + fBir) / fAnimSure, 0.1f, 9.0f);
+				s_pPlayer->m_fSpellAniSpeed = m_bMykoTl ? m_fMykoTlHiz : 1.0f;
 			}
 			else if (fAnimHiz > 0.0f)
 				s_pPlayer->m_fSpellAniSpeed = std::clamp(fSpeed * fAnimHiz, 0.1f, 9.0f);

@@ -94,6 +94,12 @@ public:
 	bool m_bMykoReleaseLock   = false; // animasyon suresi ayarli skill: animasyon bitmeden yeni skill yok (R / W / S keser)
 	void MykoAnimSureBirak(__TABLE_UPC_SKILL* pSkill);
 	static int MykoBirakmaAni(const __TABLE_UPC_SKILL* pSkill);
+	// myko: animasyon suresi ayarli skillin tek zaman cizelgesi (hazirlama suresinden bagimsiz)
+	bool m_bMykoTl = false, m_bMykoTlGecti = false;
+	float m_fMykoTlGecen = 0.0f, m_fMykoTlGecis = 0.0f, m_fMykoTlSon = 0.0f, m_fMykoTlHiz = 1.0f;
+	int m_iMykoTlBirakma = -1;
+	void MykoTlBasla(__TABLE_UPC_SKILL* pSkill);
+	void MykoTlTick();
 	// skill sonrasi gorunmez bekleme (sn), ayarlanmamissa -1
 	static float MykoBeklemeSec(const __TABLE_UPC_SKILL* pSkill);
 	// animasyon hizi carpani (1 = normal), ayarlanmamissa 0 (hazirlama animasyonu hazirlama suresine yayilir)
