@@ -790,6 +790,19 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 	if (MykoMeslek(pSkill) == 2 && (pSkill->dwID % 1000 == 515 || pSkill->dwID % 1000 == 555)
 		&& m_dwMykoSonCikan == pSkill->dwID && CN3Base::TimeGet() - m_fMykoSonCikanZaman < 1.0f)
 	{
+		// Skill failed: 1 sn kilit her basarisiz denemede bastan baslar. Animasyon yine oynar, 0.3 sn sonra kesilir.
+		m_fMykoSonCikanZaman = CN3Base::TimeGet();
+		if (s_pPlayer != nullptr && !s_pPlayer->IsDead() && !IsCasting() && s_pPlayer->m_dwMagicID == 0xffffffff
+			&& pSkill->iSelfAnimID1 > 0)
+		{
+			CPlayerBase* pTarget = m_pGameProcMain->CharacterGetByID(s_pPlayer->m_iIDTarget, true);
+			if (pTarget != nullptr)
+				s_pPlayer->RotateTo(pTarget);
+			s_pPlayer->AnimationClear();
+			s_pPlayer->AnimationAdd(static_cast<e_Ani>(pSkill->iSelfAnimID1), true);
+			m_bMykoSkillAnim = false;
+			m_fMykoFailLeft  = 0.3f;
+		}
 		m_pGameProcMain->MsgOutput("Skill failed", 0xffff4040);
 		return false;
 	}
@@ -1401,7 +1414,8 @@ void CMagicSkillMng::SetSkillCooldown(__TABLE_UPC_SKILL* pSkill)
 	else if (MykoMeslek(pSkill) == 2 && (pSkill->dwID % 1000 == 3 || pSkill->dwID % 1000 == 9))
 		s_fMykoSonR = CN3Base::TimeGet(); // R ile otomatik ok / mizrak atisi da duz vurus sayilir
 	// myko: skill editorundeki gorunmez bekleme (skille / meslege ozel). Buyulerde eski 0.3 sn beklemenin yerine gecer.
-	const float fBekleme = MykoBeklemeSec(pSkill);
+	// R ile otomatik ok / mizrak atisi beklemeye girmez: animasyon biter bitmez tekrar atar
+	const float fBekleme = MykoIsGatedSkill(pSkill) || MykoMeslek(pSkill) != 2 ? MykoBeklemeSec(pSkill) : -1.0f;
 	if (fBekleme >= 0.0f)
 	{
 		m_fMykoBeklemeLeft = fBekleme;
@@ -2113,6 +2127,8 @@ void CMagicSkillMng::SuccessCast(__TABLE_UPC_SKILL* pSkill, CPlayerBase* pTarget
 			if (pSkill->dw1stTableType == 2 || pSkill->dw2ndTableType == 2)
 			{
 				m_fDelay      = MykoBeklemeSec(pSkill) >= 0.0f ? MykoBeklemeSec(pSkill) : 0.1f;
+				if (!MykoIsGatedSkill(pSkill) && MykoMeslek(pSkill) == 2)
+					m_fDelay = 0.0f; // myko: R otomatik ok beklemeye girmez
 				int LeftItem  = s_pPlayer->ItemClass_LeftHand();
 				int RightItem = s_pPlayer->ItemClass_RightHand();
 				if (!m_bMykoTl && (RightItem == ITEM_CLASS_BOW_CROSS || LeftItem == ITEM_CLASS_BOW_CROSS))

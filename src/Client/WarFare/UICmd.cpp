@@ -83,7 +83,9 @@ bool CUICmd::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 		return true;
 
 	// myko: arayuzdeki Trade dugmesi (1299 arayuz dosyasinda varsa) -> secili oyuncuya ticaret istegi
-	if (dwMsg == UIMSG_BUTTON_CLICK && pSender != nullptr && pSender->GetID().find("trade") != std::string::npos)
+	// (orijinal ka/el_cmd arayuzunde "Trade" yazili dugmenin adi btn_control)
+	if (dwMsg == UIMSG_BUTTON_CLICK && pSender != nullptr
+		&& (pSender == m_pBtn_Act || pSender->GetID().find("trade") != std::string::npos))
 	{
 		CGameProcMain* pMain = CGameProcedure::s_pProcMain;
 		pMain->MykoTicaretIste(CGameProcedure::s_pOPMgr->UPCGetByID(CGameBase::s_pPlayer->m_iIDTarget, true), true);

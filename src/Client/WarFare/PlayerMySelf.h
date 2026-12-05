@@ -93,6 +93,10 @@ public:
 
 	// Inventory..
 	void InventoryChrRender(const RECT& Rect);
+	// myko: pelerin magazasi / simge onizleme: karakter bu aciyla (derece) ve bu pelerinle cizilir
+	float m_fMykoOnizleAci    = 18.0f;
+	int m_iMykoOnizlePelerin  = 0;
+	int m_iMykoOnizleKlan     = 0;
 	void ChrCreateChrRender(const RECT& Rect);
 	void InventoryChrTick();
 	void InventoryChrAnimationInitialize();

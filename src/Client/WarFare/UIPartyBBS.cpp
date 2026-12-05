@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "StdAfx.h"
+#include <shared/MykoParti.h>
 #include "UIPartyBBS.h"
 #include "GameProcMain.h"
 #include "UIVarious.h"
@@ -312,12 +313,8 @@ void CUIPartyBBS::PartyStringSet(uint8_t byType)
 	if (CGameBase::s_pPlayer->m_bRecruitParty)
 	{
 		int iLevel = CGameBase::s_pPlayer->m_InfoBase.iLevel;
-		int iLMin  = iLevel - 8;
-		if (iLMin < 0)
-			iLMin = 0;
-		int iLMax = iLevel + 8;
-		if (iLMax > MAX_LEVEL)
-			iLMax = MAX_LEVEL;
+		int iLMin  = MykoParti::Min(iLevel); // myko: Seeking Party tablosu
+		int iLMax  = MykoParti::Max(iLevel);
 
 		std::string szMsg = fmt::format_text_resource(IDS_WANT_PARTY_MEMBER, iLMin, iLMax);
 		CGameBase::s_pPlayer->InfoStringSet(szMsg, 0xff00ff00);

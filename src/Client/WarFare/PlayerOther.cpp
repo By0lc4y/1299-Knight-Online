@@ -235,7 +235,7 @@ void CPlayerOther::KnightsInfoSet(int iID, const std::string& szName, int iGrade
 void CPlayerOther::SetSoundAndInitFont(uint32_t /*dwFontFlag*/)
 {
 	// NOLINTNEXTLINE(bugprone-parent-virtual-call)
-	CPlayerBase::SetSoundAndInitFont();
+	CPlayerBase::SetSoundAndInitFont(D3DFONT_BOLD); // myko: karakter isimleri mob isimleriyle ayni yazi (kalin)
 
 	if (m_InfoExt.szKnights.empty())
 	{

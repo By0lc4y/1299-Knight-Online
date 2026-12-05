@@ -339,7 +339,8 @@ LRESULT CALLBACK WndProcMain(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPar
 		{
 			if (CGameProcedure::s_pProcActive != nullptr && CGameProcedure::s_pProcActive == CGameProcedure::s_pProcMain)
 			{
-				if (!_IsKeyDown(VK_MENU))
+				// myko: Alt+F4 (ve pencere kapatma) oyunu kapatmaz, Command > Exit ile acilan cikis ekranini acar
+				if (message == WM_CLOSE || !_IsKeyDown(VK_MENU))
 				{
 					CGameProcedure::s_pProcMain->RequestExit();
 					return 1;

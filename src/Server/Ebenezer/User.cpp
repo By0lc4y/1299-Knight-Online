@@ -10,6 +10,7 @@
 #include <shared/DateTime.h>
 #include <shared/globals.h>
 #include <shared/lzf.h>
+#include <shared/MykoParti.h>
 #include <shared/packets.h>
 #include <shared/StringUtils.h>
 
@@ -2782,10 +2783,26 @@ void CUser::ZoneChange(int zone, float x, float z)
 	if (bMykoGm)
 	{
 	}
-	else if (pMap->m_bType == 2)
+	else if (zone == ZONE_FRONTIER || pMap->m_bType == 2)
 	{
-		if (m_pUserData->m_bLevel < 20 && m_pMain->m_byBattleOpen != SNOW_BATTLE)
+		// myko: Colony Zone gecis leveli (denge editoru, varsayilan 35)
+		const int iSeviye = zone == ZONE_FRONTIER ? static_cast<int>(MykoDenge::Al(MykoDenge::BOLGE_SEVIYE_KOLONI)) : 20;
+		if (m_pUserData->m_bLevel < iSeviye && m_pMain->m_byBattleOpen != SNOW_BATTLE)
+		{
+			SendGmFeedback(fmt::format("Bu bolgeye gecmek icin en az {} level olmalisin.", iSeviye));
 			return;
+		}
+	}
+	else if (m_pUserData->m_bZone == ZONE_MORADON
+			 && (zone == ZONE_KARUS || zone == ZONE_ELMORAD || zone == ZONE_ESLANT_KARUS || zone == ZONE_ESLANT_ELMORAD))
+	{
+		// myko: Moradon'dan Luferson / El Morad / Eslant gecis leveli (denge editoru, varsayilan 15)
+		const int iSeviye = static_cast<int>(MykoDenge::Al(MykoDenge::BOLGE_SEVIYE_MORADON));
+		if (m_pUserData->m_bLevel < iSeviye)
+		{
+			SendGmFeedback(fmt::format("Bu bolgeye gecmek icin en az {} level olmalisin.", iSeviye));
+			return;
+		}
 	}
 
 	// Battle zone open
@@ -6364,10 +6381,8 @@ void CUser::PartyRequest(int memberid, bool bCreate)
 		goto fail_return;
 	}
 
-	if (!((pUser->m_pUserData->m_bLevel <= (int) (m_pUserData->m_bLevel * 1.5)
-			  && pUser->m_pUserData->m_bLevel >= (int) (m_pUserData->m_bLevel * 1.5))
-			|| (pUser->m_pUserData->m_bLevel <= (m_pUserData->m_bLevel + 8)
-				&& pUser->m_pUserData->m_bLevel >= ((int) (m_pUserData->m_bLevel) - 8))))
+	if (!MykoParti::Uygun(m_pUserData->m_bLevel, pUser->m_pUserData->m_bLevel)
+		&& !(m_pUserData->m_bKnights > 0 && m_pUserData->m_bKnights == pUser->m_pUserData->m_bKnights))
 	{
 		result = -2;
 		goto fail_return;
@@ -10901,10 +10916,7 @@ void CUser::PartyBBSRegister(char* /*pBuf*/)
 		if (pUser->m_bNeedParty == 1)
 			continue;
 
-		if (!((pUser->m_pUserData->m_bLevel <= (int) (m_pUserData->m_bLevel * 1.5)
-				  && pUser->m_pUserData->m_bLevel >= (int) (m_pUserData->m_bLevel * 1.5))
-				|| (pUser->m_pUserData->m_bLevel <= (m_pUserData->m_bLevel + 8)
-					&& pUser->m_pUserData->m_bLevel >= ((int) (m_pUserData->m_bLevel) - 8))))
+		if (!MykoParti::Uygun(m_pUserData->m_bLevel, pUser->m_pUserData->m_bLevel))
 			continue;
 
 		if (pUser->_socketId == _socketId)
@@ -10991,10 +11003,7 @@ void CUser::PartyBBSNeeded(char* pBuf, uint8_t type)
 		if (pUser->m_bNeedParty == 1)
 			continue;
 
-		if (!((pUser->m_pUserData->m_bLevel <= (int) (m_pUserData->m_bLevel * 1.5)
-				  && pUser->m_pUserData->m_bLevel >= (int) (m_pUserData->m_bLevel * 1.5))
-				|| (pUser->m_pUserData->m_bLevel <= (m_pUserData->m_bLevel + 8)
-					&& pUser->m_pUserData->m_bLevel >= ((int) (m_pUserData->m_bLevel) - 8))))
+		if (!MykoParti::Uygun(m_pUserData->m_bLevel, pUser->m_pUserData->m_bLevel))
 			continue;
 
 		BBS_Counter++;
