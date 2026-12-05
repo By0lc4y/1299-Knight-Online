@@ -5080,10 +5080,8 @@ void CUser::NpcEvent(char* pBuf)
 		case NPC_CLAN:
 			SetShort(sendBuffer, 0, sendIndex); // default 0 page
 			m_pMain->m_KnightsManager.AllKnightsList(this, sendBuffer);
-			memset(sendBuffer, 0, sizeof(sendBuffer));
-			sendIndex = 0;
-			SetShort(sendBuffer, nid, sendIndex);
-			ClientEvent(sendBuffer);
+			// Myko: once klan penceresi (pelerin, simge); eski konusma "Klan islemleri" ile acilir
+			MykoSistem::KlanNpc(m_pMain, this, static_cast<int16_t>(nid));
 			break;
 
 		case NPC_WAREHOUSE:

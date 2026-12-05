@@ -360,6 +360,20 @@ KALE_ODUL_NP=500        ve ulusal puan
 KALE_SEVIYE=30          Kuşatmaya girmek için seviye
 
 PELERIN_FIYAT=1000000   Pelerin fiyatı (klan lideri öder)
+PELERIN_SAYISI=12       Listede kaç pelerin (oyundaki Item\cloak_c_* desen sayısı, en çok 50)
+PELERIN_ESYA=910045000  Pelerin için gereken eşya (Brain of Centaur, harcanır; 0 = gerekmez)
+PELERIN_ESYA_ADET=1     Kaç tane
+PELERIN_GRADE=0         Klan grade en az (1 en iyi; 0 = bakılmaz)
+PELERIN_SADECE_KNIGHTS=0  1 = sadece Knights (onaylı) klanlar alabilir
+SIMGE_FIYAT=1000000     Klan simgesi ücreti
+SIMGE_ESYA=0            Simge için gereken eşya (0 = gerekmez)
+SIMGE_ESYA_ADET=1
+SIMGE_GRADE=0
+SIMGE_SADECE_KNIGHTS=0
+KLAN_NPC_MESAFE=15      Klan Görevlisi NPC'sine en çok kaç metre uzaktan
+  Pelerin ve simge Klan Görevlisi NPC'sinden alınır (NPC'ye tıkla > Pelerin al / Klan simgesi).
+  Simge: oyun klasörüne simge.bmp (24/32 bit BMP, 32x32 iyi, mor 255,0,255 saydam) koy, "Yukle".
+  Simgenin pelerindeki yeri: oyun Option.ini [MYKO_PELERIN] SimgeX=50 SimgeY=35 SimgeBoy=30 (yüzde).
 ITTIFAK_EN_COK=4        Bir ittifakta en çok kaç klan
 
 DONUSUM_ACIK=1          Dönüşüm açık mı

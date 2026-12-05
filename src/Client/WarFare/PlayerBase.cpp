@@ -2843,7 +2843,7 @@ void CPlayerBase::MykoPelerinCiz(float fAlpha)
 		{
 			if (fAlpha < 0.5f)
 				return;
-			pPlug->Render(m_Chr.m_Matrix, *pMtxJoint);
+			MykoPelerinPlugCiz(pPlug, m_InfoBase.iKnightsID, iNo, m_Chr.m_Matrix, *pMtxJoint);
 			return;
 		}
 	}
@@ -2851,6 +2851,8 @@ void CPlayerBase::MykoPelerinCiz(float fAlpha)
 	LPDIRECT3DTEXTURE9 pTex = MykoPelerinDoku(iNo);
 	if (pTex == nullptr)
 		return;
+	if (CN3Texture* pSimgeli = MykoSimgeliDoku(m_InfoBase.iKnightsID, iNo, pTex); pSimgeli != nullptr)
+		pTex = pSimgeli->Get();
 
 	float fH = Height();
 	if (fH < 0.8f || fH > 4.0f)

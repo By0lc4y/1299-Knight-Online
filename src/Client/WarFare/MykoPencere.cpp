@@ -15,10 +15,12 @@
 #include <N3Base/N3Chr.h>
 #include <N3Base/N3Texture.h>
 #include <N3Base/N3UIDef.h>
+#include <shared/Ini.h>
 #include <shared/packets.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -56,8 +58,13 @@ enum : uint8_t
 	P_BILGI   = 3,
 	P_UNVAN   = 4,
 	P_PELERIN = 5,
-	P_DONUSUM = 6
+	P_DONUSUM = 6,
+	P_SIMGE   = 7
 };
+
+constexpr int PELERIN_EN_COK = 50;
+constexpr int SIMGE_KENAR    = 32;
+constexpr uint16_t W_KLAN_SIMGE = 64; // sunucu: bu penceredeki 1. dugme = simge.bmp yukle
 
 bool Icinde(const RECT& rc, const POINT& pt)
 {
@@ -243,7 +250,7 @@ const __Desen DESENLER[13] = {
 	{ 0xff101820, 0xff7040a0, 3 }, // Gece Kuzgunu
 };
 
-LPDIRECT3DTEXTURE9 s_PelerinDokulari[13] = {};
+LPDIRECT3DTEXTURE9 s_PelerinDokulari[PELERIN_EN_COK + 1] = {};
 
 D3DCOLOR Karart(D3DCOLOR c, float f)
 {
@@ -299,7 +306,7 @@ bool DesenNoktasi(int iDesen, float u, float v)
 LPDIRECT3DTEXTURE9 PelerinDokusuUret(int iNo)
 {
 	auto* d = CN3Base::s_lpD3DDev;
-	if (d == nullptr || iNo < 1 || iNo > 12)
+	if (d == nullptr || iNo < 1 || iNo > PELERIN_EN_COK)
 		return nullptr;
 
 	constexpr int W = 64, H = 128;
@@ -314,7 +321,7 @@ LPDIRECT3DTEXTURE9 PelerinDokusuUret(int iNo)
 		return nullptr;
 	}
 
-	const __Desen& ds = DESENLER[iNo];
+	const __Desen& ds = DESENLER[(iNo - 1) % 12 + 1];
 	for (int y = 0; y < H; y++)
 	{
 		auto* satir = reinterpret_cast<DWORD*>(static_cast<uint8_t*>(lr.pBits) + y * lr.Pitch);
@@ -348,7 +355,7 @@ int MykoPelerinNo(int iKnightsID)
 
 LPDIRECT3DTEXTURE9 MykoPelerinDoku(int iNo)
 {
-	if (iNo < 1 || iNo > 12)
+	if (iNo < 1 || iNo > PELERIN_EN_COK)
 		return nullptr;
 	if (s_PelerinDokulari[iNo] == nullptr)
 		s_PelerinDokulari[iNo] = PelerinDokusuUret(iNo);
@@ -358,11 +365,25 @@ LPDIRECT3DTEXTURE9 MykoPelerinDoku(int iNo)
 // ---- client'in kendi pelerin dosyalari (Item\cloak*) ----
 namespace
 {
+class CMykoPelerinPlug : public CN3CPlugBase
+{
+public:
+	CN3Texture* DokuDegistir(CN3Texture* p)
+	{
+		CN3Texture* eski = m_pTexRef;
+		m_pTexRef        = p;
+		return eski;
+	}
+};
+} // namespace
+
+namespace
+{
 bool s_bPelerinTarandi = false;
 std::vector<std::string> s_PelerinModelleri; // "Item\\cloak_001.n3cplug" ...
 std::vector<std::string> s_PelerinDesenleri; // "Item\\cloak_c_01.dxt" ...
-CN3CPlugBase* s_PelerinPluglari[13] = {};
-bool s_PelerinPlugHatali[13]       = {};
+CN3CPlugBase* s_PelerinPluglari[PELERIN_EN_COK + 1] = {};
+bool s_PelerinPlugHatali[PELERIN_EN_COK + 1]       = {};
 
 std::string KucukHarf(std::string s)
 {
@@ -420,7 +441,7 @@ void PelerinDosyalariniTara()
 
 CN3CPlugBase* MykoPelerinModeli(int iNo)
 {
-	if (iNo < 1 || iNo > 12)
+	if (iNo < 1 || iNo > PELERIN_EN_COK)
 		return nullptr;
 	if (s_PelerinPluglari[iNo] != nullptr)
 		return s_PelerinPluglari[iNo];
@@ -440,7 +461,7 @@ CN3CPlugBase* MykoPelerinModeli(int iNo)
 									 ? s_PelerinModelleri[(iNo - 1) % s_PelerinModelleri.size()]
 									 : s_PelerinModelleri[0];
 
-	auto* pPlug                = new CN3CPlugBase();
+	auto* pPlug                = new CMykoPelerinPlug();
 	if (!pPlug->LoadFromFile(szModel) || pPlug->PMeshInst()->GetNumVertices() <= 0)
 	{
 		CLogWriter::Write(fmt::format("Myko pelerin: {} yuklenemedi, kodla cizilen pelerin kullanilacak", szModel));
@@ -455,6 +476,249 @@ CN3CPlugBase* MykoPelerinModeli(int iNo)
 
 	s_PelerinPluglari[iNo] = pPlug;
 	return pPlug;
+}
+
+// ---- klan simgesi (pelerinin ustunde) ----
+namespace
+{
+struct __SimgeDoku
+{
+	int iNo                     = 0;
+	int iSurum                  = -1;
+	LPDIRECT3DTEXTURE9 pKaynak  = nullptr;
+	CN3Texture* pDoku           = nullptr;
+};
+
+std::map<int, std::vector<uint16_t>> s_Simgeler; // klan -> 32x32 ARGB1555
+std::map<int, int> s_SimgeSurum;
+std::map<int, __SimgeDoku> s_SimgeDokulari;     // klan -> simgeli pelerin dokusu
+
+struct __SimgeYer
+{
+	bool bHazir = false;
+	float fX = 0.5f, fY = 0.35f, fBoy = 0.3f;
+} s_SimgeYer;
+
+void SimgeYeriOku()
+{
+	if (s_SimgeYer.bHazir)
+		return;
+	s_SimgeYer.bHazir = true;
+	CIni ini(CN3Base::PathGet() + "Option.ini");
+	s_SimgeYer.fX   = std::clamp(ini.GetInt("MYKO_PELERIN", "SimgeX", 50), 0, 100) / 100.0f;
+	s_SimgeYer.fY   = std::clamp(ini.GetInt("MYKO_PELERIN", "SimgeY", 35), 0, 100) / 100.0f;
+	s_SimgeYer.fBoy = std::clamp(ini.GetInt("MYKO_PELERIN", "SimgeBoy", 30), 5, 100) / 100.0f;
+}
+
+void ChatYaz(const std::string& s, D3DCOLOR c)
+{
+	if (CGameProcedure::s_pProcMain != nullptr)
+		CGameProcedure::s_pProcMain->MsgOutput(s, c);
+}
+
+// simge.bmp -> 32x32 ARGB1555 (24/32 bit, sikistirmasiz). Mor (255,0,255) saydam.
+bool BmpOku(const std::string& szYol, std::vector<uint16_t>& cikti, std::string& szHata)
+{
+	FILE* fp = nullptr;
+	if (fopen_s(&fp, szYol.c_str(), "rb") != 0 || fp == nullptr)
+	{
+		szHata = szYol + " bulunamadi.";
+		return false;
+	}
+	std::vector<uint8_t> b;
+	fseek(fp, 0, SEEK_END);
+	const long n = ftell(fp);
+	fseek(fp, 0, SEEK_SET);
+	if (n > 54 && n < 8 * 1024 * 1024)
+	{
+		b.resize(static_cast<size_t>(n));
+		if (fread(b.data(), 1, b.size(), fp) != b.size())
+			b.clear();
+	}
+	fclose(fp);
+	auto u16 = [&b](size_t o) { return static_cast<uint32_t>(b[o] | (b[o + 1] << 8)); };
+	auto u32 = [&b](size_t o) { return static_cast<uint32_t>(b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)); };
+	if (b.size() < 54 || b[0] != 'B' || b[1] != 'M')
+	{
+		szHata = "simge.bmp gecerli bir BMP degil.";
+		return false;
+	}
+	const uint32_t ofs  = u32(10);
+	const int w         = static_cast<int>(u32(18));
+	int h               = static_cast<int32_t>(u32(22));
+	const int bpp       = static_cast<int>(u16(28));
+	const uint32_t comp = u32(30);
+	const bool bAsagidan = h > 0;
+	h                    = std::abs(h);
+	if (w <= 0 || h <= 0 || w > 1024 || h > 1024 || (bpp != 24 && bpp != 32) || (comp != 0 && comp != 3))
+	{
+		szHata = "simge.bmp 24 ya da 32 bit, sikistirmasiz olmali (en cok 1024x1024).";
+		return false;
+	}
+	const size_t satir = ((static_cast<size_t>(w) * bpp / 8) + 3) & ~static_cast<size_t>(3);
+	if (ofs + satir * h > b.size())
+	{
+		szHata = "simge.bmp eksik.";
+		return false;
+	}
+	cikti.assign(SIMGE_KENAR * SIMGE_KENAR, 0);
+	for (int y = 0; y < SIMGE_KENAR; y++)
+	{
+		for (int x = 0; x < SIMGE_KENAR; x++)
+		{
+			const int sx        = x * w / SIMGE_KENAR;
+			int sy              = y * h / SIMGE_KENAR;
+			if (bAsagidan)
+				sy = h - 1 - sy;
+			const uint8_t* px   = &b[ofs + satir * sy + static_cast<size_t>(sx) * (bpp / 8)];
+			const int bl = px[0], g = px[1], r = px[2];
+			const bool bSaydam  = (r > 240 && g < 16 && bl > 240) || (bpp == 32 && comp == 0 && px[3] < 128 && px[3] != 0);
+			if (bSaydam)
+				continue;
+			cikti[y * SIMGE_KENAR + x] = static_cast<uint16_t>(0x8000 | ((r >> 3) << 10) | ((g >> 3) << 5) | (bl >> 3));
+		}
+	}
+	return true;
+}
+} // namespace
+
+void MykoSimgeAyarla(int iKlan, const std::vector<uint16_t>& v)
+{
+	if (iKlan <= 0)
+		return;
+	if (v.empty())
+		s_Simgeler.erase(iKlan);
+	else
+		s_Simgeler[iKlan] = v;
+	s_SimgeSurum[iKlan]++;
+}
+
+void MykoSimgeYolla()
+{
+	std::vector<uint16_t> v;
+	std::string szHata;
+	if (!BmpOku(CN3Base::PathGet() + "simge.bmp", v, szHata))
+	{
+		ChatYaz("Klan simgesi: " + szHata, 0xffff8080);
+		return;
+	}
+	if (CGameProcedure::s_pSocket == nullptr)
+		return;
+	std::vector<uint8_t> buf(16 + v.size() * 2, 0);
+	int i = 0;
+	CAPISocket::MP_AddByte(buf.data(), i, WIZ_MYKO_PENCERE);
+	CAPISocket::MP_AddByte(buf.data(), i, 2); // SIMGE
+	CAPISocket::MP_AddShort(buf.data(), i, static_cast<int16_t>(SIMGE_KENAR));
+	for (uint16_t px : v)
+		CAPISocket::MP_AddShort(buf.data(), i, static_cast<int16_t>(px));
+	CGameProcedure::s_pSocket->Send(buf.data(), i);
+	ChatYaz("Klan simgesi gonderildi.", 0xffa0a0a0);
+}
+
+void MykoSimgeDokulariniSil()
+{
+	for (auto& [_, d] : s_SimgeDokulari)
+		delete d.pDoku;
+	s_SimgeDokulari.clear();
+}
+
+CN3Texture* MykoSimgeliDoku(int iKlan, int iNo, LPDIRECT3DTEXTURE9 pKaynak)
+{
+	auto itS = s_Simgeler.find(iKlan);
+	if (itS == s_Simgeler.end() || pKaynak == nullptr || CN3Base::s_lpD3DDev == nullptr)
+		return nullptr;
+
+	__SimgeDoku& d = s_SimgeDokulari[iKlan];
+	const int iSurum = s_SimgeSurum[iKlan];
+	if (d.pDoku != nullptr && d.iNo == iNo && d.iSurum == iSurum && d.pKaynak == pKaynak)
+		return d.pDoku;
+
+	delete d.pDoku;
+	d.pDoku   = nullptr;
+	d.iNo     = iNo;
+	d.iSurum  = iSurum;
+	d.pKaynak = pKaynak;
+
+	D3DSURFACE_DESC sd {};
+	if (FAILED(pKaynak->GetLevelDesc(0, &sd)))
+		return nullptr;
+	auto* pDoku = new CN3Texture();
+	if (!pDoku->Create(static_cast<int>(sd.Width), static_cast<int>(sd.Height), D3DFMT_A8R8G8B8, FALSE)
+		|| pDoku->Get() == nullptr)
+	{
+		delete pDoku;
+		return nullptr;
+	}
+
+	LPDIRECT3DSURFACE9 pSrc = nullptr, pDst = nullptr;
+	pKaynak->GetSurfaceLevel(0, &pSrc);
+	pDoku->Get()->GetSurfaceLevel(0, &pDst);
+	bool bTamam = pSrc != nullptr && pDst != nullptr
+				  && SUCCEEDED(D3DXLoadSurfaceFromSurface(pDst, nullptr, nullptr, pSrc, nullptr, nullptr, D3DX_FILTER_TRIANGLE, 0));
+	if (pSrc != nullptr)
+		pSrc->Release();
+	if (pDst != nullptr)
+		pDst->Release();
+
+	D3DSURFACE_DESC dd {};
+	D3DLOCKED_RECT lr {};
+	if (bTamam && SUCCEEDED(pDoku->Get()->GetLevelDesc(0, &dd)) && SUCCEEDED(pDoku->Get()->LockRect(0, &lr, nullptr, 0)))
+	{
+		SimgeYeriOku();
+		const int W     = static_cast<int>(dd.Width), H = static_cast<int>(dd.Height);
+		const int boy   = std::max(4, static_cast<int>(W * s_SimgeYer.fBoy));
+		const int x0    = static_cast<int>(W * s_SimgeYer.fX) - boy / 2;
+		const int y0    = static_cast<int>(H * s_SimgeYer.fY) - boy / 2;
+		const auto& sim = itS->second;
+		for (int y = 0; y < boy; y++)
+		{
+			const int ty = y0 + y;
+			if (ty < 0 || ty >= H)
+				continue;
+			auto* satir = reinterpret_cast<DWORD*>(static_cast<uint8_t*>(lr.pBits) + ty * lr.Pitch);
+			for (int x = 0; x < boy; x++)
+			{
+				const int tx = x0 + x;
+				if (tx < 0 || tx >= W)
+					continue;
+				const uint16_t px = sim[(y * SIMGE_KENAR / boy) * SIMGE_KENAR + (x * SIMGE_KENAR / boy)];
+				if ((px & 0x8000) == 0)
+					continue;
+				const DWORD r = ((px >> 10) & 31) * 255 / 31, g = ((px >> 5) & 31) * 255 / 31, bl = (px & 31) * 255 / 31;
+				satir[tx]     = (satir[tx] & 0xff000000) | (r << 16) | (g << 8) | bl;
+			}
+		}
+		pDoku->Get()->UnlockRect(0);
+	}
+	else
+	{
+		bTamam = false;
+	}
+
+	if (!bTamam)
+	{
+		delete pDoku;
+		return nullptr;
+	}
+	d.pDoku = pDoku;
+	return pDoku;
+}
+
+void MykoPelerinPlugCiz(CN3CPlugBase* pPlug, int iKlan, int iNo, const __Matrix44& mtxParent, const __Matrix44& mtxJoint)
+{
+	if (pPlug == nullptr)
+		return;
+	CN3Texture* pAsil  = pPlug->Tex();
+	CN3Texture* pSimge = (pAsil != nullptr) ? MykoSimgeliDoku(iKlan, iNo, pAsil->Get()) : nullptr;
+	if (pSimge == nullptr)
+	{
+		pPlug->Render(mtxParent, mtxJoint);
+		return;
+	}
+	auto* p = static_cast<CMykoPelerinPlug*>(pPlug);
+	p->DokuDegistir(pSimge);
+	pPlug->Render(mtxParent, mtxJoint);
+	p->DokuDegistir(pAsil);
 }
 
 int MykoUnvanCiz(const std::string& szID, float fX, float fY)
@@ -501,6 +765,7 @@ CMykoPencere::~CMykoPencere()
 		delete p;
 		p = nullptr;
 	}
+	MykoSimgeDokulariniSil();
 }
 
 void CMykoPencere::Release()
@@ -693,6 +958,12 @@ void CMykoPencere::TikGonder(uint32_t dwId)
 	if (CGameProcedure::s_pSocket == nullptr)
 		return;
 
+	if (m_wNo == W_KLAN_SIMGE && dwId == 1)
+	{
+		MykoSimgeYolla();
+		return;
+	}
+
 	uint8_t buf[512] {};
 	int i = 0;
 	CAPISocket::MP_AddByte(buf, i, WIZ_MYKO_PENCERE);
@@ -794,9 +1065,24 @@ void CMykoPencere::MsgRecv(Packet& pkt)
 			{
 				const int iKlan    = pkt.read<int16_t>();
 				const int iPelerin = pkt.read<int16_t>();
-				if (iKlan > 0 && iPelerin > 0 && iPelerin <= 12)
+				if (iKlan > 0 && iPelerin > 0 && iPelerin <= PELERIN_EN_COK)
 					s_Pelerinler[iKlan] = iPelerin;
 			}
+			break;
+		}
+
+		case P_SIMGE:
+		{
+			const int iKlan = pkt.read<int16_t>();
+			const int n     = pkt.read<uint16_t>();
+			std::vector<uint16_t> v;
+			if (n == SIMGE_KENAR * SIMGE_KENAR * 2)
+			{
+				v.resize(SIMGE_KENAR * SIMGE_KENAR);
+				for (auto& px : v)
+					px = pkt.read<uint16_t>();
+			}
+			MykoSimgeAyarla(iKlan, v);
 			break;
 		}
 
