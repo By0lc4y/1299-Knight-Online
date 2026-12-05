@@ -128,7 +128,8 @@ int MykoPelerinNo(int iKnightsID);
 class CN3Chr;
 /// Orijinal pelerin (Item\\cloak_<irk>.n3cplug + cloak_c / cloak_M dokulari), klan simgesiyle.
 /// iKod: desen * 100 + renk, 999 = baslangic pelerini. Dosya yoksa cizilmez (sohbette uyari).
-void MykoPelerinCiz(int iIrk, int iKlan, int iKod, CN3Chr& chr);
+/// fZaman: saniye, fHiz: 0 durma .. 1 kosu, fDonus: donus hizi (rad/sn) -> kumas dalgalanmasi
+void MykoPelerinCiz(int iIrk, int iKlan, int iKod, CN3Chr& chr, float fZaman, float fHiz, float fDonus);
 
 /// Klan simgesi basilmis pelerin dokusu (simge yoksa nullptr). Yer: Option.ini [MYKO_PELERIN] SimgeX/SimgeY/SimgeBoy (%).
 class CN3Texture;

@@ -144,6 +144,11 @@ public:
 	/// Myko: oyuncuyu NPC tablosundaki bir yaratigin modeliyle ciz (iResim 0 -> normale don)
 	void MykoDonusumAyarla(int iResim, int iBoy);
 	void MykoDonusumTick();
+	// Myko: pelerin dalgalanmasi (zaman, yumusatilmis hiz, donus hizi, onceki yon)
+	float m_fMykoPelerinZaman = 0.0f;
+	float m_fMykoPelerinHiz   = 0.0f;
+	float m_fMykoPelerinDonus = 0.0f;
+	float m_fMykoPelerinYaw   = 0.0f;
 	void MykoPelerinCiz(float fAlpha);
 
 	__InfoPlayerBase m_InfoBase     = {};          // 캐릭터 정보..

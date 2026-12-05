@@ -708,7 +708,7 @@ CN3Texture* MykoSimgeliDoku(int iKlan, int iNo, LPDIRECT3DTEXTURE9 pKaynak)
 	return pDoku;
 }
 
-void MykoPelerinCiz(int iIrk, int iKlan, int iKod, CN3Chr& chr)
+void MykoPelerinCiz(int iIrk, int iKlan, int iKod, CN3Chr& chr, float fZaman, float fHiz, float fDonus)
 {
 	auto* d = CN3Base::s_lpD3DDev;
 	if (d == nullptr || iKod <= 0)
@@ -744,9 +744,36 @@ void MykoPelerinCiz(int iIrk, int iKlan, int iKod, CN3Chr& chr)
 	d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
 	d->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
 	d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	// Kumas dalgalanmasi (pelerinin kendi ekseninde: y asagi, -z sirttan disari). Ust iki sira omuzda sabit,
+	// asagi indikce: kosarken geriye ve yukari kalkar, durunca hafifce salinir, donerken yana savrulur.
+	static std::vector<__VertexT1> s_vtx;
+	s_vtx = m->vtx;
+	float fBoy = 0.0f;
+	for (const auto& v : m->vtx)
+		fBoy = std::max(fBoy, -v.y);
+	if (fBoy < 0.1f)
+		fBoy = 1.0f;
+	const float fGeri   = 0.06f + 0.55f * fHiz;          // kosuda geriye acilma
+	const float fKalk   = 0.30f * fHiz;                  // kosuda yukari kalkma
+	const float fDalga  = 0.025f + 0.06f * fHiz;         // dalga genligi
+	const float fFrekans = 2.2f + 5.0f * fHiz;
+	const float fYan    = std::clamp(-fDonus * 0.08f, -0.35f, 0.35f);
+	for (auto& v : s_vtx)
+	{
+		const float t  = std::clamp((-v.y - 0.06f * fBoy) / (0.94f * fBoy), 0.0f, 1.0f); // 0 omuz, 1 etek
+		if (t <= 0.0f)
+			continue;
+		const float t2 = t * t;
+		const float faz = fZaman * fFrekans - t * 3.2f + v.x * 4.0f;
+		const float dalga = sinf(faz) * fDalga * fBoy * t;
+		v.z -= (fGeri * t2 + fKalk * 0.3f * t2) * fBoy + dalga;
+		v.y += fKalk * t2 * fBoy * 0.35f;
+		v.x += (fYan * t2 + sinf(fZaman * 1.7f + t * 2.0f) * 0.012f * t) * fBoy;
+	}
+
 	d->SetFVF(FVF_VNT1);
-	d->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, static_cast<UINT>(m->vtx.size()),
-		static_cast<UINT>(m->idx.size() / 3), m->idx.data(), D3DFMT_INDEX16, m->vtx.data(), sizeof(__VertexT1));
+	d->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, static_cast<UINT>(s_vtx.size()),
+		static_cast<UINT>(m->idx.size() / 3), m->idx.data(), D3DFMT_INDEX16, s_vtx.data(), sizeof(__VertexT1));
 	d->SetRenderState(D3DRS_CULLMODE, dwCull);
 	d->SetRenderState(D3DRS_ALPHABLENDENABLE, dwAlpha);
 	d->SetRenderState(D3DRS_LIGHTING, dwLight);
