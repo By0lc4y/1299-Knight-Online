@@ -2832,6 +2832,22 @@ void CPlayerBase::MykoPelerinCiz(float fAlpha)
 	const int iNo = MykoPelerinNo(m_InfoBase.iKnightsID);
 	if (iNo <= 0)
 		return;
+
+	// Once client'in kendi pelerin modeli (Item\cloak*.n3cplug + desen .dxt), sirtteki kemige bagli.
+	if (CN3CPlugBase* pPlug = MykoPelerinModeli(iNo); pPlug != nullptr)
+	{
+		int iJoint = (m_pLooksRef != nullptr) ? m_pLooksRef->iJointCloak : -1;
+		if (m_Chr.MatrixGet(iJoint) == nullptr || iJoint <= 0)
+			iJoint = pPlug->m_nJointIndex;
+		if (const __Matrix44* pMtxJoint = m_Chr.MatrixGet(iJoint); pMtxJoint != nullptr)
+		{
+			if (fAlpha < 0.5f)
+				return;
+			pPlug->Render(m_Chr.m_Matrix, *pMtxJoint);
+			return;
+		}
+	}
+
 	LPDIRECT3DTEXTURE9 pTex = MykoPelerinDoku(iNo);
 	if (pTex == nullptr)
 		return;

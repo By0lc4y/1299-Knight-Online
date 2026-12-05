@@ -12,12 +12,15 @@
 
 #include <N3Base/DFont.h>
 #include <N3Base/N3Base.h>
+#include <N3Base/N3Chr.h>
 #include <N3Base/N3Texture.h>
 #include <N3Base/N3UIDef.h>
 #include <shared/packets.h>
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -352,6 +355,108 @@ LPDIRECT3DTEXTURE9 MykoPelerinDoku(int iNo)
 	return s_PelerinDokulari[iNo];
 }
 
+// ---- client'in kendi pelerin dosyalari (Item\cloak*) ----
+namespace
+{
+bool s_bPelerinTarandi = false;
+std::vector<std::string> s_PelerinModelleri; // "Item\\cloak_001.n3cplug" ...
+std::vector<std::string> s_PelerinDesenleri; // "Item\\cloak_c_01.dxt" ...
+CN3CPlugBase* s_PelerinPluglari[13] = {};
+bool s_PelerinPlugHatali[13]       = {};
+
+std::string KucukHarf(std::string s)
+{
+	for (char& c : s)
+		if (c >= 'A' && c <= 'Z')
+			c = static_cast<char>(c - 'A' + 'a');
+	return s;
+}
+
+bool BitisVar(const std::string& s, const char* szSon)
+{
+	const size_t n = strlen(szSon);
+	return s.size() >= n && s.compare(s.size() - n, n, szSon) == 0;
+}
+
+void PelerinDosyalariniTara()
+{
+	if (s_bPelerinTarandi)
+		return;
+	s_bPelerinTarandi = true;
+
+	std::vector<std::string> desenlerHepsi, desenlerC;
+	WIN32_FIND_DATAA fd {};
+	const std::string szAra = CN3Base::PathGet() + "Item\\cloak*";
+	HANDLE h                = FindFirstFileA(szAra.c_str(), &fd);
+	if (h == INVALID_HANDLE_VALUE)
+		return;
+	do
+	{
+		if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+			continue;
+		const std::string szAd  = fd.cFileName;
+		const std::string szKck = KucukHarf(szAd);
+		if (BitisVar(szKck, ".n3cplug") || BitisVar(szKck, ".n3cplug_cloak"))
+			s_PelerinModelleri.push_back("Item\\" + szAd);
+		else if (BitisVar(szKck, ".dxt"))
+		{
+			desenlerHepsi.push_back("Item\\" + szAd);
+			if (szKck.find("_c_") != std::string::npos)
+				desenlerC.push_back("Item\\" + szAd);
+		}
+	}
+	while (FindNextFileA(h, &fd));
+	FindClose(h);
+
+	auto kucukSira = [](const std::string& a, const std::string& b) { return KucukHarf(a) < KucukHarf(b); };
+	std::sort(s_PelerinModelleri.begin(), s_PelerinModelleri.end(), kucukSira);
+	s_PelerinDesenleri = desenlerC.empty() ? desenlerHepsi : desenlerC;
+	std::sort(s_PelerinDesenleri.begin(), s_PelerinDesenleri.end(), kucukSira);
+
+	CLogWriter::Write(fmt::format("Myko pelerin: {} model, {} desen bulundu (Item\\cloak*)", s_PelerinModelleri.size(),
+		s_PelerinDesenleri.size()));
+}
+} // namespace
+
+CN3CPlugBase* MykoPelerinModeli(int iNo)
+{
+	if (iNo < 1 || iNo > 12)
+		return nullptr;
+	if (s_PelerinPluglari[iNo] != nullptr)
+		return s_PelerinPluglari[iNo];
+	if (s_PelerinPlugHatali[iNo])
+		return nullptr;
+
+	PelerinDosyalariniTara();
+	if (s_PelerinModelleri.empty())
+	{
+		s_PelerinPlugHatali[iNo] = true;
+		return nullptr;
+	}
+
+	// Desen dosyalari varsa: model hep ilki, desen klanin numarasina gore.
+	// Desen yoksa: her numara sirayla bir model (kendi dokusuyla).
+	const std::string& szModel = s_PelerinDesenleri.empty()
+									 ? s_PelerinModelleri[(iNo - 1) % s_PelerinModelleri.size()]
+									 : s_PelerinModelleri[0];
+
+	auto* pPlug                = new CN3CPlugBase();
+	if (!pPlug->LoadFromFile(szModel) || pPlug->PMeshInst()->GetNumVertices() <= 0)
+	{
+		CLogWriter::Write(fmt::format("Myko pelerin: {} yuklenemedi, kodla cizilen pelerin kullanilacak", szModel));
+		delete pPlug;
+		s_PelerinPlugHatali[iNo] = true;
+		return nullptr;
+	}
+
+	if (!s_PelerinDesenleri.empty())
+		pPlug->TexSet(s_PelerinDesenleri[(iNo - 1) % s_PelerinDesenleri.size()]);
+	pPlug->m_bVisible        = true;
+
+	s_PelerinPluglari[iNo] = pPlug;
+	return pPlug;
+}
+
 int MykoUnvanCiz(const std::string& szID, float fX, float fY)
 {
 	if (s_Unvanlar.empty() || szID.empty())
@@ -390,6 +495,11 @@ CMykoPencere::~CMykoPencere()
 		if (t != nullptr)
 			t->Release();
 		t = nullptr;
+	}
+	for (auto& p : s_PelerinPluglari)
+	{
+		delete p;
+		p = nullptr;
 	}
 }
 

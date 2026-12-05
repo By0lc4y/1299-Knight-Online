@@ -127,5 +127,10 @@ int MykoPelerinNo(int iKnightsID);
 /// Pelerin desen dokusu (ilk istekte kodla uretilir).
 LPDIRECT3DTEXTURE9 MykoPelerinDoku(int iNo);
 
+class CN3CPlugBase;
+/// Oyuncunun kendi client verisindeki pelerin modeli (Item\cloak*.n3cplug + Item\cloak*.dxt desen).
+/// Dosyalar yoksa nullptr (o zaman kodla cizilen pelerin kullanilir).
+CN3CPlugBase* MykoPelerinModeli(int iNo);
+
 /// Nickin ustune unvan yazar ([Karus Krali] ...). (fX, fY) nickin ortasi / ust kenari. Kullanilan yukseklik.
 int MykoUnvanCiz(const std::string& szID, float fX, float fY);
