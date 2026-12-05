@@ -2835,5 +2835,28 @@ void CPlayerBase::MykoPelerinCiz(float fAlpha)
 		return;
 
 	// orijinal pelerin (Item\\cloak_<irk>.n3cplug), sirttaki kemige bagli. Dosya yoksa cizilmez.
-	::MykoPelerinCiz(static_cast<int>(m_InfoBase.eRace), m_InfoBase.iKnightsID, iKod, m_Chr);
+	// dalgalanma: yuruyus / kosu hizi ve donus yumusak gecisle
+	const float dt = std::clamp(s_fSecPerFrm, 0.0f, 0.1f);
+	m_fMykoPelerinZaman += dt;
+	if (m_fMykoPelerinZaman > 10000.0f)
+		m_fMykoPelerinZaman = 0.0f;
+	float fHedef = 0.0f;
+	if (PSM_RUN == m_eStateMove)
+		fHedef = 1.0f;
+	else if (PSM_WALK == m_eStateMove)
+		fHedef = 0.45f;
+	else if (PSM_WALK_BACKWARD == m_eStateMove)
+		fHedef = 0.2f;
+	m_fMykoPelerinHiz += (fHedef - m_fMykoPelerinHiz) * std::min(1.0f, dt * 3.0f);
+	float fYawFark = m_fYawCur - m_fMykoPelerinYaw;
+	while (fYawFark > 3.14159f)
+		fYawFark -= 6.28318f;
+	while (fYawFark < -3.14159f)
+		fYawFark += 6.28318f;
+	m_fMykoPelerinYaw = m_fYawCur;
+	const float fDonusHedef = dt > 0.0f ? std::clamp(fYawFark / dt, -6.0f, 6.0f) : 0.0f;
+	m_fMykoPelerinDonus += (fDonusHedef - m_fMykoPelerinDonus) * std::min(1.0f, dt * 4.0f);
+
+	::MykoPelerinCiz(static_cast<int>(m_InfoBase.eRace), m_InfoBase.iKnightsID, iKod, m_Chr, m_fMykoPelerinZaman,
+		m_fMykoPelerinHiz, m_fMykoPelerinDonus);
 }
