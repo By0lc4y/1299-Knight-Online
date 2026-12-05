@@ -28,8 +28,9 @@
 //   Sarvice [Cape Merchant] (NPC_MARK, eski adi Sabice/Habice [Mantle]): Cape / Register Knights Symbol /
 //     Walk away. Renk degistirmek icin Brain of Centaur gerekmez, sadece gold + grade 3.
 //   Klan grade 4-5'e duserse pelerin gorunmez, 3 ve ustune cikinca yine gorunur.
-//   Pelerin kodlari: 1 siyah (baslangic), 2 yesil, 3 kirmizi, 4 mavi, 5 mor, 6 turuncu, 7 acik mavi,
-//   100 + renk = desenli.
+//   Pelerin kodu = desen * 100 + renk (orijinal Data\Cloak.tbl gibi), 999 = baslangic pelerini (cloak_basic).
+//   Renkler (Item\cloak_c_XX): 1 siyah, 2 acik mavi, 3 kirmizi, 4 mor, 5 yesil, 7 mavi, 8 turuncu.
+//   Desenler (Item\cloak_M_XX): 1..5.
 //
 // gameserver.ini [MYKO] ayarlari docs/GM_Komutlari.txt icinde yazili (KRAL_*, KIRA_*, KALE_*,
 // PELERIN_*, ITTIFAK_*, DONUSUM_*). Hicbiri yazilmasa da varsayilanlarla calisir.
@@ -642,24 +643,25 @@ std::map<int16_t, std::pair<int16_t, int64_t>> s_davetler; // davet edilen klan 
 // ---- pelerin turleri ----
 struct PelerinRenk
 {
-	int Renk;           // 1..7
+	int Renk;           // Item\cloak_c_XX
 	const char* Ad;
 	int Duz;            // desensiz fiyat (0 = satilmaz)
 	int Desenli;        // desenli fiyat
 };
 
 const PelerinRenk PELERIN_RENKLERI[] = {
-	{ 2, "Green", 100000000, 110000000 },
+	{ 5, "Green", 100000000, 110000000 },
 	{ 3, "Red", 120000000, 130000000 },
-	{ 4, "Blue", 110000000, 120000000 },
-	{ 5, "Purple", 100000000, 110000000 },
-	{ 6, "Orange", 120000000, 130000000 },
-	{ 7, "Light Blue", 120000000, 130000000 },
+	{ 7, "Blue", 110000000, 120000000 },
+	{ 4, "Purple", 100000000, 110000000 },
+	{ 8, "Orange", 120000000, 130000000 },
+	{ 2, "Light Blue", 120000000, 130000000 },
 	{ 1, "Black", 0, 20000000 },
 };
 
-constexpr int PELERIN_BASLANGIC = 1; // siyah desensiz (Knight Clerk)
+constexpr int PELERIN_BASLANGIC = 999; // siyah desensiz baslangic pelerini (Knight Clerk), cloak_basic
 constexpr int DESEN             = 100;
+constexpr int DESEN_SAYISI      = 5;   // Item\cloak_M_01..05
 
 const PelerinRenk* RenkBul(int renk)
 {
@@ -671,7 +673,7 @@ const PelerinRenk* RenkBul(int renk)
 
 bool PelerinGecerli(int kod)
 {
-	return kod == PELERIN_BASLANGIC || RenkBul(kod % DESEN) != nullptr;
+	return kod == PELERIN_BASLANGIC || (kod > 0 && kod / DESEN <= DESEN_SAYISI && RenkBul(kod % DESEN) != nullptr);
 }
 
 // 0 = satilmaz
@@ -699,20 +701,21 @@ std::string PelerinAdi(int kod)
 	const PelerinRenk* r = RenkBul(kod % DESEN);
 	if (r == nullptr)
 		return fmt::format("Cape {}", kod);
-	return kod >= DESEN ? fmt::format("{} with pattern", r->Ad) : std::string(r->Ad);
+	return kod >= DESEN ? fmt::format("{} with pattern {}", r->Ad, kod / DESEN) : std::string(r->Ad);
 }
 
 int PelerinFiyati(int kod)
 {
-	auto it = s_ayar.PelerinFiyatlari.find(kod);
+	if (kod == PELERIN_BASLANGIC || !PelerinGecerli(kod))
+		return 0;
+	const int renk   = kod % DESEN;
+	const bool desen = kod >= DESEN;
+	// ini: PELERIN_FIYAT_<renk> (duz), PELERIN_FIYAT_<100 + renk> (desenli, butun desenler ayni)
+	auto it = s_ayar.PelerinFiyatlari.find(desen ? DESEN + renk : renk);
 	if (it != s_ayar.PelerinFiyatlari.end())
 		return it->second;
-	if (kod == PELERIN_BASLANGIC)
-		return 0;
-	const PelerinRenk* r = RenkBul(kod % DESEN);
-	if (r == nullptr)
-		return 0;
-	return kod >= DESEN ? r->Desenli : r->Duz;
+	const PelerinRenk* r = RenkBul(renk);
+	return r == nullptr ? 0 : (desen ? r->Desenli : r->Duz);
 }
 
 // Klanin pelerini gorunur mu (grade 3 ve ustu; 1 en iyi)
@@ -2164,12 +2167,13 @@ void DesenMenu(CUser* u, int renk)
 	std::vector<std::pair<std::string, int>> v;
 	const int duz = PelerinFiyati(renk), des = PelerinFiyati(renk + DESEN);
 	if (duz > 0)
-		v.emplace_back(fmt::format("{} cape ({} coins)", r->Ad, Para(duz)), E_ALIS + renk);
+		v.emplace_back(fmt::format("No pattern ({} coins)", Para(duz)), E_ALIS + renk);
 	if (des > 0)
-		v.emplace_back(fmt::format("{} cape with pattern ({} coins)", r->Ad, Para(des)), E_ALIS + renk + DESEN);
+		for (int d = 1; d <= DESEN_SAYISI; d++)
+			v.emplace_back(fmt::format("Pattern {} ({} coins)", d, Para(des)), E_ALIS + d * DESEN + renk);
 	v.emplace_back("Back", E_SARVICE_CAPE);
 	v.emplace_back("Walk away", E_SARVICE_CIK);
-	SecimGonder(u, fmt::format("{} cape.", r->Ad), v);
+	SecimGonder(u, fmt::format("{} cape. Choose a pattern.", r->Ad), v);
 }
 
 void PelerinAl(EbenezerApp* main, CUser* u, int kod)
@@ -2750,7 +2754,7 @@ void LoadAyarlar(::CIni& ini)
 	a.AnahtarEsya        = std::max(0, ini.GetInt("MYKO", "PELERIN_ANAHTAR_ESYA", 910045000));
 	a.AnahtarEsyaAdet    = std::clamp(ini.GetInt("MYKO", "PELERIN_ANAHTAR_ESYA_ADET", 1), 1, 9999);
 	a.PelerinGrade       = std::clamp(ini.GetInt("MYKO", "PELERIN_GRADE", 3), 0, 5);
-	for (int kod : { 1, 2, 3, 4, 5, 6, 7, 101, 102, 103, 104, 105, 106, 107 })
+	for (int kod : { 1, 2, 3, 4, 5, 7, 8, 101, 102, 103, 104, 105, 107, 108 })
 	{
 		const int f = ini.GetInt("MYKO", fmt::format("PELERIN_FIYAT_{}", kod).c_str(), -1);
 		if (f >= 0)

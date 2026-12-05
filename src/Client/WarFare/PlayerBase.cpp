@@ -2834,13 +2834,6 @@ void CPlayerBase::MykoPelerinCiz(float fAlpha)
 	if (iKod <= 0)
 		return;
 
-	// orijinal pelerin modeli (Item\cloak*), sirttaki kemige bagli. Dosya yoksa pelerin cizilmez.
-	CN3CPlugBase* pPlug = MykoPelerinModeli(iKod);
-	if (pPlug == nullptr)
-		return;
-	int iJoint = (m_pLooksRef != nullptr) ? m_pLooksRef->iJointCloak : -1;
-	if (m_Chr.MatrixGet(iJoint) == nullptr || iJoint <= 0)
-		iJoint = pPlug->m_nJointIndex;
-	if (const __Matrix44* pMtxJoint = m_Chr.MatrixGet(iJoint); pMtxJoint != nullptr)
-		MykoPelerinPlugCiz(pPlug, m_InfoBase.iKnightsID, iKod, m_Chr.m_Matrix, *pMtxJoint);
+	// orijinal pelerin (Item\\cloak_<irk>.n3cplug), sirttaki kemige bagli. Dosya yoksa cizilmez.
+	MykoPelerinCiz(static_cast<int>(m_InfoBase.eRace), m_InfoBase.iKnightsID, iKod, m_Chr);
 }

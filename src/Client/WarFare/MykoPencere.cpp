@@ -239,40 +239,140 @@ int MykoPelerinNo(int iKnightsID)
 }
 
 // ---- orijinal pelerin dosyalari (Item\cloak*) ----
-// Pelerin kodlari (sunucu MykoSistem.cpp ile ayni): 1 baslangic (siyah, desensiz), 2..7 renkler
-// (yesil, kirmizi, mavi, mor, turuncu, acik mavi), 100 + renk = desenli (101 = siyah desenli).
-// Hangi kodun hangi dosya oldugu Option.ini [MYKO_PELERIN] Model / Model<kod> / Doku<kod> ile degisir.
+// Orijinal 1299 client'indaki gibi (Data\Cloak.tbl):
+//   model: Item\cloak_<irk>.n3cplug (001..004 Karus, 011..013 El Morad) -> Item\cloak_<...>.n3mesh, kemik 13
+//   renk:  Item\cloak_c_<renk>.dxt (01 siyah, 02 acik mavi, 03 kirmizi, 04 mor, 05 yesil, 06 sari, 07 mavi,
+//          08 turuncu, 09 acik yesil), baslangic pelerini Item\cloak_basic.dxt
+//   desen: Item\cloak_M_<desen>.dxt (01..05), rengin ustune saydamligiyla basilir
+// Pelerin kodu (sunucu ile ayni): desen * 100 + renk, 999 = baslangic pelerini.
 namespace
 {
-class CMykoPelerinPlug : public CN3CPlugBase
+constexpr int PELERIN_BASLANGIC = 999;
+
+struct __PelerinModel
 {
-public:
-	CN3Texture* DokuDegistir(CN3Texture* p)
-	{
-		CN3Texture* eski = m_pTexRef;
-		m_pTexRef        = p;
-		return eski;
-	}
+	bool bHazir = false;
+	int iJoint  = -1;
+	__Matrix44 mtx;
+	__Material mtl {};
+	std::vector<__VertexT1> vtx;
+	std::vector<uint16_t> idx;
 };
 
-bool s_bPelerinTarandi = false;
-std::vector<std::string> s_PelerinModelleri; // "Item\\cloak_001.n3cplug" ...
-std::vector<std::string> s_PelerinDokulari;  // "Item\\cloak_c_01.dxt" ...
-std::map<int, CN3CPlugBase*> s_PelerinPluglari;
-std::set<int> s_PelerinPlugHatali;
+std::map<int, __PelerinModel> s_PelerinModelleri; // irk -> model
+std::map<int, CN3Texture*> s_PelerinDokulari;     // kod -> desenli doku (kendimiz birlestirdik)
+std::set<std::string> s_PelerinEksikler;
 
-std::string KucukHarf(std::string s)
+void PelerinEksik(const std::string& szDosya)
 {
-	for (char& c : s)
-		if (c >= 'A' && c <= 'Z')
-			c = static_cast<char>(c - 'A' + 'a');
-	return s;
+	if (!s_PelerinEksikler.insert(szDosya).second)
+		return;
+	CLogWriter::Write("Myko pelerin: dosya bulunamadi: " + szDosya);
+	if (CGameProcedure::s_pProcMain != nullptr)
+		CGameProcedure::s_pProcMain->MsgOutput("Pelerin dosyasi bulunamadi: " + szDosya, 0xffff8080);
 }
 
-bool BitisVar(const std::string& s, const char* szSon)
+bool DosyaOku(const std::string& szGoreli, std::vector<uint8_t>& b)
 {
-	const size_t n = strlen(szSon);
-	return s.size() >= n && s.compare(s.size() - n, n, szSon) == 0;
+	b.clear();
+	FILE* fp = nullptr;
+	if (fopen_s(&fp, (CN3Base::PathGet() + szGoreli).c_str(), "rb") != 0 || fp == nullptr)
+		return false;
+	fseek(fp, 0, SEEK_END);
+	const long n = ftell(fp);
+	fseek(fp, 0, SEEK_SET);
+	if (n > 0 && n < 4 * 1024 * 1024)
+	{
+		b.resize(static_cast<size_t>(n));
+		if (fread(b.data(), 1, b.size(), fp) != b.size())
+			b.clear();
+	}
+	fclose(fp);
+	return !b.empty();
+}
+
+template <typename T>
+bool Oku(const std::vector<uint8_t>& b, size_t& o, T& v)
+{
+	if (o + sizeof(T) > b.size())
+		return false;
+	memcpy(&v, b.data() + o, sizeof(T));
+	o += sizeof(T);
+	return true;
+}
+
+bool YaziOku(const std::vector<uint8_t>& b, size_t& o, std::string& s)
+{
+	int32_t n = 0;
+	if (!Oku(b, o, n) || n < 0 || n > 512 || o + static_cast<size_t>(n) > b.size())
+		return false;
+	s.assign(reinterpret_cast<const char*>(b.data() + o), static_cast<size_t>(n));
+	o += static_cast<size_t>(n);
+	return true;
+}
+
+const __PelerinModel* PelerinModeli(int iIrk)
+{
+	__PelerinModel& m = s_PelerinModelleri[iIrk];
+	if (m.bHazir)
+		return m.vtx.empty() ? nullptr : &m;
+	m.bHazir = true;
+
+	// n3cplug: ad, tip, kemik, konum, donus, olcek, malzeme, mesh adi, doku adi
+	const std::string szPlug = fmt::format("Item\\cloak_{:03}.n3cplug", iIrk);
+	std::vector<uint8_t> b;
+	if (!DosyaOku(szPlug, b))
+	{
+		PelerinEksik(szPlug);
+		return nullptr;
+	}
+	size_t o = 0;
+	std::string szAd, szMesh, szDoku;
+	int32_t iTip = 0, iJoint = 0;
+	__Vector3 vPos, vScale;
+	__Matrix44 mtxRot;
+	if (!YaziOku(b, o, szAd) || !Oku(b, o, iTip) || !Oku(b, o, iJoint) || !Oku(b, o, vPos) || !Oku(b, o, mtxRot)
+		|| !Oku(b, o, vScale) || !Oku(b, o, m.mtl) || !YaziOku(b, o, szMesh))
+	{
+		CLogWriter::Write("Myko pelerin: okunamadi: " + szPlug);
+		return nullptr;
+	}
+	m.iJoint = iJoint;
+	m.mtx.Scale(vScale);
+	m.mtx *= mtxRot;
+	m.mtx.PosSet(vPos * vScale);
+
+	// n3mesh: u32 nokta, nokta x __VertexT1, u32 indeks, indeks x u16
+	std::vector<uint8_t> bm;
+	if (!DosyaOku(szMesh, bm))
+	{
+		PelerinEksik(szMesh);
+		return nullptr;
+	}
+	size_t om   = 0;
+	int32_t nVC = 0, nIC = 0;
+	if (!Oku(bm, om, nVC) || nVC <= 0 || nVC > 65535 || om + nVC * sizeof(__VertexT1) > bm.size())
+		return nullptr;
+	m.vtx.resize(static_cast<size_t>(nVC));
+	memcpy(m.vtx.data(), bm.data() + om, nVC * sizeof(__VertexT1));
+	om += nVC * sizeof(__VertexT1);
+	if (!Oku(bm, om, nIC) || nIC <= 0 || nIC % 3 != 0 || om + nIC * 2 > bm.size())
+	{
+		m.vtx.clear();
+		return nullptr;
+	}
+	m.idx.resize(static_cast<size_t>(nIC));
+	memcpy(m.idx.data(), bm.data() + om, nIC * 2);
+	for (uint16_t i : m.idx)
+	{
+		if (i >= nVC)
+		{
+			m.vtx.clear();
+			return nullptr;
+		}
+	}
+	CLogWriter::Write(fmt::format("Myko pelerin: {} -> {} ({} nokta, kemik {})", szPlug, szMesh, nVC, iJoint));
+	return &m;
 }
 
 bool DosyaVar(const std::string& szGoreli)
@@ -281,110 +381,106 @@ bool DosyaVar(const std::string& szGoreli)
 	return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) == 0;
 }
 
-void PelerinDosyalariniTara()
+CN3Texture* TexAl(const std::string& sz)
 {
-	if (s_bPelerinTarandi)
-		return;
-	s_bPelerinTarandi = true;
-
-	for (const char* szDesen : { "Item\\cloak*", "Item\\cape*", "Item\\mantle*" })
+	if (!DosyaVar(sz))
 	{
-		WIN32_FIND_DATAA fd {};
-		HANDLE h = FindFirstFileA((CN3Base::PathGet() + szDesen).c_str(), &fd);
-		if (h == INVALID_HANDLE_VALUE)
-			continue;
-		do
-		{
-			if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-				continue;
-			const std::string szAd  = fd.cFileName;
-			const std::string szKck = KucukHarf(szAd);
-			if (BitisVar(szKck, ".n3cplug") || BitisVar(szKck, ".n3cplug_cloak"))
-				s_PelerinModelleri.push_back("Item\\" + szAd);
-			else if (BitisVar(szKck, ".dxt"))
-				s_PelerinDokulari.push_back("Item\\" + szAd);
-		}
-		while (FindNextFileA(h, &fd));
-		FindClose(h);
+		PelerinEksik(sz);
+		return nullptr;
+	}
+	return CN3Base::s_MngTex.Get(sz, true, CN3Base::s_Options.iTexLOD_Chr);
+}
+
+// renk dokusu + desen (saydamligiyla) -> tek doku
+LPDIRECT3DTEXTURE9 PelerinDokusu(int iKod)
+{
+	if (iKod == PELERIN_BASLANGIC)
+	{
+		CN3Texture* t = TexAl("Item\\cloak_basic.dxt");
+		return t != nullptr ? t->Get() : nullptr;
+	}
+	const int iRenk  = iKod % 100;
+	const int iDesen = iKod / 100;
+	CN3Texture* pRenk = TexAl(fmt::format("Item\\cloak_c_{:02}.dxt", iRenk));
+	if (pRenk == nullptr || pRenk->Get() == nullptr)
+		return nullptr;
+	if (iDesen <= 0)
+		return pRenk->Get();
+
+	if (auto it = s_PelerinDokulari.find(iKod); it != s_PelerinDokulari.end())
+		return it->second != nullptr ? it->second->Get() : pRenk->Get();
+	s_PelerinDokulari[iKod] = nullptr;
+
+	CN3Texture* pDesen = TexAl(fmt::format("Item\\cloak_M_{:02}.dxt", iDesen));
+	if (pDesen == nullptr || pDesen->Get() == nullptr)
+		return pRenk->Get();
+
+	D3DSURFACE_DESC sd {};
+	pRenk->Get()->GetLevelDesc(0, &sd);
+	auto* pYeni = new CN3Texture();
+	if (!pYeni->Create(static_cast<int>(sd.Width), static_cast<int>(sd.Height), D3DFMT_A8R8G8B8, FALSE) || pYeni->Get() == nullptr)
+	{
+		delete pYeni;
+		return pRenk->Get();
 	}
 
-	auto kucukSira = [](const std::string& a, const std::string& b) { return KucukHarf(a) < KucukHarf(b); };
-	std::sort(s_PelerinModelleri.begin(), s_PelerinModelleri.end(), kucukSira);
-	std::sort(s_PelerinDokulari.begin(), s_PelerinDokulari.end(), kucukSira);
-
-	std::string szListe;
-	for (const auto& sz : s_PelerinModelleri)
-		szListe += " " + sz;
-	for (const auto& sz : s_PelerinDokulari)
-		szListe += " " + sz;
-	CLogWriter::Write(fmt::format("Myko pelerin: {} model, {} doku bulundu:{}", s_PelerinModelleri.size(),
-		s_PelerinDokulari.size(), szListe));
-}
-
-// Varsayilan dosya: Option.ini'de yazmiyorsa
-std::string VarsayilanDoku(int iKod)
-{
-	const int iRenk    = iKod % 100;        // 1 siyah, 2.. renkler
-	const bool bDesen  = iKod >= 100;
-	const std::string sz = fmt::format("Item\\cloak_c_{:02}.dxt", bDesen ? iRenk + 10 : iRenk);
-	return sz;
-}
-
-void PelerinEksik(int iKod, const std::string& szDosya)
-{
-	CLogWriter::Write(fmt::format("Myko pelerin: kod {} icin {} bulunamadi", iKod, szDosya));
-	if (CGameProcedure::s_pProcMain != nullptr)
-		CGameProcedure::s_pProcMain->MsgOutput(
-			fmt::format("Pelerin dosyasi bulunamadi: {} (pelerin kodu {})", szDosya, iKod), 0xffff8080);
+	// deseni de ayni boyda A8R8G8B8 yuzeye cevir
+	LPDIRECT3DSURFACE9 pDst = nullptr, pSrc = nullptr, pDesenYuzey = nullptr, pDesenSrc = nullptr;
+	pYeni->Get()->GetSurfaceLevel(0, &pDst);
+	pRenk->Get()->GetSurfaceLevel(0, &pSrc);
+	pDesen->Get()->GetSurfaceLevel(0, &pDesenSrc);
+	D3DSURFACE_DESC dd {};
+	pYeni->Get()->GetLevelDesc(0, &dd);
+	CN3Base::s_lpD3DDev->CreateOffscreenPlainSurface(dd.Width, dd.Height, D3DFMT_A8R8G8B8, D3DPOOL_SCRATCH, &pDesenYuzey, nullptr);
+	bool bTamam = pDst != nullptr && pSrc != nullptr && pDesenSrc != nullptr && pDesenYuzey != nullptr
+				  && SUCCEEDED(D3DXLoadSurfaceFromSurface(pDst, nullptr, nullptr, pSrc, nullptr, nullptr, D3DX_FILTER_TRIANGLE, 0))
+				  && SUCCEEDED(D3DXLoadSurfaceFromSurface(pDesenYuzey, nullptr, nullptr, pDesenSrc, nullptr, nullptr, D3DX_FILTER_TRIANGLE, 0));
+	if (bTamam)
+	{
+		D3DLOCKED_RECT l1 {}, l2 {};
+		if (SUCCEEDED(pDst->LockRect(&l1, nullptr, 0)))
+		{
+			if (SUCCEEDED(pDesenYuzey->LockRect(&l2, nullptr, D3DLOCK_READONLY)))
+			{
+				for (UINT y = 0; y < dd.Height; y++)
+				{
+					auto* a = reinterpret_cast<DWORD*>(static_cast<uint8_t*>(l1.pBits) + y * l1.Pitch);
+					auto* d = reinterpret_cast<const DWORD*>(static_cast<const uint8_t*>(l2.pBits) + y * l2.Pitch);
+					for (UINT x = 0; x < dd.Width; x++)
+					{
+						const DWORD al = d[x] >> 24;
+						if (al == 0)
+							continue;
+						DWORD c = 0;
+						for (int k = 0; k < 24; k += 8)
+						{
+							const DWORD ca = (a[x] >> k) & 0xff, cd = (d[x] >> k) & 0xff;
+							c |= ((ca * (255 - al) + cd * al) / 255) << k;
+						}
+						a[x] = (a[x] & 0xff000000) | c;
+					}
+				}
+				pDesenYuzey->UnlockRect();
+			}
+			else
+				bTamam = false;
+			pDst->UnlockRect();
+		}
+		else
+			bTamam = false;
+	}
+	for (auto* sfc : { pDst, pSrc, pDesenYuzey, pDesenSrc })
+		if (sfc != nullptr)
+			sfc->Release();
+	if (!bTamam)
+	{
+		delete pYeni;
+		return pRenk->Get();
+	}
+	s_PelerinDokulari[iKod] = pYeni;
+	return pYeni->Get();
 }
 } // namespace
-
-CN3CPlugBase* MykoPelerinModeli(int iKod)
-{
-	if (iKod <= 0)
-		return nullptr;
-	if (auto it = s_PelerinPluglari.find(iKod); it != s_PelerinPluglari.end())
-		return it->second;
-	if (s_PelerinPlugHatali.count(iKod) != 0)
-		return nullptr;
-	s_PelerinPlugHatali.insert(iKod); // basarili olursa asagida silinir
-
-	PelerinDosyalariniTara();
-	CIni ini(CN3Base::PathGet() + "Option.ini");
-	std::string szModel = ini.GetString("MYKO_PELERIN", fmt::format("Model{}", iKod).c_str(), "");
-	if (szModel.empty())
-		szModel = ini.GetString("MYKO_PELERIN", "Model", "");
-	if (szModel.empty() && !s_PelerinModelleri.empty())
-		szModel = s_PelerinModelleri[0];
-	std::string szDoku = ini.GetString("MYKO_PELERIN", fmt::format("Doku{}", iKod).c_str(), "");
-	if (szDoku.empty())
-		szDoku = VarsayilanDoku(iKod);
-
-	if (szModel.empty() || !DosyaVar(szModel))
-	{
-		PelerinEksik(iKod, szModel.empty() ? std::string("Item\\cloak*.n3cplug") : szModel);
-		return nullptr;
-	}
-	if (!DosyaVar(szDoku))
-	{
-		PelerinEksik(iKod, szDoku);
-		return nullptr;
-	}
-
-	auto* pPlug = new CMykoPelerinPlug();
-	if (!pPlug->LoadFromFile(szModel) || pPlug->PMeshInst()->GetNumVertices() <= 0)
-	{
-		CLogWriter::Write(fmt::format("Myko pelerin: {} yuklenemedi", szModel));
-		delete pPlug;
-		return nullptr;
-	}
-	pPlug->TexSet(szDoku);
-	pPlug->m_bVisible = true;
-
-	s_PelerinPlugHatali.erase(iKod);
-	s_PelerinPluglari[iKod] = pPlug;
-	return pPlug;
-}
 
 // ---- klan simgesi (pelerinin ustunde) ----
 namespace
@@ -612,21 +708,48 @@ CN3Texture* MykoSimgeliDoku(int iKlan, int iNo, LPDIRECT3DTEXTURE9 pKaynak)
 	return pDoku;
 }
 
-void MykoPelerinPlugCiz(CN3CPlugBase* pPlug, int iKlan, int iNo, const __Matrix44& mtxParent, const __Matrix44& mtxJoint)
+void MykoPelerinCiz(int iIrk, int iKlan, int iKod, CN3Chr& chr)
 {
-	if (pPlug == nullptr)
+	auto* d = CN3Base::s_lpD3DDev;
+	if (d == nullptr || iKod <= 0)
 		return;
-	CN3Texture* pAsil  = pPlug->Tex();
-	CN3Texture* pSimge = (pAsil != nullptr) ? MykoSimgeliDoku(iKlan, iNo, pAsil->Get()) : nullptr;
-	if (pSimge == nullptr)
-	{
-		pPlug->Render(mtxParent, mtxJoint);
+	const __PelerinModel* m = PelerinModeli(iIrk);
+	if (m == nullptr)
 		return;
-	}
-	auto* p = static_cast<CMykoPelerinPlug*>(pPlug);
-	p->DokuDegistir(pSimge);
-	pPlug->Render(mtxParent, mtxJoint);
-	p->DokuDegistir(pAsil);
+	const __Matrix44* pJoint = chr.MatrixGet(m->iJoint);
+	if (pJoint == nullptr)
+		return;
+	LPDIRECT3DTEXTURE9 pTex = PelerinDokusu(iKod);
+	if (pTex == nullptr)
+		return;
+	if (CN3Texture* pSimgeli = MykoSimgeliDoku(iKlan, iKod, pTex); pSimgeli != nullptr)
+		pTex = pSimgeli->Get();
+
+	__Matrix44 mtx = m->mtx;
+	mtx *= *pJoint;
+	mtx *= chr.m_Matrix;
+
+	DWORD dwCull = 0, dwAlpha = 0, dwLight = 0;
+	d->GetRenderState(D3DRS_CULLMODE, &dwCull);
+	d->GetRenderState(D3DRS_ALPHABLENDENABLE, &dwAlpha);
+	d->GetRenderState(D3DRS_LIGHTING, &dwLight);
+	d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+	d->SetRenderState(D3DRS_LIGHTING, TRUE);
+	d->SetTransform(D3DTS_WORLD, mtx.toD3D());
+	d->SetMaterial(&m->mtl);
+	d->SetTexture(0, pTex);
+	d->SetTexture(1, nullptr);
+	d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+	d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	d->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+	d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	d->SetFVF(FVF_VNT1);
+	d->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, static_cast<UINT>(m->vtx.size()),
+		static_cast<UINT>(m->idx.size() / 3), m->idx.data(), D3DFMT_INDEX16, m->vtx.data(), sizeof(__VertexT1));
+	d->SetRenderState(D3DRS_CULLMODE, dwCull);
+	d->SetRenderState(D3DRS_ALPHABLENDENABLE, dwAlpha);
+	d->SetRenderState(D3DRS_LIGHTING, dwLight);
 }
 
 int MykoUnvanCiz(const std::string& szID, float fX, float fY)
@@ -662,9 +785,9 @@ CMykoPencere::~CMykoPencere()
 {
 	Release();
 	UnvanlariTemizle();
-	for (auto& [_, p] : s_PelerinPluglari)
+	for (auto& [_, p] : s_PelerinDokulari)
 		delete p;
-	s_PelerinPluglari.clear();
+	s_PelerinDokulari.clear();
 	MykoSimgeDokulariniSil();
 }
 

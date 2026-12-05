@@ -362,17 +362,19 @@ KALE_SEVIYE=30          Kuşatmaya girmek için seviye
 Pelerin (orijinal 1299 gibi):
   1) Knight Clerk > "Exchanging the cape key": Brain of Centaur + 10.000.000 coin, klan grade 3 ve ustu
      -> baslangic pelerini (siyah, desensiz). Brain of Centaur sadece bu ilk seferde gerekir.
-  2) Sarvice [Cape Merchant] (eski adi Sabice / Habice [Mantle]) > Cape: renk ve desen degistirme.
+  2) Sarvice [Cape Merchant] (eski adi Sabice / Habice [Mantle]) > Cape: renk ve desen (5 desen) degistirme.
      Yesil 100m (desenli 110m), Kirmizi 120m (130m), Mavi 110m (120m), Mor 100m (110m),
      Turuncu 120m (130m), Acik mavi 120m (130m), Siyah desenli 20m.
   3) Klan grade 4-5'e duserse pelerin gorunmez; 3 ve ustune cikinca kendiliginden gorunur.
+  Dosyalar orijinal client'tan: Item\cloak_<irk>.n3cplug, cloak_c_XX.dxt (renk), cloak_M_XX.dxt (desen),
+  cloak_basic.dxt (baslangic).
 PELERIN_GRADE=3               Pelerin icin en az klan grade (1 en iyi)
 PELERIN_ANAHTAR_FIYAT=10000000
 PELERIN_ANAHTAR_ESYA=910045000  Brain of Centaur
 PELERIN_ANAHTAR_ESYA_ADET=1
 PELERIN_SADECE_KNIGHTS=0      1 = sadece Knights (onayli) klanlar
-PELERIN_FIYAT_<kod>=...       Fiyat degistirmek icin. Kodlar: 2 yesil, 3 kirmizi, 4 mavi, 5 mor, 6 turuncu,
-                              7 acik mavi; 100 + renk = desenli (101 siyah desenli). Ornek: PELERIN_FIYAT_102=110000000
+PELERIN_FIYAT_<renk>=...      Desensiz fiyat. Renkler: 1 siyah, 2 acik mavi, 3 kirmizi, 4 mor, 5 yesil,
+                              7 mavi, 8 turuncu. PELERIN_FIYAT_<100 + renk> = desenli (or. PELERIN_FIYAT_105=110000000)
 SIMGE_FIYAT=1000000     Klan simgesi ucreti (Sarvice > Register Knights Symbol)
 SIMGE_ESYA=0            Simge icin gereken esya (0 = gerekmez)
 SIMGE_ESYA_ADET=1
@@ -381,7 +383,6 @@ SIMGE_SADECE_KNIGHTS=0
 KLAN_NPC_MESAFE=15      NPC'ye en cok kac metre uzaktan
   Simge: oyun klasorune simge.bmp (24/32 bit BMP, 32x32 iyi, mor 255,0,255 saydam) koy, "Yukle".
   Simgenin pelerindeki yeri: oyun Option.ini [MYKO_PELERIN] SimgeX=50 SimgeY=35 SimgeBoy=30 (yuzde).
-  Pelerin dosyalari: oyun Option.ini [MYKO_PELERIN] Model=Item\... ve Doku<kod>=Item\... ile degisir.
 ITTIFAK_EN_COK=4        Bir ittifakta en çok kaç klan
 
 DONUSUM_ACIK=1          Dönüşüm açık mı
