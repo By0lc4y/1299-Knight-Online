@@ -785,6 +785,14 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 			return false;
 		}
 	}
+	// myko: okcu Multiple Shot (x515) / Arrow Shower (x555): ayni skill ust uste 1 sn icinde kullanilamaz
+	// (Skill failed). Arada baska skill ciktiysa (kombo: A -> B -> A) bekleme yok.
+	if (MykoMeslek(pSkill) == 2 && (pSkill->dwID % 1000 == 515 || pSkill->dwID % 1000 == 555)
+		&& m_dwMykoSonCikan == pSkill->dwID && CN3Base::TimeGet() - m_fMykoSonCikanZaman < 1.0f)
+	{
+		m_pGameProcMain->MsgOutput("Skill failed", 0xffff4040);
+		return false;
+	}
 	// myko: yakin dovus kombo kurali
 	//  - skill animasyonu bitmeden yeni skill yok (R / W / S / yere sol tik animasyonu keser = kombo)
 	//  - kombo ile kesildiyse ve bir onceki yakin dovus skilinden bu skilin kombo suresi (normal 0.8 sn) gecmediyse:
@@ -1385,7 +1393,11 @@ void CMagicSkillMng::SetSkillCooldown(__TABLE_UPC_SKILL* pSkill)
 {
 	// myko: skill cikti. Sonraki skill icin gizli bekleme ve (yakin dovus skillinde) kombo animasyonu suresi.
 	if (MykoIsGatedSkill(pSkill))
-		m_fMykoSonSkill = CN3Base::TimeGet();
+	{
+		m_fMykoSonSkill       = CN3Base::TimeGet();
+		m_dwMykoSonCikan      = pSkill->dwID; // son cikan skill (okcu ayni skill kurali)
+		m_fMykoSonCikanZaman  = CN3Base::TimeGet();
+	}
 	else if (MykoMeslek(pSkill) == 2 && (pSkill->dwID % 1000 == 3 || pSkill->dwID % 1000 == 9))
 		s_fMykoSonR = CN3Base::TimeGet(); // R ile otomatik ok / mizrak atisi da duz vurus sayilir
 	// myko: skill editorundeki gorunmez bekleme (skille / meslege ozel). Buyulerde eski 0.3 sn beklemenin yerine gecer.

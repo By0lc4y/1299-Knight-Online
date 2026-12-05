@@ -100,6 +100,9 @@ public:
 	int m_iMykoTlBirakma = -1;
 	void MykoTlBasla(__TABLE_UPC_SKILL* pSkill);
 	void MykoTlTick();
+	// myko: okcu Multiple Shot (x515) / Arrow Shower (x555): ayni skill 1 sn icinde tekrar = Skill failed
+	uint32_t m_dwMykoSonCikan = 0;
+	float m_fMykoSonCikanZaman = -100.0f;
 	// skill sonrasi gorunmez bekleme (sn), ayarlanmamissa -1
 	static float MykoBeklemeSec(const __TABLE_UPC_SKILL* pSkill);
 	// animasyon hizi carpani (1 = normal), ayarlanmamissa 0 (hazirlama animasyonu hazirlama suresine yayilir)
