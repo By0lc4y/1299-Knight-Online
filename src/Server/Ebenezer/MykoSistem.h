@@ -40,6 +40,9 @@ bool OyuncuKomutu(EbenezerApp* main, CUser* user, std::string_view text);
 // WIZ_MYKO_PENCERE (istemciden)
 void PaketAl(EbenezerApp* main, CUser* user, char* pBuf);
 
+// Klan Gorevlisi (NPC_CLAN) tiklandi: Myko klan penceresi (pelerin, simge, eski NPC konusmasi)
+void KlanNpc(EbenezerApp* main, CUser* user, int16_t nid);
+
 // Oyuncu oyuna girdi: unvanlar, pelerinler, kiralik esya hatirlatmasi
 void OyunaGirdi(EbenezerApp* main, CUser* user);
 

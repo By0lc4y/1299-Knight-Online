@@ -15,8 +15,13 @@
 //     4 UNVAN    u16 n, n x (str2 ad, str2 unvan, u32 renk) (nickin ustunde: [Kral], [Kale Lordu])
 //     5 PELERIN  u16 n, n x (u16 klan, u16 pelerin)         (klan -> pelerin deseni 1..12)
 //     6 DONUSUM  u16 oyuncu, u16 resim (0 = bitti), u16 boy (%)
+//     7 SIMGE    u16 klan, u16 bayt (0 = simge yok), bayt x u8   (32x32 ARGB1555 klan simgesi)
 //   istemci -> sunucu
 //     1 TIK      u16 pencere, u32 dugme ya da satir id, str2 yazi kutusu
+//     2 SIMGE    u16 kenar (32), kenar*kenar x u16 ARGB1555   (Klan Gorevlisi > Klan simgesi > Yukle)
+//
+// Pelerin ve simge Klan Gorevlisi (NPC_CLAN) NPC'sinden alinir: NPC'ye tiklayinca once Myko klan
+// penceresi acilir, "Klan islemleri" eski NPC konusmasini acar.
 //
 // gameserver.ini [MYKO] ayarlari docs/GM_Komutlari.txt icinde yazili (KRAL_*, KIRA_*, KALE_*,
 // PELERIN_*, ITTIFAK_*, DONUSUM_*). Hicbiri yazilmasa da varsayilanlarla calisir.
@@ -45,6 +50,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <map>
 #include <mutex>
@@ -67,13 +73,18 @@ enum : uint8_t
 	P_BILGI   = 3,
 	P_UNVAN   = 4,
 	P_PELERIN = 5,
-	P_DONUSUM = 6
+	P_DONUSUM = 6,
+	P_SIMGE   = 7
 };
 
 enum : uint8_t
 {
-	P_TIK = 1
+	P_TIK          = 1,
+	P_SIMGE_YUKLE  = 2
 };
+
+constexpr int SIMGE_KENAR = 32;
+constexpr int SIMGE_BAYT  = SIMGE_KENAR * SIMGE_KENAR * 2;
 
 // ---- pencereler ----
 enum : uint16_t
@@ -97,6 +108,8 @@ enum : uint16_t
 	W_KLAN             = 60,
 	W_KLAN_PELERIN     = 61,
 	W_KLAN_DAVET       = 62,
+	W_KLAN_NPC         = 63,
+	W_KLAN_SIMGE       = 64, // istemci bu penceredeki 1. dugmede simge.bmp'yi yollar
 
 	W_DONUSUM          = 80
 };
@@ -149,6 +162,17 @@ struct Ayar
 	int KaleSeviye            = 30;
 
 	int PelerinFiyat          = 1000000;
+	int PelerinSayisi         = 12;        // istemcinin Item\cloak_c_* desen sayisi (en cok 50)
+	int PelerinEsya           = 910045000; // Brain of Centaur (0 = gerekmez)
+	int PelerinEsyaAdet       = 1;
+	int PelerinGrade          = 0;         // 0 = bakilmaz; 1..5: klan grade en az bu (1 en iyi)
+	bool PelerinSadeceKnights = false;     // true = sadece Knights (onayli) klanlar
+	int SimgeFiyat            = 1000000;
+	int SimgeEsya             = 0;
+	int SimgeEsyaAdet         = 1;
+	int SimgeGrade            = 0;
+	bool SimgeSadeceKnights   = false;
+	int NpcMesafe             = 15;
 	int IttifakEnCok          = 4;
 
 	bool DonusumAcik          = true;
@@ -600,13 +624,15 @@ void KaleKaydet()
 struct Klan
 {
 	int16_t Pelerin = 0;
-	int16_t Ittifak = 0; // lider klanin id'si (lider icin kendisi), 0 = ittifak yok
+	int16_t Ittifak = 0;  // lider klanin id'si (lider icin kendisi), 0 = ittifak yok
+	std::string Simge;    // SIMGE_BAYT bayt (ARGB1555), bos = yok
 };
 
 std::map<int16_t, Klan> s_klanlar;
 std::map<int16_t, std::pair<int16_t, int64_t>> s_davetler; // davet edilen klan -> (lider klan, zaman)
 
-constexpr int PELERIN_SAYISI = 12;
+constexpr int PELERIN_EN_COK = 50;
+constexpr int PELERIN_SAYISI = 12; // eski kodla cizilen desen adlari
 const char* const PELERIN_ADLARI[PELERIN_SAYISI + 1] = { "", "Kizil Ates", "Gece Mavisi", "Orman Yesili",
 	"Kraliyet Moru", "Kar Beyazi", "Kara Kan", "Gunes", "Deniz", "Altin Aslan", "Buz", "Gok Gurultusu",
 	"Gece Kuzgunu" };
@@ -620,6 +646,76 @@ void KlanKaydet(int16_t id)
 			 "CAST(? AS smallint); IF @@ROWCOUNT = 0 INSERT INTO MYKO_KLAN (IDNum, sPelerin, sIttifak) VALUES "
 			 "(CAST(? AS smallint), CAST(? AS smallint), CAST(? AS smallint))",
 		{ S(k.Pelerin), S(k.Ittifak), S(id), S(id), S(k.Pelerin), S(k.Ittifak) });
+}
+
+std::string PelerinAdi(int no)
+{
+	if (no <= 0)
+		return "yok";
+	if (no <= PELERIN_SAYISI)
+		return fmt::format("Pelerin {} ({})", no, PELERIN_ADLARI[no]);
+	return fmt::format("Pelerin {}", no);
+}
+
+std::string Hex(const std::string& b)
+{
+	static const char* H = "0123456789ABCDEF";
+	std::string s;
+	s.reserve(b.size() * 2);
+	for (unsigned char c : b)
+	{
+		s += H[c >> 4];
+		s += H[c & 15];
+	}
+	return s;
+}
+
+std::string HexCoz(const std::string& s)
+{
+	auto d = [](char c) -> int
+	{
+		if (c >= '0' && c <= '9')
+			return c - '0';
+		if (c >= 'A' && c <= 'F')
+			return c - 'A' + 10;
+		if (c >= 'a' && c <= 'f')
+			return c - 'a' + 10;
+		return 0;
+	};
+	std::string b;
+	for (size_t i = 0; i + 1 < s.size(); i += 2)
+		b += static_cast<char>((d(s[i]) << 4) | d(s[i + 1]));
+	return b;
+}
+
+void SimgeKaydet(int16_t id)
+{
+	if (!s_dbHazir || id <= 0)
+		return;
+	KlanKaydet(id);
+	const Klan& k = s_klanlar[id];
+	Calistir("UPDATE MYKO_KLAN SET strSimge = ? WHERE IDNum = CAST(? AS smallint)", { Hex(k.Simge), S(id) });
+}
+
+void SimgeGonder(EbenezerApp* main, CUser* tek, int16_t id)
+{
+	const Klan& k = s_klanlar[id];
+	const int n   = k.Simge.size() == SIMGE_BAYT ? SIMGE_BAYT : 0;
+	std::vector<char> buf(16 + n, 0);
+	int idx = 0;
+	SetByte(buf.data(), WIZ_MYKO_PENCERE, idx);
+	SetByte(buf.data(), P_SIMGE, idx);
+	SetShort(buf.data(), id, idx);
+	SetShort(buf.data(), n, idx);
+	if (n > 0)
+	{
+		memcpy(buf.data() + idx, k.Simge.data(), n);
+		idx += n;
+	}
+	if (tek != nullptr)
+		tek->Send(buf.data(), idx);
+	else
+		main->Send_All(buf.data(), idx);
 }
 
 int16_t EtkinPelerin(int16_t id)
@@ -1860,6 +1956,151 @@ void KlanUyelerineYaz(EbenezerApp* main, int16_t klan, const std::string& metin)
 			Yaz(u.get(), metin);
 }
 
+// ---- Klan Gorevlisi (NPC_CLAN) ----
+std::map<int, int16_t> s_klanNpc; // oyuncu soket -> son tiklanan klan NPC'si
+
+bool KlanNpcYakin(EbenezerApp* main, CUser* u)
+{
+	auto it = s_klanNpc.find(u->GetSocketID());
+	if (it == s_klanNpc.end())
+		return false;
+	CNpc* n = main->m_NpcMap.GetData(it->second);
+	if (n == nullptr || n->m_tNpcType != NPC_CLAN || n->m_sCurZone != u->m_pUserData->m_bZone)
+		return false;
+	return u->GetDistance2D(n->m_fCurX, n->m_fCurZ) <= static_cast<float>(s_ayar.NpcMesafe);
+}
+
+std::string EsyaAdi(int esya)
+{
+	if (esya == 910045000)
+		return "Brain of Centaur";
+	return fmt::format("esya {}", esya);
+}
+
+// Pelerin / simge sartlari. eksik bos donerse tamam.
+std::string SartEksik(EbenezerApp* main, CUser* u, int grade, bool knights, int esya, int adet, int fiyat)
+{
+	CKnights* pK = main->GetKnightsPtr(u->m_pUserData->m_bKnights);
+	if (pK == nullptr)
+		return "Bir klanin uyesi degilsin.";
+	if (!KlanLideri(u))
+		return "Bunu sadece klan lideri yapabilir.";
+	if (!KlanNpcYakin(main, u))
+		return "Klan Gorevlisi NPC'sinin yaninda olmalisin.";
+	if (knights && pK->m_byFlag < 2)
+		return "Klaninin Knights (onayli) olmasi gerekiyor.";
+	if (grade > 0 && (pK->m_byGrade == 0 || pK->m_byGrade > grade))
+		return fmt::format("Klan grade en az {} olmali (simdi {}).", grade, pK->m_byGrade);
+	if (esya > 0 && !u->CheckExistItem(esya, static_cast<int16_t>(adet)))
+		return fmt::format("Gerekli: {} x{}.", EsyaAdi(esya), adet);
+	if (fiyat > 0 && u->m_pUserData->m_iGold < fiyat)
+		return fmt::format("Gerekli: {} gold.", Para(fiyat));
+	return {};
+}
+
+bool SartOde(CUser* u, int esya, int adet, int fiyat)
+{
+	if (esya > 0 && !u->RobItem(esya, static_cast<int16_t>(adet)))
+		return false;
+	if (fiyat > 0 && !u->GoldLose(fiyat))
+		return false;
+	return true;
+}
+
+void SartSatirlari(Pencere& p, int grade, bool knights, int esya, int adet, int fiyat)
+{
+	if (esya > 0)
+		p.Satir_(0, static_cast<uint32_t>(esya), fmt::format("Gerekli: {} x{} (harcanir)", EsyaAdi(esya), adet),
+			C_ALTIN);
+	if (fiyat > 0)
+		p.Satir_(0, 0, fmt::format("Ucret: {} gold", Para(fiyat)), C_ALTIN);
+	if (grade > 0)
+		p.Satir_(0, 0, fmt::format("Klan grade en az {}", grade), C_SOLUK);
+	if (knights)
+		p.Satir_(0, 0, "Sadece Knights (onayli) klanlar", C_SOLUK);
+}
+
+void KlanNpcPenceresi(EbenezerApp* main, CUser* u)
+{
+	const int16_t id = u->m_pUserData->m_bKnights;
+	CKnights* pK     = id > 0 ? main->GetKnightsPtr(id) : nullptr;
+	Pencere p;
+	p.No     = W_KLAN_NPC;
+	p.Baslik = "Klan Gorevlisi";
+	if (pK == nullptr)
+		p.Metin = "Klan kurmak ya da bir klana katilmak icin 'Klan islemleri'.";
+	else
+	{
+		const Klan& k = s_klanlar[id];
+		p.Metin = fmt::format("Klan: {}\nPelerin: {}\nSimge: {}{}", pK->m_strName, PelerinAdi(EtkinPelerin(id)),
+			k.Simge.empty() ? "yok" : "var", KlanLideri(u) ? "" : "\n\nPelerin ve simgeyi klan lideri alir.");
+	}
+	p.Dugme_(1, "Klan islemleri");
+	if (pK != nullptr && KlanLideri(u))
+	{
+		p.Dugme_(2, "Pelerin al");
+		p.Dugme_(3, "Klan simgesi");
+	}
+	if (pK != nullptr)
+		p.Dugme_(4, "Klan / ittifak");
+	PencereGonder(u, p);
+}
+
+void PelerinListePenceresi(EbenezerApp* main, CUser* u)
+{
+	(void) main;
+	const Klan& k = s_klanlar[u->m_pUserData->m_bKnights];
+	Pencere p;
+	p.No     = W_KLAN_PELERIN;
+	p.Baslik = "Klan pelerini";
+	p.Metin  = "Klanin icin bir pelerin sec. Ittifak liderinin pelerini tum ittifakta gorunur.";
+	SartSatirlari(p, s_ayar.PelerinGrade, s_ayar.PelerinSadeceKnights, s_ayar.PelerinEsya, s_ayar.PelerinEsyaAdet,
+		s_ayar.PelerinFiyat);
+	for (int i = 1; i <= s_ayar.PelerinSayisi; i++)
+		p.Satir_(static_cast<uint32_t>(i), 0, PelerinAdi(i), i == k.Pelerin ? C_YESIL : C_YAZI);
+	p.Satir_(100 + PELERIN_EN_COK, 0, "Pelerini cikar", C_SOLUK);
+	p.Dugme_(GERI, "Geri");
+	PencereGonder(u, p);
+}
+
+void SimgePenceresi(EbenezerApp* main, CUser* u)
+{
+	(void) main;
+	const Klan& k = s_klanlar[u->m_pUserData->m_bKnights];
+	Pencere p;
+	p.No     = W_KLAN_SIMGE;
+	p.Baslik = "Klan simgesi";
+	p.Metin  = fmt::format("Simge pelerinin ustunde gorunur. Oyun klasorune (KnightOnLine.exe'nin yanina) "
+						   "simge.bmp koy: 24 ya da 32 bit BMP, en iyisi 32x32. Mor (255,0,255) renk saydam olur. "
+						   "Sonra 'Yukle'.\nSimdiki simge: {}",
+		 k.Simge.empty() ? "yok" : "var");
+	SartSatirlari(p, s_ayar.SimgeGrade, s_ayar.SimgeSadeceKnights, s_ayar.SimgeEsya, s_ayar.SimgeEsyaAdet,
+		s_ayar.SimgeFiyat);
+	p.Dugme_(1, "Yukle");
+	if (!k.Simge.empty())
+		p.Dugme_(2, "Simgeyi kaldir");
+	p.Dugme_(GERI, "Geri");
+	PencereGonder(u, p);
+}
+
+void SimgeAl(EbenezerApp* main, CUser* u, const std::string& veri)
+{
+	const std::string eksik = SartEksik(main, u, s_ayar.SimgeGrade, s_ayar.SimgeSadeceKnights, s_ayar.SimgeEsya,
+		s_ayar.SimgeEsyaAdet, s_ayar.SimgeFiyat);
+	if (!eksik.empty())
+		return Yaz(u, eksik);
+	if (veri.size() != SIMGE_BAYT)
+		return Yaz(u, "Simge okunamadi.");
+	if (!SartOde(u, s_ayar.SimgeEsya, s_ayar.SimgeEsyaAdet, s_ayar.SimgeFiyat))
+		return Yaz(u, "Odeme yapilamadi.");
+	const int16_t id     = u->m_pUserData->m_bKnights;
+	s_klanlar[id].Simge  = veri;
+	SimgeKaydet(id);
+	SimgeGonder(main, nullptr, id);
+	KlanUyelerineYaz(main, id, "Klaninin simgesi degisti.");
+	SimgePenceresi(main, u);
+}
+
 void KlanPenceresi(EbenezerApp* main, CUser* u)
 {
 	const int16_t id = u->m_pUserData->m_bKnights;
@@ -1873,8 +2114,8 @@ void KlanPenceresi(EbenezerApp* main, CUser* u)
 	p.Baslik = fmt::format("Klan: {}", pK->m_strName);
 
 	const int16_t etkin = EtkinPelerin(id);
-	std::string m = fmt::format("Pelerin: {}{}\n", etkin > 0 ? PELERIN_ADLARI[etkin] : "yok",
-		(etkin > 0 && etkin != k.Pelerin) ? " (ittifak lideri pelerini)" : "");
+	std::string m = fmt::format("Pelerin: {}{}\nSimge: {}\n", PelerinAdi(etkin),
+		(etkin > 0 && etkin != k.Pelerin) ? " (ittifak lideri pelerini)" : "", k.Simge.empty() ? "yok" : "var");
 
 	if (k.Ittifak > 0)
 	{
@@ -1894,7 +2135,9 @@ void KlanPenceresi(EbenezerApp* main, CUser* u)
 
 	if (KlanLideri(u))
 	{
-		p.Dugme_(1, "Pelerin sec");
+		m += "\nPelerin ve simge Klan Gorevlisi NPC'sinden alinir.\n";
+		if (KlanNpcYakin(main, u))
+			p.Dugme_(1, "Pelerin sec");
 		if (k.Ittifak == 0 || k.Ittifak == id)
 			p.Dugme_(2, "Ittifaka davet et");
 		if (k.Ittifak > 0 && k.Ittifak != id)
@@ -1920,25 +2163,61 @@ void KlanTik(EbenezerApp* main, CUser* u, uint16_t pencere, uint32_t dugme, cons
 {
 	const int16_t id = u->m_pUserData->m_bKnights;
 	CKnights* pK     = id > 0 ? main->GetKnightsPtr(id) : nullptr;
+	if (pencere == W_KLAN_NPC)
+	{
+		if (dugme == 1)
+		{
+			// eski NPC konusmasi (klan kurma / katilma)
+			auto it = s_klanNpc.find(u->GetSocketID());
+			if (it == s_klanNpc.end())
+				return;
+			char buf[8] {};
+			int i = 0;
+			SetShort(buf, it->second, i);
+			PencereKapat(u);
+			u->ClientEvent(buf);
+			return;
+		}
+		if (pK == nullptr)
+			return;
+		if (dugme == 4)
+			return KlanPenceresi(main, u);
+		if (!KlanLideri(u))
+			return;
+		if (dugme == 2)
+			return PelerinListePenceresi(main, u);
+		if (dugme == 3)
+			return SimgePenceresi(main, u);
+		return;
+	}
+
 	if (pK == nullptr || !KlanLideri(u))
 		return;
 	Klan& k = s_klanlar[id];
+
+	if (pencere == W_KLAN_SIMGE)
+	{
+		if (dugme == 2 && !k.Simge.empty())
+		{
+			if (!KlanNpcYakin(main, u))
+				return Yaz(u, "Klan Gorevlisi NPC'sinin yaninda olmalisin.");
+			k.Simge.clear();
+			SimgeKaydet(id);
+			SimgeGonder(main, nullptr, id);
+			return SimgePenceresi(main, u);
+		}
+		if (dugme == GERI)
+			return KlanNpcPenceresi(main, u);
+		return;
+	}
 
 	if (pencere == W_KLAN)
 	{
 		if (dugme == 1)
 		{
-			Pencere p;
-			p.No     = W_KLAN_PELERIN;
-			p.Baslik = "Klan pelerini";
-			p.Metin  = fmt::format("Klanin icin bir pelerin sec ({} gold, senin paranla). Ittifak liderinin pelerini "
-								   "tum ittifakta gorunur.",
-				 Para(s_ayar.PelerinFiyat));
-			for (int i = 1; i <= PELERIN_SAYISI; i++)
-				p.Satir_(static_cast<uint32_t>(i), 0, PELERIN_ADLARI[i], i == k.Pelerin ? C_YESIL : C_ALTIN);
-			p.Satir_(100, 0, "Pelerini cikar", C_SOLUK);
-			p.Dugme_(GERI, "Geri");
-			return PencereGonder(u, p);
+			if (!KlanNpcYakin(main, u))
+				return Yaz(u, "Pelerin Klan Gorevlisi NPC'sinden alinir.");
+			return PelerinListePenceresi(main, u);
 		}
 
 		if (dugme == 2)
@@ -2017,24 +2296,30 @@ void KlanTik(EbenezerApp* main, CUser* u, uint16_t pencere, uint32_t dugme, cons
 
 	if (pencere == W_KLAN_PELERIN)
 	{
-		if (dugme == 100)
+		if (dugme == GERI)
+			return KlanNpcYakin(main, u) ? KlanNpcPenceresi(main, u) : KlanPenceresi(main, u);
+		if (dugme == 100 + PELERIN_EN_COK)
 		{
 			k.Pelerin = 0;
 			KlanKaydet(id);
 			PelerinListesiGonder(main, nullptr);
-			return KlanPenceresi(main, u);
+			return PelerinListePenceresi(main, u);
 		}
-		if (dugme < 1 || dugme > PELERIN_SAYISI)
-			return KlanPenceresi(main, u);
+		if (dugme < 1 || static_cast<int>(dugme) > s_ayar.PelerinSayisi)
+			return;
 		if (static_cast<int>(dugme) == k.Pelerin)
 			return Yaz(u, "Bu pelerin zaten sizde.");
-		if (s_ayar.PelerinFiyat > 0 && !u->GoldLose(s_ayar.PelerinFiyat))
-			return Yaz(u, "Yeterli paran yok.");
+		const std::string eksik = SartEksik(main, u, s_ayar.PelerinGrade, s_ayar.PelerinSadeceKnights,
+			s_ayar.PelerinEsya, s_ayar.PelerinEsyaAdet, s_ayar.PelerinFiyat);
+		if (!eksik.empty())
+			return Yaz(u, eksik);
+		if (!SartOde(u, s_ayar.PelerinEsya, s_ayar.PelerinEsyaAdet, s_ayar.PelerinFiyat))
+			return Yaz(u, "Odeme yapilamadi.");
 		k.Pelerin = static_cast<int16_t>(dugme);
 		KlanKaydet(id);
 		PelerinListesiGonder(main, nullptr);
-		KlanUyelerineYaz(main, id, fmt::format("Klaninin yeni pelerini: {}", PELERIN_ADLARI[dugme]));
-		return KlanPenceresi(main, u);
+		KlanUyelerineYaz(main, id, fmt::format("Klaninin yeni pelerini: {}", PelerinAdi(dugme)));
+		return PelerinListePenceresi(main, u);
 	}
 
 	if (pencere == W_KLAN_DAVET)
@@ -2295,9 +2580,22 @@ CREATE TABLE dbo.MYKO_KLAN (
 		for (auto& r : Satirlar("SELECT IDNum, sPelerin, sIttifak FROM MYKO_KLAN", {}, 3))
 		{
 			Klan k;
-			k.Pelerin = static_cast<int16_t>(std::clamp<int64_t>(Sayi(r[1]), 0, PELERIN_SAYISI));
+			k.Pelerin = static_cast<int16_t>(std::clamp<int64_t>(Sayi(r[1]), 0, PELERIN_EN_COK));
 			k.Ittifak = static_cast<int16_t>(Sayi(r[2]));
 			s_klanlar[static_cast<int16_t>(Sayi(r[0]))] = k;
+		}
+
+		// klan simgesi (sonradan eklenen sutun)
+		if (Calistir("IF COL_LENGTH('dbo.MYKO_KLAN', 'strSimge') IS NULL ALTER TABLE dbo.MYKO_KLAN ADD strSimge "
+					 "varchar(4200) NULL",
+				{}))
+		{
+			for (auto& r : Satirlar("SELECT IDNum, ISNULL(strSimge, '') FROM MYKO_KLAN", {}, 2))
+			{
+				std::string b = HexCoz(r[1]);
+				if (b.size() == SIMGE_BAYT)
+					s_klanlar[static_cast<int16_t>(Sayi(r[0]))].Simge = b;
+			}
 		}
 	}
 
@@ -2341,6 +2639,17 @@ void LoadAyarlar(::CIni& ini)
 	a.KaleSeviye         = std::clamp(ini.GetInt("MYKO", "KALE_SEVIYE", 30), 1, 83);
 
 	a.PelerinFiyat       = std::clamp(ini.GetInt("MYKO", "PELERIN_FIYAT", 1000000), 0, 2000000000);
+	a.PelerinSayisi      = std::clamp(ini.GetInt("MYKO", "PELERIN_SAYISI", 12), 1, PELERIN_EN_COK);
+	a.PelerinEsya        = std::max(0, ini.GetInt("MYKO", "PELERIN_ESYA", 910045000));
+	a.PelerinEsyaAdet    = std::clamp(ini.GetInt("MYKO", "PELERIN_ESYA_ADET", 1), 1, 9999);
+	a.PelerinGrade       = std::clamp(ini.GetInt("MYKO", "PELERIN_GRADE", 0), 0, 5);
+	a.PelerinSadeceKnights = ini.GetInt("MYKO", "PELERIN_SADECE_KNIGHTS", 0) != 0;
+	a.SimgeFiyat         = std::clamp(ini.GetInt("MYKO", "SIMGE_FIYAT", 1000000), 0, 2000000000);
+	a.SimgeEsya          = std::max(0, ini.GetInt("MYKO", "SIMGE_ESYA", 0));
+	a.SimgeEsyaAdet      = std::clamp(ini.GetInt("MYKO", "SIMGE_ESYA_ADET", 1), 1, 9999);
+	a.SimgeGrade         = std::clamp(ini.GetInt("MYKO", "SIMGE_GRADE", 0), 0, 5);
+	a.SimgeSadeceKnights = ini.GetInt("MYKO", "SIMGE_SADECE_KNIGHTS", 0) != 0;
+	a.NpcMesafe          = std::clamp(ini.GetInt("MYKO", "KLAN_NPC_MESAFE", 15), 3, 100);
 	a.IttifakEnCok       = std::clamp(ini.GetInt("MYKO", "ITTIFAK_EN_COK", 4), 2, 10);
 
 	a.DonusumAcik        = ini.GetInt("MYKO", "DONUSUM_ACIK", 1) != 0;
@@ -2475,6 +2784,16 @@ bool OyuncuKomutu(EbenezerApp* main, CUser* u, std::string_view text)
 	return false;
 }
 
+void KlanNpc(EbenezerApp* main, CUser* u, int16_t nid)
+{
+	if (u == nullptr)
+		return;
+	std::lock_guard<std::recursive_mutex> lock(s_kilit);
+	s_klanNpc[u->GetSocketID()] = nid;
+	u->m_sEventNid              = nid;
+	KlanNpcPenceresi(main, u);
+}
+
 void PaketAl(EbenezerApp* main, CUser* u, char* pBuf)
 {
 	if (u == nullptr || u->GetState() != CONNECTION_STATE_GAMESTART)
@@ -2482,6 +2801,16 @@ void PaketAl(EbenezerApp* main, CUser* u, char* pBuf)
 
 	int index         = 0;
 	const uint8_t sub = GetByte(pBuf, index);
+	if (sub == P_SIMGE_YUKLE)
+	{
+		const int kenar = GetShort(pBuf, index);
+		if (kenar != SIMGE_KENAR)
+			return Yaz(u, "Simge 32x32 olmali.");
+		std::string veri(pBuf + index, SIMGE_BAYT);
+		std::lock_guard<std::recursive_mutex> lock(s_kilit);
+		SimgeAl(main, u, veri);
+		return;
+	}
 	if (sub != P_TIK)
 		return;
 
@@ -2505,7 +2834,7 @@ void PaketAl(EbenezerApp* main, CUser* u, char* pBuf)
 		KiraTik(main, u, pencere, dugme, girdi);
 	else if (pencere == W_KALE)
 		KaleTik(main, u, dugme);
-	else if (pencere >= W_KLAN && pencere <= W_KLAN_DAVET)
+	else if (pencere >= W_KLAN && pencere <= W_KLAN_SIMGE)
 		KlanTik(main, u, pencere, dugme, girdi);
 	else if (pencere == W_DONUSUM && s_ayar.DonusumAcik)
 		DonusumTik(u, dugme);
@@ -2518,6 +2847,9 @@ void OyunaGirdi(EbenezerApp* main, CUser* u)
 	std::lock_guard<std::recursive_mutex> lock(s_kilit);
 	UnvanGonder(main, u);
 	PelerinListesiGonder(main, u);
+	for (auto& [id, k] : s_klanlar)
+		if (!k.Simge.empty() && main->GetKnightsPtr(id) != nullptr)
+			SimgeGonder(main, u, id);
 
 	const int64_t t = Simdi();
 	for (auto& [id, k] : s_kiralar)

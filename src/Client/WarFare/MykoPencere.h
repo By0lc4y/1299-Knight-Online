@@ -127,5 +127,24 @@ int MykoPelerinNo(int iKnightsID);
 /// Pelerin desen dokusu (ilk istekte kodla uretilir).
 LPDIRECT3DTEXTURE9 MykoPelerinDoku(int iNo);
 
+class CN3CPlugBase;
+/// Oyuncunun kendi client verisindeki pelerin modeli (Item\cloak*.n3cplug + Item\cloak*.dxt desen).
+/// Dosyalar yoksa nullptr (o zaman kodla cizilen pelerin kullanilir).
+CN3CPlugBase* MykoPelerinModeli(int iNo);
+
+/// Pelerin modelini cizer; klanin simgesi varsa desenin ustune basilmis dokuyla.
+void MykoPelerinPlugCiz(CN3CPlugBase* pPlug, int iKlan, int iNo, const __Matrix44& mtxParent, const __Matrix44& mtxJoint);
+
+/// Klan simgesi basilmis pelerin dokusu (simge yoksa nullptr). Yer: Option.ini [MYKO_PELERIN] SimgeX/SimgeY/SimgeBoy (%).
+class CN3Texture;
+CN3Texture* MykoSimgeliDoku(int iKlan, int iNo, LPDIRECT3DTEXTURE9 pKaynak);
+
+/// Sunucudan gelen klan simgesi (32x32 ARGB1555, bos = kaldirildi)
+void MykoSimgeAyarla(int iKlan, const std::vector<uint16_t>& v);
+
+/// Oyun klasorundeki simge.bmp'yi okuyup sunucuya yollar (Klan simgesi > Yukle)
+void MykoSimgeYolla();
+void MykoSimgeDokulariniSil();
+
 /// Nickin ustune unvan yazar ([Karus Krali] ...). (fX, fY) nickin ortasi / ust kenari. Kullanilan yukseklik.
 int MykoUnvanCiz(const std::string& szID, float fX, float fY);
