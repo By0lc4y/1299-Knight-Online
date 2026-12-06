@@ -64,6 +64,7 @@ public:
 	// yakin dovus skilinden kombo suresi (normal 0.8 sn) gecmeden basilirsa animasyon 0.2 sn sonra kesilir, Skill failed.
 	bool m_bMykoComboOpen      = false;
 	float m_fMykoLastMelee     = -100.0f; // son yakin dovus skili (basarisiz deneme dahil) zamani
+	uint32_t m_dwMykoFailSkill = 0;       // okcu ayni-skill kilidi animasyonunun skili
 	float m_fMykoFailLeft      = 0.0f;    // basarisiz kombo animasyonunun kesilmesine kalan sure
 	float m_fMykoCagirIptal    = 0.0f;    // Summon Friend kendine: 0.5 sn sonra iptal + "Skill failed"
 	bool m_bMykoSkillAnim      = false; // myko: skill animasyonu (kombo / birakma) gercekten oynuyor, bitene kadar sonraki skill yok
