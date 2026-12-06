@@ -14,6 +14,9 @@
 #include "CountableItemEditDlg.h"
 #include "UIMsgBoxOkCancel.h"
 #include "UIWareHouseDlg.h"
+#include "UIChat.h"
+#include "UIMessageWnd.h"
+#include "UITargetBar.h"
 
 #include <N3Base/DFont.h>
 #include <N3Base/N3UITooltip.h>
@@ -44,6 +47,39 @@ CUIManager::~CUIManager()
 void CUIManager::Release()
 {
 	CN3UIBase::Release();
+}
+
+// myko: secili mob cubugu, chat ve Information pencereleri tiklamayi yutmasin. Fare bu pencerelerin
+// gercek bir kontrolunun (dugme, yazi kutusu, kaydirma cubugu) ustunde degilse tik oyuna (yurume / secme) gecer.
+static bool MykoKontrolUstunde(CN3UIBase* pUI, const POINT& pt)
+{
+	if (pUI == nullptr || !pUI->IsVisible())
+		return false;
+	for (CN3UIBase* pChild : pUI->GetChildren())
+	{
+		if (pChild == nullptr || !pChild->IsVisible())
+			continue;
+		const eUI_TYPE eTip = pChild->UIType();
+		if ((eTip == UI_TYPE_BUTTON || eTip == UI_TYPE_EDIT || eTip == UI_TYPE_SCROLLBAR || eTip == UI_TYPE_TRACKBAR)
+			&& pChild->IsIn(pt.x, pt.y))
+			return true;
+		if (MykoKontrolUstunde(pChild, pt))
+			return true;
+	}
+	return false;
+}
+
+static bool MykoGecirgenPencere(CN3UIBase* pChild, const POINT& pt)
+{
+	CGameProcMain* pMain = CGameProcedure::s_pProcMain;
+	if (pMain == nullptr || pChild == nullptr)
+		return false;
+	if (pChild != pMain->m_pUITargetBar && pChild != pMain->m_pUIChatDlg && pChild != pMain->m_pUIChatDlg2
+		&& pChild != pMain->m_pUIMsgDlg && pChild != pMain->m_pUIMsgDlg2)
+		return false;
+	if (pChild->GetState() == UI_STATE_COMMON_MOVE)
+		return false;
+	return !MykoKontrolUstunde(pChild, pt);
 }
 
 uint32_t CUIManager::MouseProc(uint32_t dwFlags, const POINT& ptCur, const POINT& ptOld)
@@ -106,6 +142,12 @@ uint32_t CUIManager::MouseProc(uint32_t dwFlags, const POINT& ptCur, const POINT
 					continue;
 				}
 			}
+		}
+
+		if (MykoGecirgenPencere(pChild, ptCur))
+		{
+			++itor;
+			continue;
 		}
 
 		if (pChild->m_pChildUI && pChild->m_pChildUI->IsVisible())

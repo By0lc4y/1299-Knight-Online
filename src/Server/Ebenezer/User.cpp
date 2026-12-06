@@ -2513,7 +2513,16 @@ void CUser::Regene(char* pBuf, int magicid)
 
 	pEvent = pMap->GetObjectEvent(m_pUserData->m_sBind);
 
-	if (magicid == 0)
+	float fMykoKoloniX = 0.0f, fMykoKoloniZ = 0.0f;
+	if (magicid == 0 && m_pUserData->m_bZone == ZONE_FRONTIER
+		&& GetFixedTownSpawn(m_pUserData->m_bZone, &fMykoKoloniX, &fMykoKoloniZ))
+	{
+		// Myko: Colony Zone olumde ulusa gore sabit dogma alani (+-5 m)
+		m_pUserData->m_curx = m_fWill_x = fMykoKoloniX;
+		m_pUserData->m_curz = m_fWill_z = fMykoKoloniZ;
+		m_pUserData->m_cury             = 0;
+	}
+	else if (magicid == 0)
 	{
 		// Bind Point
 		if (pEvent != nullptr && pEvent->byLife == 1)
@@ -9441,8 +9450,32 @@ void CUser::ReportBug(char* pBuf)
 	spdlog::info("User::ReportBug: [charId={} chatMsg={}]", m_pUserData->m_id, chatMsg);
 }
 
-bool CUser::GetFixedTownSpawn(int zoneId, float* x, float* z)
+bool CUser::GetFixedTownSpawn(int zoneId, float* x, float* z) const
 {
+	// Myko: Colony Zone - ulusa gore dogma noktasi, her yone 5 metre rastgele.
+	if (zoneId == ZONE_FRONTIER)
+	{
+		float fX = 0.0f, fZ = 0.0f;
+		if (m_pUserData->m_bNation == NATION_ELMORAD)
+		{
+			fX = KOLONI_HUMAN_X;
+			fZ = KOLONI_HUMAN_Z;
+		}
+		else if (m_pUserData->m_bNation == NATION_KARUS)
+		{
+			fX = KOLONI_KARUS_X;
+			fZ = KOLONI_KARUS_Z;
+		}
+		else
+		{
+			return false;
+		}
+
+		*x = fX + static_cast<float>(myrand(-500, 500)) / 100.0f;
+		*z = fZ + static_cast<float>(myrand(-500, 500)) / 100.0f;
+		return true;
+	}
+
 	// Myko: fixed arrival point in Moradon (no random spread), same for both nations.
 	if (zoneId == ZONE_MORADON)
 	{
