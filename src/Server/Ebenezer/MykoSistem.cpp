@@ -3034,6 +3034,34 @@ void NpcAdiDuzelt(char* ad, size_t boyut)
 	ad[n] = '\0';
 }
 
+void KlanSifirla(EbenezerApp* main, int16_t id)
+{
+	if (id <= 0)
+		return;
+	std::lock_guard<std::recursive_mutex> lock(s_kilit);
+	// klan bozuldu / ayni numarayla yeniden kuruldu: pelerin, anahtar (Brain of Centaur) ve simge sifirlanir
+	Klan& k   = s_klanlar[id];
+	const bool bVardi = k.Pelerin != 0 || k.Anahtar || !k.Simge.empty() || k.Ittifak != 0;
+	k.Pelerin = 0;
+	k.Anahtar = false;
+	k.Ittifak = 0;
+	k.Simge.clear();
+	for (auto& [diger, dk] : s_klanlar)
+	{
+		if (diger != id && dk.Ittifak == id)
+		{
+			dk.Ittifak = 0;
+			KlanKaydet(diger);
+		}
+	}
+	SimgeKaydet(id);
+	if (bVardi && main != nullptr)
+	{
+		SimgeGonder(main, nullptr, id);
+		PelerinListesiGonder(main, nullptr);
+	}
+}
+
 void KlanGradeDegisti(EbenezerApp* main)
 {
 	std::lock_guard<std::recursive_mutex> lock(s_kilit);

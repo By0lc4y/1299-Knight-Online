@@ -5383,7 +5383,7 @@ void CGameProcMain::StartAutoAttack(CPlayerBase* target)
 	s_pPlayer->RotateTo(target);
 
 	// myko: Moradon'da iki irk arasinda dusmanlik yok: R oyuncuya sadece doner, saldirmaz / yurumez
-	if (s_pPlayer->m_InfoExt.iZoneCur == ZONE_MORADON && target->PlayerType() == PLAYER_OTHER)
+	if (MykoSadeceDon(target))
 		return;
 
 	if (!s_pPlayer->IsHostileTarget(target))
@@ -8380,9 +8380,24 @@ bool CGameProcMain::OnMouseLDBtnPress(POINT /*ptCur*/, POINT /*ptPrev*/)
 	if (s_pUIMgr->m_bDoneSomething)
 		return false;
 
+	// myko: sadece ayni hedefe hizli iki tik R baslatir (yere tik + hedefe tik ya da ilk secim baslatmaz)
+	if (m_iMykoTikHedef[0] < 0 || m_iMykoTikHedef[0] != m_iMykoTikHedef[1])
+		return false;
+	m_iMykoTikHedef[0] = m_iMykoTikHedef[1] = -1;
+
 	TryStartAttack();
 
 	return true;
+}
+
+// myko: PvP alani disinda (ve Moradon'da) R / cift tik oyuncuya sadece doner, ona dogru yurumez / saldirmaz
+static bool MykoSadeceDon(CPlayerBase* pTarget)
+{
+	if (pTarget == nullptr || pTarget->PlayerType() != PLAYER_OTHER)
+		return false;
+	if (CGameBase::s_pPlayer->m_InfoExt.iZoneCur == ZONE_MORADON)
+		return true;
+	return !CGameBase::s_pPlayer->IsHostileTarget(pTarget);
 }
 
 bool CGameProcMain::TryStartAttack()
@@ -8392,6 +8407,12 @@ bool CGameProcMain::TryStartAttack()
 	{
 		s_pPlayer->m_iIDTarget = SKILLMAGIC_TARGET_UNKNOWN;
 		return false;
+	}
+
+	if (MykoSadeceDon(pTarget))
+	{
+		s_pPlayer->RotateTo(pTarget);
+		return true;
 	}
 
 	if (s_pEng->ViewPoint() == VP_THIRD_PERSON)
@@ -8448,6 +8469,8 @@ bool CGameProcMain::OnMouseLBtnPress(POINT ptCur, POINT /*ptPrev*/)
 	}
 
 	this->TargetSelect(iID, false);                                                                           // 타겟을 잡는다..
+	m_iMykoTikHedef[1] = m_iMykoTikHedef[0]; // myko: son iki sol tikin hedefi (cift tik ayni hedefe mi)
+	m_iMykoTikHedef[0] = pTarget != nullptr ? iID : -1;
 	if (nullptr == pTarget && !bFindCorpse)                                                                   // 타겟이 없으면..
 	{
 		if (s_pPlayer->m_bAttackContinous)                                                                    // 계속 공격하는 중이면..
@@ -8483,7 +8506,9 @@ bool CGameProcMain::OnMouseLBtnPress(POINT ptCur, POINT /*ptPrev*/)
 		{
 			if (s_pLocalInput->IsKeyDown(DIK_LCONTROL) || s_pLocalInput->IsKeyDown(DIK_RCONTROL))
 			{
-				if (s_pPlayer->IsAttackableTarget(pTarget, false))
+				if (MykoSadeceDon(pTarget))
+					s_pPlayer->RotateTo(pTarget);
+				else if (s_pPlayer->IsAttackableTarget(pTarget, false))
 				{
 					if (s_pPlayer->m_bTargetOrPosMove)
 						this->CommandMove(MD_STOP, true);
