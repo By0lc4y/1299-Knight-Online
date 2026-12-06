@@ -795,12 +795,29 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 			s_pPlayer->Action(PSA_BASIC, true);
 		}
 	}
-	// myko: kosarken skill: karakter durur.
+	// myko: animasyonu olmayan skill (iksir gibi degil, sinif skili; ornek Light Feet)
+	bool bMykoAnimYok = pSkill->iSelfAnimID1 <= 0;
+	if (bMykoAnimYok)
+	{
+		__TABLE_UPC_SKILL_TYPE_1* pT1 = m_pTbl_Type_1->Find(pSkill->dwID);
+		if (pT1 != nullptr && pT1->iNumCombo > 0)
+			bMykoAnimYok = false;
+	}
+	// myko: animasyonsuz sureli skill: sag usteki simgesi bitmeden tekrar kullanilamaz. Sadece "Skill failed" yazar.
+	if (bMykoAnimYok && MykoIsGatedSkill(pSkill) && m_pGameProcMain != nullptr
+		&& m_pGameProcMain->m_pUIStateBarAndMiniMap != nullptr
+		&& m_pGameProcMain->m_pUIStateBarAndMiniMap->MykoBuffVar(pSkill->dwID))
+	{
+		MykoKomboMesaj();
+		return false;
+	}
+	// myko: kosarken skill: karakter durur. (animasyonsuz skiller durmadan, kosarken direkt kullanilir)
 	//  - sol tus basili tutularak fareye yuruyorsa: durur, skill hareketi oynar ve iptal olur (sunucuya gitmez),
 	//    0.3 sn sonra fare yine takip edilir.
 	//  - degilse durur ve skill normal kullanilir.
 	const bool bMykoDuruyor = m_pGameProcMain != nullptr && CN3Base::TimeGet() < m_pGameProcMain->m_fMykoHareketBekle;
-	if (MykoIsGatedSkill(pSkill) && m_pGameProcMain != nullptr && (s_pPlayer->StateMove() != PSM_STOP || bMykoDuruyor))
+	if (!bMykoAnimYok && MykoIsGatedSkill(pSkill) && m_pGameProcMain != nullptr
+		&& (s_pPlayer->StateMove() != PSM_STOP || bMykoDuruyor))
 	{
 		if (m_pGameProcMain->m_bMykoBasiliYuruyor)
 		{
@@ -861,6 +878,12 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 			m_fMykoFailLeft   = 0.3f;
 			m_dwMykoFailSkill = pSkill->dwID;
 		}
+		// myko: Skill failed sonrasi baska skiller hic beklemeden kullanilabilir
+		m_fMykoBeklemeLeft = 0.0f;
+		m_fMykoSonSkill    = -100.0f;
+		m_fDelay           = 0.0f;
+		m_bMykoReleaseLock = false;
+		m_fMykoReleaseLeft = -1.0f;
 		m_pGameProcMain->MsgOutput("Skill failed", 0xffff4040);
 		return false;
 	}
