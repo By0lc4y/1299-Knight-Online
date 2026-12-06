@@ -2783,22 +2783,19 @@ void CUser::ZoneChange(int zone, float x, float z)
 	if (bMykoGm)
 	{
 	}
-	else if (zone == ZONE_FRONTIER || pMap->m_bType == 2)
+	else
 	{
-		// myko: Colony Zone gecis leveli (denge editoru, varsayilan 35)
-		const int iSeviye = zone == ZONE_FRONTIER ? static_cast<int>(MykoDenge::Al(MykoDenge::BOLGE_SEVIYE_KOLONI)) : 20;
+		// myko: gecis levelleri (denge editoru): Colony Zone 35, Lunar Valley (101) ve Moradon'dan
+		// Luferson / El Morad 15, diger savas bolgeleri eskisi gibi 20
+		int iSeviye = 0;
+		if (zone == ZONE_FRONTIER)
+			iSeviye = static_cast<int>(MykoDenge::Al(MykoDenge::BOLGE_SEVIYE_KOLONI));
+		else if (zone == ZONE_BATTLE
+				 || (m_pUserData->m_bZone == ZONE_MORADON && (zone == ZONE_KARUS || zone == ZONE_ELMORAD)))
+			iSeviye = static_cast<int>(MykoDenge::Al(MykoDenge::BOLGE_SEVIYE_MORADON));
+		else if (pMap->m_bType == 2)
+			iSeviye = 20;
 		if (m_pUserData->m_bLevel < iSeviye && m_pMain->m_byBattleOpen != SNOW_BATTLE)
-		{
-			SendGmFeedback(fmt::format("Bu bolgeye gecmek icin en az {} level olmalisin.", iSeviye));
-			return;
-		}
-	}
-	else if (m_pUserData->m_bZone == ZONE_MORADON
-			 && (zone == ZONE_KARUS || zone == ZONE_ELMORAD || zone == ZONE_ESLANT_KARUS || zone == ZONE_ESLANT_ELMORAD))
-	{
-		// myko: Moradon'dan Luferson / El Morad / Eslant gecis leveli (denge editoru, varsayilan 15)
-		const int iSeviye = static_cast<int>(MykoDenge::Al(MykoDenge::BOLGE_SEVIYE_MORADON));
-		if (m_pUserData->m_bLevel < iSeviye)
 		{
 			SendGmFeedback(fmt::format("Bu bolgeye gecmek icin en az {} level olmalisin.", iSeviye));
 			return;
