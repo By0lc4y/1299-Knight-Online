@@ -459,6 +459,8 @@ public:
 	void KickOut(char* pBuf);
 	void SetLogInInfoToDB(uint8_t bInit);
 	void BlinkTimeCheck(double currentTime);
+	void MykoKorumaBaslat();               // Myko: isinlanma sonrasi yari gorunmez koruma
+	bool m_bMykoKorumaDolumYok = false;    // koruma bitince can doldurulmasin (isinlanma)
 	void MarketBBSSellPostFilter();
 	void MarketBBSBuyPostFilter();
 	void MarketBBSMessage(char* pBuf);

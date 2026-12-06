@@ -707,6 +707,10 @@ void CAISocket::RecvNpcAttack(char* pBuf)
 			if (pUser == nullptr)
 				return;
 
+			// Myko: yari gorunmez korumadaki karaktere mob vuramaz
+			if (pUser->m_bAbnormalType == ABNORMAL_BLINKING)
+				return;
+
 			// sungyong 2002. 02.04
 			/*			if( sHP <= 0 && pUser->m_pUserData->m_sHp > 0 ) {
 				TRACE(_T("Npc Attack : id=%hs, result=%d, AI_HP=%d, GM_HP=%d\n"), pUser->m_pUserData->m_id, result, sHP, pUser->m_pUserData->m_sHp);
@@ -1323,6 +1327,10 @@ void CAISocket::RecvUserFail(char* pBuf)
 
 	auto pUser = _main->GetUserPtr(instanceId);
 	if (pUser == nullptr)
+		return;
+
+	// Myko: yari gorunmez korumadaki karakter olmez
+	if (pUser->m_bAbnormalType == ABNORMAL_BLINKING)
 		return;
 
 	// 여기에서 게임데이타의 정보를 AI서버에 보내보자...

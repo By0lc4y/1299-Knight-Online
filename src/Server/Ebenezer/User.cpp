@@ -2643,6 +2643,7 @@ void CUser::Regene(char* pBuf, int magicid)
 			return;
 
 		m_bAbnormalType   = ABNORMAL_BLINKING;
+		m_bMykoKorumaDolumYok = false;
 		m_bResHpType      = USER_STANDING;
 		m_fBlinkStartTime = TimeGet();
 		MSpChange(-m_iMaxMp);                                  // Empty out MP.
@@ -2656,6 +2657,7 @@ void CUser::Regene(char* pBuf, int magicid)
 	else
 	{
 		m_bAbnormalType   = ABNORMAL_BLINKING;
+		m_bMykoKorumaDolumYok = false;
 		m_fBlinkStartTime = TimeGet();
 		//
 		m_bResHpType      = USER_STANDING;
@@ -3010,6 +3012,11 @@ void CUser::Warp(float x, float z)
 	if (!pMap->IsValidPosition(x, z))
 		return;
 
+	// Myko: 10 m'den uzaga isinlanma (kapi, NPC, Gate, Summon, town) -> yari gorunmez koruma
+	const float fMykoDx    = x - m_pUserData->m_curx;
+	const float fMykoDz    = z - m_pUserData->m_curz;
+	const bool bMykoKoruma = (fMykoDx * fMykoDx + fMykoDz * fMykoDz) >= 100.0f;
+
 	SetByte(sendBuffer, WIZ_WARP, sendIndex);
 	SetShort(sendBuffer, static_cast<uint16_t>(x * 10.0f), sendIndex);
 	SetShort(sendBuffer, static_cast<uint16_t>(z * 10.0f), sendIndex);
@@ -3031,6 +3038,28 @@ void CUser::Warp(float x, float z)
 	UserInOut(USER_WARP);
 	m_pMain->RegionUserInOutForMe(this);
 	m_pMain->RegionNpcInfoForMe(this);
+
+	if (bMykoKoruma)
+		MykoKorumaBaslat();
+}
+
+void CUser::MykoKorumaBaslat()
+{
+	if (m_bResHpType == USER_DEAD || m_pUserData->m_sHp <= 0)
+		return;
+
+	// zaten koruma (olum sonrasi dogma) varsa sure bastan baslar, can dolumu korunur
+	if (m_bAbnormalType != ABNORMAL_BLINKING)
+		m_bMykoKorumaDolumYok = true;
+
+	m_bAbnormalType   = ABNORMAL_BLINKING;
+	m_fBlinkStartTime = TimeGet();
+
+	char sendBuffer[16] {};
+	int sendIndex = 0;
+	SetByte(sendBuffer, 3, sendIndex);
+	SetByte(sendBuffer, m_bAbnormalType, sendIndex);
+	StateChange(sendBuffer);
 }
 
 void CUser::SendTimeStatus()
@@ -4150,6 +4179,10 @@ void CUser::HpChange(int amount, int type, bool attack)
 {
 	char sendBuffer[256] {};
 	int sendIndex       = 0;
+
+	// Myko: yari gorunmez koruma (olum sonrasi dogma / isinlanma) suresince hicbir hasar islemez.
+	if (amount < 0 && m_bAbnormalType == ABNORMAL_BLINKING)
+		return;
 
 	m_pUserData->m_sHp += amount;
 	if (m_pUserData->m_sHp < 0)
@@ -11772,7 +11805,10 @@ void CUser::BlinkTimeCheck(double currentTime)
 
 		m_bAbnormalType   = ABNORMAL_NORMAL;
 
-		if (m_bRegeneType == REGENE_MAGIC)
+		// Myko: isinlanma korumasi bitince can doldurulmaz (sadece olum sonrasi dogmada dolar)
+		if (m_bMykoKorumaDolumYok)
+			m_bMykoKorumaDolumYok = false;
+		else if (m_bRegeneType == REGENE_MAGIC)
 			HpChange(m_iMaxHp / 2); // Refill HP.
 		else
 			HpChange(m_iMaxHp);
@@ -15060,6 +15096,9 @@ void CUser::RecvZoneChange(char* pBuf)
 		// UserInOut(USER_IN);
 		UserInOut(USER_REGENE);
 		m_bWarp = 0;
+
+		// Myko: baska haritaya isinlanan karakter yari gorunmez korumaya girer
+		MykoKorumaBaslat();
 
 		// Myko: zone degisiminde silinen scroll bufflari kalan sureleriyle geri gelir.
 		if (!m_vMykoTasinanBuff.empty())
