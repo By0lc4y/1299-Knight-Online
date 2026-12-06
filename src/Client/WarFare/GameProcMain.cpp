@@ -1294,6 +1294,8 @@ void CGameProcMain::ProcessLocalInput(uint32_t dwMouseFlags)
 	POINT ptPrev = s_pLocalInput->MouseGetPosOld();
 	POINT ptCur  = s_pLocalInput->MouseGetPos();
 
+	m_bMykoBasiliYuruyor = false; // OnMouseLbtnDown fareye yururse true yapar
+
 	OnMouseMove(ptCur, ptPrev);
 
 	//static POINT ptPrev_RB ={};
@@ -8440,6 +8442,17 @@ bool CGameProcMain::TryStartAttack()
 }
 
 // 왼쪽 클릭
+// myko: tiklanan yer noktasina dunya uzerinden yon (ekran yonu kamera acisinda sapiyordu)
+float CGameProcMain::MykoTiklananYon(const __Vector3& vNokta, float fEkranYon) const
+{
+	__Vector3 vDir = vNokta - s_pPlayer->Position();
+	vDir.y         = 0.0f;
+	if (vDir.Magnitude() < 0.05f)
+		return fEkranYon;
+	vDir.Normalize();
+	return ::_Yaw2D(vDir.x, vDir.z);
+}
+
 bool CGameProcMain::OnMouseLBtnPress(POINT ptCur, POINT /*ptPrev*/)
 {
 	if (s_pUIMgr->m_bDoneSomething)
@@ -8534,9 +8547,10 @@ bool CGameProcMain::OnMouseLBtnPress(POINT ptCur, POINT /*ptPrev*/)
 			// myko: yere sol tik da yakin dovus skill animasyonunu keser (kombo)
 			if (m_pMagicSkillMng != nullptr)
 				m_pMagicSkillMng->MykoComboCancel();
-			s_pPlayer->RotateTo(fYaw, true);
 			__Vector3 vMovePoint;
 			ACT_WORLD->PickWideWithTerrain(ptCur.x, ptCur.y, vMovePoint); // 지형을 찍어본다..
+			// myko: karakter nereye bakarsa baksin tiklanan noktaya direkt doner (ekran yonu yerine dunya yonu)
+			s_pPlayer->RotateTo(MykoTiklananYon(vMovePoint, fYaw), true);
 
 			float fDist = (vMovePoint - s_pPlayer->Position()).Magnitude();
 
@@ -8627,16 +8641,25 @@ bool CGameProcMain::OnMouseLbtnDown(POINT ptCur, POINT /*ptPrev*/)
 		__Vector3 vMovePoint;
 		float fNowTime = CN3Base::TimeGet();
 
+		// myko: basili tutarak yururken skill denendi -> karakter durdu, skill hareketi oynayip iptal oluyor.
+		// Bu kisa sure bitince fare yine takip edilir.
+		if (fNowTime < m_fMykoHareketBekle)
+		{
+			m_bMykoBasiliYuruyor = true;
+			return true;
+		}
+		if (fNowTime - m_fLBClickTime > 0.1f)
+			m_bMykoBasiliYuruyor = true;
+
 		if (fNowTime - m_fLBClickTime > 0.1f && s_pPlayer->m_bTargetOrPosMove)
 		{
 			if (s_pPlayer->m_bAttackContinous)
 				CommandToggleAttackContinous();
 
 			CommandSitDown(false, false); // 일단 일으켜 세운다..
-			s_pPlayer->RotateTo(fYaw, true);
-			CommandMove(MD_FORWARD, false);
-
 			ACT_WORLD->PickWideWithTerrain(ptCur.x, ptCur.y, vMovePoint); // 지형을 찍어본다..
+			s_pPlayer->RotateTo(MykoTiklananYon(vMovePoint, fYaw), true);
+			CommandMove(MD_FORWARD, false);
 
 			s_pPlayer->SetMoveTargetPos(vMovePoint);
 		}
@@ -8645,8 +8668,8 @@ bool CGameProcMain::OnMouseLbtnDown(POINT ptCur, POINT /*ptPrev*/)
 			if (s_pPlayer->m_bAttackContinous)
 				CommandToggleAttackContinous();
 
-			s_pPlayer->RotateTo(fYaw, true);
 			ACT_WORLD->PickWideWithTerrain(ptCur.x, ptCur.y, vMovePoint); // 지형을 찍어본다..
+			s_pPlayer->RotateTo(MykoTiklananYon(vMovePoint, fYaw), true);
 
 			float fDist = (vMovePoint - s_pPlayer->Position()).Magnitude();
 			if (fDist > 1.5f)

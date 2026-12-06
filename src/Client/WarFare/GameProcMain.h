@@ -109,6 +109,9 @@ public:
 	class CMykoPencere* m_pMykoPencere = nullptr;
 	std::string m_szMykoLastGmCmd; // son yazilan + komutu
 	bool m_bMykoFareBasili    = false; // OnMouseLbtnDown icinde: kombo iptali yapilmaz
+	bool m_bMykoBasiliYuruyor = false; // bu karede sol tus basili tutularak fareye yuruyor
+	float m_fMykoHareketBekle = 0.0f;  // bu zamana kadar basili sol tus yurutmez (skill iptal durusu)
+	float MykoTiklananYon(const __Vector3& vNokta, float fEkranYon) const;
 	bool m_bMykoTicaretReddet = false; // /forbidtrade: gelen ticaret isteklerini otomatik reddet
 	int m_iMykoGoz            = 0;     // Myko: Cat's Eyes (3) / Lupine Eyes (4) aktif
 	int m_iMykoGozMenzil      = 0;     // Myko: goz skilinin menzili (metre)

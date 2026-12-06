@@ -517,7 +517,7 @@ public:
 	void FriendReport(char* pBuf);
 	std::shared_ptr<CUser> GetItemRoutingUser(int itemid, int16_t itemcount);
 	bool GetStartPosition(int16_t* x, int16_t* z, int zoneId) const;
-	static bool GetFixedTownSpawn(int zoneId, float* x, float* z);
+	bool GetFixedTownSpawn(int zoneId, float* x, float* z) const;
 	// Myko: Summon Friend baska haritadan cagirinca Moradon sabit dogma noktasina degil, cagirana gitsin
 	bool m_bMykoSabitDogmaAtla = false;
 	bool MykoMoradonKoruma(const CUser* pHedef) const;
@@ -557,6 +557,11 @@ public:
 	// Myko: fixed Moradon spawn point (X, Z ground coordinates).
 	static constexpr float MORADON_SPAWN_X = 262.1f;
 	static constexpr float MORADON_SPAWN_Z = 300.1f;
+	// Myko: Colony Zone dogma merkezleri (oyun koordinati), her yone 5 m.
+	static constexpr float KOLONI_HUMAN_X  = 632.0f;
+	static constexpr float KOLONI_HUMAN_Z  = 912.0f;
+	static constexpr float KOLONI_KARUS_X  = 1366.0f;
+	static constexpr float KOLONI_KARUS_Z  = 1085.0f;
 	void Home();
 	void ReportBug(char* pBuf);
 	int GetEmptySlot(int itemid, int bCountable) const;

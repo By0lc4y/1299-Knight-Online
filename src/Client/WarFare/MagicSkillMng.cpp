@@ -773,6 +773,40 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 		m_pGameProcMain->m_pMykoPazar->KapatmaSor();
 		return false;
 	}
+	// myko: kosarken skill: karakter durur.
+	//  - sol tus basili tutularak fareye yuruyorsa: durur, skill hareketi oynar ve iptal olur (sunucuya gitmez),
+	//    0.3 sn sonra fare yine takip edilir.
+	//  - degilse durur ve skill normal kullanilir.
+	const bool bMykoDuruyor = m_pGameProcMain != nullptr && CN3Base::TimeGet() < m_pGameProcMain->m_fMykoHareketBekle;
+	if (MykoIsGatedSkill(pSkill) && m_pGameProcMain != nullptr && (s_pPlayer->StateMove() != PSM_STOP || bMykoDuruyor))
+	{
+		if (m_pGameProcMain->m_bMykoBasiliYuruyor)
+		{
+			if (bMykoDuruyor)
+				return false;
+			m_pGameProcMain->CommandMove(MD_STOP, true);
+			m_pGameProcMain->m_fMykoHareketBekle = CN3Base::TimeGet() + 0.3f;
+			if (!IsCasting() && s_pPlayer->m_dwMagicID == 0xffffffff)
+			{
+				int iAni = pSkill->iSelfAnimID1;
+				if (iAni <= 0)
+				{
+					__TABLE_UPC_SKILL_TYPE_1* pType1 = m_pTbl_Type_1->Find(pSkill->dwID);
+					if (pType1 != nullptr && pType1->iNumCombo > 0)
+						iAni = pType1->iAct[0];
+				}
+				if (iAni > 0)
+				{
+					s_pPlayer->AnimationClear();
+					s_pPlayer->AnimationAdd(static_cast<e_Ani>(iAni), true);
+					m_bMykoSkillAnim = false;
+					m_fMykoFailLeft  = 0.3f;
+				}
+			}
+			return false;
+		}
+		m_pGameProcMain->CommandMove(MD_STOP, true);
+	}
 	// myko: Cat's Eyes (x715) ile Lupine Eyes (x735) ayni anda kullanilamaz
 	if (MykoMeslek(pSkill) == 2 && (pSkill->dwID % 1000 == 715 || pSkill->dwID % 1000 == 735) && m_pGameProcMain != nullptr)
 	{

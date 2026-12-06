@@ -1700,6 +1700,79 @@ bool CUIMykoPelerinDukkan::Yukle()
 		delete pKopya;
 	}
 
+	// Myko: arka plan resminde eski 2 dugmenin yuvalari var; 3 dugme yayilinca arkada gorunuyordu.
+	// Dugme sirasinin arkasi seffaf: arka plan dugme bandinin ustu + alt kenar + sol / sag kenar olarak cizilir.
+	if (m_pBtnAl != nullptr)
+	{
+		auto ArkaPlanBul = [](CN3UIBase* pUI) -> CN3UIImage*
+		{
+			const RECT rp = pUI->GetRegion();
+			for (CN3UIBase* p : pUI->GetChildren())
+			{
+				if (p == nullptr || p->UIType() != UI_TYPE_IMAGE || !p->m_szID.empty())
+					continue;
+				const RECT r = p->GetRegion();
+				if (r.right - r.left >= (rp.right - rp.left) - 4 && r.bottom - r.top >= (rp.bottom - rp.top) - 4)
+					return static_cast<CN3UIImage*>(p);
+			}
+			return nullptr;
+		};
+
+		CN3UIImage* pArka = ArkaPlanBul(this);
+		if (pArka != nullptr)
+		{
+			const RECT ra          = pArka->GetRegion();
+			const __FLOAT_RECT uv  = *pArka->GetUVRect();
+			const RECT rb          = Bolge(m_pBtnAl);
+			const int iBantUst     = rb.top - 2;
+			const int iBantAlt     = rb.bottom + 2;
+			constexpr int KENAR    = 7;
+			const float fW         = static_cast<float>(ra.right - ra.left);
+			const float fH         = static_cast<float>(ra.bottom - ra.top);
+
+			auto Parca = [&](CN3UIImage* pImg, int l, int t, int r, int b)
+			{
+				if (pImg == nullptr || r <= l || b <= t)
+					return;
+				RECT rc = { l, t, r, b };
+				pImg->SetRegion(rc);
+				pImg->SetUVRect(uv.left + (uv.right - uv.left) * (l - ra.left) / fW,
+					uv.top + (uv.bottom - uv.top) * (t - ra.top) / fH,
+					uv.left + (uv.right - uv.left) * (r - ra.left) / fW,
+					uv.top + (uv.bottom - uv.top) * (b - ra.top) / fH);
+			};
+
+			// ust kisim: mevcut arka plan resmi kisaltilir
+			Parca(pArka, ra.left, ra.top, ra.right, iBantUst);
+
+			// alt kenar, sol ve sag kenar: ayni dosyadan arka plan resmi kopyalanir
+			struct ParcaTanim
+			{
+				int l, t, r, b;
+			};
+			const ParcaTanim parcalar[3] = {
+				{ ra.left, iBantAlt, ra.right, ra.bottom },
+				{ ra.left, iBantUst, ra.left + KENAR, iBantAlt },
+				{ ra.right - KENAR, iBantUst, ra.right, iBantAlt },
+			};
+			for (const ParcaTanim& pt : parcalar)
+			{
+				UifYaziTipi yazi;
+				auto* pKopya = new CN3UIBase();
+				if (pKopya->LoadFromFile(UIF_PELERIN))
+				{
+					CN3UIImage* pImg = ArkaPlanBul(pKopya);
+					if (pImg != nullptr)
+					{
+						pImg->SetParent(this);
+						Parca(pImg, pt.l, pt.t, pt.r, pt.b);
+					}
+				}
+				delete pKopya;
+			}
+		}
+	}
+
 	SetPosCenter();
 	SetVisibleWithNoSound(false);
 	SetStyle(UISTYLE_USER_MOVE_HIDE);
