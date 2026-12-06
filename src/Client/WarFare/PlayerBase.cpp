@@ -479,7 +479,14 @@ void CPlayerBase::RotateTo(float fYaw, bool bImmediately)
 
 	m_fYawToReach = fYaw;
 	if (bImmediately)
+	{
 		m_fYawCur = fYaw; // 바로 돌려야 하면..
+		// myko: donus ayni karede modele de uygulanir. Yoksa bu karedeki yurume (Direction = m_Chr.Rot)
+		// eski yone dogru yapiliyor, karakter once eski yone gidip sonra donuyordu.
+		__Quaternion qtRot;
+		qtRot.RotationAxis(0, 1, 0, m_fYawCur);
+		m_Chr.RotSet(qtRot);
+	}
 }
 
 void CPlayerBase::RotateTo(CPlayerBase* pOther)

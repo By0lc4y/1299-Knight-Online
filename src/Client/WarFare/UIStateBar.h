@@ -75,6 +75,15 @@ public:
 	uint32_t MouseProc(uint32_t dwFlags, const POINT& ptCur, const POINT& ptOld) override;
 
 	void AddMagic(__TABLE_UPC_SKILL* pSkill, float fDuration);
+	bool MykoBuffVar(uint32_t dwSkillID) const // myko: sag ustte bu skilin simgesi var mi
+	{
+		for (const __DurationMagicImg* p : m_pMagic)
+		{
+			if (p != nullptr && p->dwSkillID == dwSkillID)
+				return true;
+		}
+		return false;
+	}
 	void DelMagic(__TABLE_UPC_SKILL* pSkill);
 	void ClearMagic();
 	void TickMagicIcon();
