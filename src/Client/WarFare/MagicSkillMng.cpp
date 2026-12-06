@@ -815,11 +815,15 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 	//  - sol tus basili tutularak fareye yuruyorsa: durur, skill hareketi oynar ve iptal olur (sunucuya gitmez),
 	//    0.3 sn sonra fare yine takip edilir.
 	//  - degilse durur ve skill normal kullanilir.
-	const bool bMykoDuruyor = m_pGameProcMain != nullptr && CN3Base::TimeGet() < m_pGameProcMain->m_fMykoHareketBekle;
-	if (!bMykoAnimYok && MykoIsGatedSkill(pSkill) && m_pGameProcMain != nullptr
+	//  - sol tus basili durma/iptal kurali SADECE okcu Multiple Shot (x515) / Arrow Shower (x555) icindir.
+	//    Diger skiller sol tus basiliyken eski haliyle (dokunulmadan) calisir.
+	const bool bMykoOkcuKilit = MykoMeslek(pSkill) == 2 && (pSkill->dwID % 1000 == 515 || pSkill->dwID % 1000 == 555);
+	const bool bMykoBasili    = m_pGameProcMain != nullptr && m_pGameProcMain->m_bMykoBasiliYuruyor;
+	const bool bMykoDuruyor = bMykoOkcuKilit && m_pGameProcMain != nullptr && CN3Base::TimeGet() < m_pGameProcMain->m_fMykoHareketBekle;
+	if (!bMykoAnimYok && MykoIsGatedSkill(pSkill) && m_pGameProcMain != nullptr && (bMykoOkcuKilit || !bMykoBasili)
 		&& (s_pPlayer->StateMove() != PSM_STOP || bMykoDuruyor))
 	{
-		if (m_pGameProcMain->m_bMykoBasiliYuruyor)
+		if (bMykoOkcuKilit && bMykoBasili)
 		{
 			if (bMykoDuruyor)
 				return false;
