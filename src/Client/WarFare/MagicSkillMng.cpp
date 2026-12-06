@@ -773,6 +773,28 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 		m_pGameProcMain->m_pMykoPazar->KapatmaSor();
 		return false;
 	}
+	// myko: dusmana atilan skill (hedefli): hedef secili degilse ya da hedef olu / cani 0 ise skill hic baslamaz
+	// (animasyon yok, "Skill failed" yok, sunucuya gitmez).
+	if ((pSkill->iTarget == SKILLMAGIC_TARGET_ENEMY_ONLY || pSkill->iTarget == SKILLMAGIC_TARGET_NPC_ONLY)
+		&& m_pGameProcMain != nullptr)
+	{
+		CPlayerBase* pHedef = m_pGameProcMain->CharacterGetByID(iTargetID, false);
+		if (pHedef == nullptr || pHedef->IsDead() || (pHedef->m_InfoBase.iHPMax > 0 && pHedef->m_InfoBase.iHP <= 0))
+			return false;
+	}
+	// myko: okcu ayni-skill kilidinin kisa animasyonu sadece o skile aittir: baska bir skill kullanilinca
+	// o animasyon hemen temizlenir, yeni skill kendi animasyonuyla normal calisir.
+	if (m_fMykoFailLeft > 0.0f && m_dwMykoFailSkill != 0 && m_dwMykoFailSkill != pSkill->dwID)
+	{
+		m_fMykoFailLeft   = 0.0f;
+		m_dwMykoFailSkill = 0;
+		s_pPlayer->m_fMykoSkillAniHiz = 1.0f;
+		if (!s_pPlayer->IsDead() && s_pPlayer->m_dwMagicID == 0xffffffff)
+		{
+			s_pPlayer->AnimationClear();
+			s_pPlayer->Action(PSA_BASIC, true);
+		}
+	}
 	// myko: kosarken skill: karakter durur.
 	//  - sol tus basili tutularak fareye yuruyorsa: durur, skill hareketi oynar ve iptal olur (sunucuya gitmez),
 	//    0.3 sn sonra fare yine takip edilir.
@@ -799,8 +821,9 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 				{
 					s_pPlayer->AnimationClear();
 					s_pPlayer->AnimationAdd(static_cast<e_Ani>(iAni), true);
-					m_bMykoSkillAnim = false;
-					m_fMykoFailLeft  = 0.3f;
+					m_bMykoSkillAnim  = false;
+					m_fMykoFailLeft   = 0.3f;
+					m_dwMykoFailSkill = pSkill->dwID;
 				}
 			}
 			return false;
@@ -834,8 +857,9 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 				s_pPlayer->RotateTo(pTarget);
 			s_pPlayer->AnimationClear();
 			s_pPlayer->AnimationAdd(static_cast<e_Ani>(pSkill->iSelfAnimID1), true);
-			m_bMykoSkillAnim = false;
-			m_fMykoFailLeft  = 0.3f;
+			m_bMykoSkillAnim  = false;
+			m_fMykoFailLeft   = 0.3f;
+			m_dwMykoFailSkill = pSkill->dwID;
 		}
 		m_pGameProcMain->MsgOutput("Skill failed", 0xffff4040);
 		return false;
