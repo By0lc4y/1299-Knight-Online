@@ -12,6 +12,11 @@
 
 #include <atomic>
 
+namespace MykoBoss
+{
+struct Boss;
+}
+
 namespace AIServer
 {
 
@@ -117,11 +122,6 @@ class AIServerApp;
 	 ** Repent AI Server 작업시 참고 사항 **
 	1. MONSTER DB 쪽에 있는 변수들 전부 수정..
 */
-namespace MykoBoss
-{
-struct Boss;
-}
-
 class CNpc
 {
 public:
@@ -608,7 +608,7 @@ public:
 	void NpcHealing();
 	void NpcStanding();
 	void NpcBack();
-	void MykoBossNoktaSec(const MykoBoss::Boss& boss, int x, int z);
+	void MykoBossNoktaSec(const ::MykoBoss::Boss& boss, int x, int z);
 	bool SetLive();
 
 	bool IsInRange(int nX, int nZ);

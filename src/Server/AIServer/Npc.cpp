@@ -1067,7 +1067,7 @@ void CNpc::NpcBack()
 ///////////////////////////////////////////////////////////////////////
 // NPC 가 처음 생기거나 죽었다가 살아날 때의 처리
 //
-void CNpc::MykoBossNoktaSec(const MykoBoss::Boss& /*boss*/, int x, int z)
+void CNpc::MykoBossNoktaSec(const ::MykoBoss::Boss& /*boss*/, int x, int z)
 {
 	// dogma alani noktanin +-3 m'si, dolasma alani +-40 m
 	m_nInitMinX  = x - 3;
