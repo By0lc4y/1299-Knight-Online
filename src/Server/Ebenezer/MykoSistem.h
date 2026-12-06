@@ -59,6 +59,9 @@ void NpcAdiDuzelt(char* ad, size_t boyut);
 // Klan grade'leri guncellendi: grade 4-5 klanlarin pelerini gizlenir
 void KlanGradeDegisti(EbenezerApp* main);
 
+// Klan bozuldu ya da yeni kuruldu: pelerin, pelerin anahtari, simge ve ittifak sifirlanir
+void KlanSifirla(EbenezerApp* main, int16_t id);
+
 // Oyuncu oyuna girdi: unvanlar, pelerinler, kiralik esya hatirlatmasi
 void OyunaGirdi(EbenezerApp* main, CUser* user);
 

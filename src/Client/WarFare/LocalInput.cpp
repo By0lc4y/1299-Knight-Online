@@ -250,8 +250,12 @@ void CLocalInput::Tick()
 		{
 			static DWORD dwCLicked = 0;
 			if (timeGetTime() < dwCLicked + dwDblClk)
+			{
 				m_nMouseFlag |= MOUSE_LBDBLCLK;
-			dwCLicked = timeGetTime();
+				dwCLicked = 0; // myko: ucuncu tik yeni bir cift tik sayilmasin
+			}
+			else
+				dwCLicked = timeGetTime();
 		}
 
 		if (m_nMouseFlag & MOUSE_MBCLICKED) // 왼쪽 더블 클릭 감지

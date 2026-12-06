@@ -4,6 +4,7 @@
 #include "GameDefine.h"
 #include "EbenezerApp.h"
 #include "db_resources.h"
+#include "MykoSistem.h"
 
 #include <shared/DateTime.h>
 #include <shared/packets.h>
@@ -915,6 +916,7 @@ void CKnightsManager::RecvCreateKnights(CUser* pUser, const char* pBuf)
 	pKnights = new CKnights();
 	pKnights->InitializeValue();
 
+	MykoSistem::KlanSifirla(m_pMain, static_cast<int16_t>(knightsindex)); // myko: yeni klan sifirdan
 	pKnights->m_sIndex   = knightsindex;
 	pKnights->m_byFlag   = community;
 	pKnights->m_byNation = nation;
@@ -1245,6 +1247,9 @@ void CKnightsManager::RecvDestroyKnights(CUser* pUser, const char* pBuf)
 	}
 
 	flag = pKnights->m_byFlag;
+
+	// myko: bozulan klanin pelerini / anahtari / simgesi silinir (yeniden kurulursa sifirdan)
+	MykoSistem::KlanSifirla(m_pMain, static_cast<int16_t>(knightsindex));
 
 	// 클랜이나 기사단이 파괴된 메시지를 보내고 유저 데이타를 초기화
 	if (flag == CLAN_TYPE)

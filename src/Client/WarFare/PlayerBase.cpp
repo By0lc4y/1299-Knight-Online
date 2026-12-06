@@ -2829,7 +2829,7 @@ void CPlayerBase::MykoPelerinCiz(float fAlpha)
 {
 	if (m_ePlayerType != PLAYER_OTHER && m_ePlayerType != PLAYER_MYSELF)
 		return;
-	if (fAlpha < 0.5f || IsDead() || PSA_SITDOWN == m_eState)
+	if (fAlpha < 0.5f || IsDead()) // myko: otururken de pelerin gorunur
 		return;
 
 	// sunucu sadece grade 3 ve ustu klanlarin pelerinini yollar
@@ -2850,7 +2850,7 @@ void CPlayerBase::MykoPelerinCiz(float fAlpha)
 		fHedef = 0.45f;
 	else if (PSM_WALK_BACKWARD == m_eStateMove)
 		fHedef = 0.2f;
-	m_fMykoPelerinHiz += (fHedef - m_fMykoPelerinHiz) * std::min(1.0f, dt * 3.0f);
+	m_fMykoPelerinHiz += (fHedef - m_fMykoPelerinHiz) * std::min(1.0f, dt * 1.5f); // yumusak gecis
 	float fYawFark = m_fYawCur - m_fMykoPelerinYaw;
 	while (fYawFark > 3.14159f)
 		fYawFark -= 6.28318f;
@@ -2858,7 +2858,7 @@ void CPlayerBase::MykoPelerinCiz(float fAlpha)
 		fYawFark += 6.28318f;
 	m_fMykoPelerinYaw = m_fYawCur;
 	const float fDonusHedef = dt > 0.0f ? std::clamp(fYawFark / dt, -6.0f, 6.0f) : 0.0f;
-	m_fMykoPelerinDonus += (fDonusHedef - m_fMykoPelerinDonus) * std::min(1.0f, dt * 4.0f);
+	m_fMykoPelerinDonus += (fDonusHedef - m_fMykoPelerinDonus) * std::min(1.0f, dt * 1.0f);
 
 	::MykoPelerinCiz(static_cast<int>(m_InfoBase.eRace), m_InfoBase.iKnightsID, iKod, m_Chr, m_fMykoPelerinZaman,
 		m_fMykoPelerinHiz, m_fMykoPelerinDonus);

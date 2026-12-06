@@ -789,11 +789,12 @@ void MykoPelerinCiz(int iIrk, int iKlan, int iKod, CN3Chr& chr, float fZaman, fl
 		fBoy = std::max(fBoy, -v.y);
 	if (fBoy < 0.1f)
 		fBoy = 1.0f;
-	const float fGeri   = 0.06f + 0.55f * fHiz;          // kosuda geriye acilma
-	const float fKalk   = 0.30f * fHiz;                  // kosuda yukari kalkma
-	const float fDalga  = 0.025f + 0.06f * fHiz;         // dalga genligi
-	const float fFrekans = 2.2f + 5.0f * fHiz;
-	const float fYan    = std::clamp(-fDonus * 0.08f, -0.35f, 0.35f);
+	// myko: hafif ve yavas hareket (titremesin): kosuda biraz geriye acilir, durunca cok hafif salinir
+	const float fGeri   = 0.03f + 0.12f * fHiz;          // kosuda geriye acilma
+	const float fKalk   = 0.05f * fHiz;                  // kosuda yukari kalkma
+	const float fDalga  = 0.006f + 0.010f * fHiz;        // dalga genligi
+	const float fFrekans = 1.0f + 0.8f * fHiz;
+	const float fYan    = std::clamp(-fDonus * 0.02f, -0.06f, 0.06f);
 	for (auto& v : s_vtx)
 	{
 		const float t  = std::clamp((-v.y - 0.06f * fBoy) / (0.94f * fBoy), 0.0f, 1.0f); // 0 omuz, 1 etek
@@ -804,7 +805,7 @@ void MykoPelerinCiz(int iIrk, int iKlan, int iKod, CN3Chr& chr, float fZaman, fl
 		const float dalga = sinf(faz) * fDalga * fBoy * t;
 		v.z -= (fGeri * t2 + fKalk * 0.3f * t2) * fBoy + dalga;
 		v.y += fKalk * t2 * fBoy * 0.35f;
-		v.x += (fYan * t2 + sinf(fZaman * 1.7f + t * 2.0f) * 0.012f * t) * fBoy;
+		v.x += fYan * t2 * fBoy;
 	}
 
 	d->SetFVF(FVF_VNT1);
