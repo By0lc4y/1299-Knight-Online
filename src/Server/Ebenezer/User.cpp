@@ -2665,6 +2665,16 @@ void CUser::Regene(char* pBuf, int magicid)
 		m_bRegeneType = REGENE_NORMAL;
 	}
 
+	// Myko: Colony Zone'da yari gorunmez koruma hic yok
+	if (m_pUserData->m_bZone == ZONE_FRONTIER && m_bAbnormalType == ABNORMAL_BLINKING)
+	{
+		m_bAbnormalType   = ABNORMAL_NORMAL;
+		m_fBlinkStartTime = 0.0;
+		if (m_bRegeneType == REGENE_MAGIC)
+			HpChange(m_iMaxHp / 2);
+		m_bRegeneType = REGENE_NORMAL;
+	}
+
 	//	비러머글 클랜 소환!!!
 	m_fLastRegeneTime = TimeGet();
 	//
@@ -2770,6 +2780,8 @@ void CUser::ZoneChange(int zone, float x, float z)
 	// always lands on the fixed Moradon spawn point.
 	if (zone != m_pUserData->m_bZone && !m_bMykoSabitDogmaAtla)
 		GetFixedTownSpawn(zone, &x, &z);
+
+	m_iMykoOncekiZone = m_pUserData->m_bZone; // Myko: yari gorunmez koruma icin gelinen bolge
 
 	// Zone changes within the same zone should just warp instead.
 	// This eliminates a redundant full zone reload.
@@ -3012,11 +3024,6 @@ void CUser::Warp(float x, float z)
 	if (!pMap->IsValidPosition(x, z))
 		return;
 
-	// Myko: 10 m'den uzaga isinlanma (kapi, NPC, Gate, Summon, town) -> yari gorunmez koruma
-	const float fMykoDx    = x - m_pUserData->m_curx;
-	const float fMykoDz    = z - m_pUserData->m_curz;
-	const bool bMykoKoruma = (fMykoDx * fMykoDx + fMykoDz * fMykoDz) >= 100.0f;
-
 	SetByte(sendBuffer, WIZ_WARP, sendIndex);
 	SetShort(sendBuffer, static_cast<uint16_t>(x * 10.0f), sendIndex);
 	SetShort(sendBuffer, static_cast<uint16_t>(z * 10.0f), sendIndex);
@@ -3039,8 +3046,6 @@ void CUser::Warp(float x, float z)
 	m_pMain->RegionUserInOutForMe(this);
 	m_pMain->RegionNpcInfoForMe(this);
 
-	if (bMykoKoruma)
-		MykoKorumaBaslat();
 }
 
 void CUser::MykoKorumaBaslat()
@@ -6678,12 +6683,8 @@ void CUser::PartyRemove(int memberid)
 	}
 	else
 	{
-		// 리더가 탈퇴하면 파티 깨짐
-		if (pParty->userSocketIds[0] == memberid)
-		{
-			PartyDelete();
-			return;
-		}
+		// Myko: lider ayrilirsa parti dagilmaz, liderlik siradaki uyeye gecer (asagida).
+		// Geriye tek kisi kalirsa parti yine dagilir.
 	}
 
 	int count = 0;
@@ -6718,6 +6719,22 @@ void CUser::PartyRemove(int memberid)
 			pParty->bLevel[i]        = 0;
 			pParty->sClass[i]        = 0;
 			pUser->m_sPartyIndex     = -1;
+		}
+	}
+
+	// Myko: lider ayrildiysa siradaki uye lider (0. sira) olur. Istemcide de liste sirasi ayni: ilk uye lider.
+	if (pParty->userSocketIds[0] == -1)
+	{
+		for (int i = 1; i < MAX_PARTY_SIZE; i++)
+		{
+			if (pParty->userSocketIds[i] == -1)
+				continue;
+			std::swap(pParty->userSocketIds[0], pParty->userSocketIds[i]);
+			std::swap(pParty->sMaxHp[0], pParty->sMaxHp[i]);
+			std::swap(pParty->sHp[0], pParty->sHp[i]);
+			std::swap(pParty->bLevel[0], pParty->bLevel[i]);
+			std::swap(pParty->sClass[0], pParty->sClass[i]);
+			break;
 		}
 	}
 
@@ -15097,8 +15114,14 @@ void CUser::RecvZoneChange(char* pBuf)
 		UserInOut(USER_REGENE);
 		m_bWarp = 0;
 
-		// Myko: baska haritaya isinlanan karakter yari gorunmez korumaya girer
-		MykoKorumaBaslat();
+		// Myko: yari gorunmez koruma sadece El Morad / Luferson / Delos / Moradon arasi geciste
+		// (ayni harita icinde isinlanmada ve Colony Zone'da yok)
+		auto MykoKorumaBolgesi = [](int z)
+		{ return z == ZONE_KARUS || z == ZONE_ELMORAD || z == ZONE_MORADON || z == ZONE_DELOS; };
+		if (m_iMykoOncekiZone != m_pUserData->m_bZone && MykoKorumaBolgesi(m_iMykoOncekiZone)
+			&& MykoKorumaBolgesi(m_pUserData->m_bZone))
+			MykoKorumaBaslat();
+		m_iMykoOncekiZone = m_pUserData->m_bZone;
 
 		// Myko: zone degisiminde silinen scroll bufflari kalan sureleriyle geri gelir.
 		if (!m_vMykoTasinanBuff.empty())

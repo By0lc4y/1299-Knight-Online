@@ -1677,8 +1677,10 @@ bool CGameProcMain::MykoPartiXTikla(const POINT& pt)
 	CPlayerBase* pTarget = nullptr;
 	PartyOrForceConditionGet(bLider, bUye, iSira, pTarget);
 
-	const char* szSoru = (bLider && m_pUIPartyOrForce->MemberCount() >= 2)
-							 ? "Partiden ayrılmak istiyor musunuz? (Lider ayrılırsa parti dağılır.)"
+	const char* szSoru = (bLider && m_pUIPartyOrForce->MemberCount() >= 3)
+							 ? "Partiden ayrılmak istiyor musunuz? (Liderlik sıradaki üyeye geçer.)"
+						 : (bLider && m_pUIPartyOrForce->MemberCount() == 2)
+							 ? "Partiden ayrılmak istiyor musunuz? (Parti dağılır.)"
 							 : "Partiden ayrılmak istiyor musunuz?";
 	MessageBoxPost(Tr(szSoru), "", MB_YESNO, BEHAVIOR_MYKO_PARTI_AYRIL);
 	return true;
@@ -1697,7 +1699,7 @@ void CGameProcMain::MykoPartidenAyril()
 	uint8_t buf[8];
 	int i = 0;
 	CAPISocket::MP_AddByte(buf, i, WIZ_PARTY);
-	if (bLider || m_pUIPartyOrForce->MemberCount() <= 1)
+	if ((bLider && m_pUIPartyOrForce->MemberCount() < 3) || m_pUIPartyOrForce->MemberCount() <= 1)
 	{
 		CAPISocket::MP_AddByte(buf, i, N3_SP_PARTY_OR_FORCE_DESTROY);
 	}

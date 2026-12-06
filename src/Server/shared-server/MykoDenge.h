@@ -75,6 +75,21 @@ inline int OkElementKademe(int magicid, int* element = nullptr)
 	return kademe;
 }
 
+// Myko: ates / zehir oku sureli hasar suresi (sn). Eski varsayilan 4 -> 5 sn (kullanici istegi 06.12). 0 = kapali.
+inline int OkDotSure()
+{
+	int s = AlInt(OK_ELEMENT_SURE);
+	if (s == 4)
+		s = 5;
+	return s <= 0 ? 0 : (s > 30 ? 30 : s);
+}
+
+// Myko: skilin kendi sureli hasari yoksa saniyelik taban hasar = ilk vurusun %10'u
+inline int OkDotTaban(int ilkHasar)
+{
+	return ilkHasar > 0 ? (ilkHasar + 9) / 10 : 0;
+}
+
 // silahin ates / zehir hasarina gore saniyelik ek hasar (her 10 element hasari icin OK_ELEMENT_BONUS_n)
 inline int OkElementBonus(int kademe, int elementHasari)
 {

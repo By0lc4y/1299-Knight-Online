@@ -1,6 +1,7 @@
 ﻿#include "pch.h"
 #include "Npc.h"
 #include "NpcThread.h"
+#include "MykoBoss.h"
 #include "GameSocket.h"
 #include "AIServerApp.h"
 #include "Region.h"
@@ -1066,6 +1067,19 @@ void CNpc::NpcBack()
 ///////////////////////////////////////////////////////////////////////
 // NPC 가 처음 생기거나 죽었다가 살아날 때의 처리
 //
+void CNpc::MykoBossNoktaSec(const MykoBoss::Boss& /*boss*/, int x, int z)
+{
+	// dogma alani noktanin +-3 m'si, dolasma alani +-40 m
+	m_nInitMinX  = x - 3;
+	m_nInitMaxX  = x + 3;
+	m_nInitMinY  = z - 3;
+	m_nInitMaxY  = z + 3;
+	m_nLimitMinX = x - 40;
+	m_nLimitMaxX = x + 40;
+	m_nLimitMinZ = z - 40;
+	m_nLimitMaxZ = z + 40;
+}
+
 bool CNpc::SetLive()
 {
 	//TRACE(_T("**** Npc SetLive ***********\n"));
@@ -1131,6 +1145,13 @@ bool CNpc::SetLive()
 		int nRandom         = 0;
 		uint16_t retryCount = 0;
 		uint16_t maxRetry   = 500;
+
+		// Myko: Attila / Hyde / Antares her dogusta listedeki noktalardan birini rastgele secer
+		if (const MykoBoss::Boss* pBoss = MykoBoss::Bul(m_sCurZone, m_sSid))
+		{
+			const MykoBoss::Nokta nk = MykoBoss::RastgeleNokta(*pBoss);
+			MykoBossNoktaSec(*pBoss, nk.x, nk.z);
+		}
 
 		while (1)
 		{
