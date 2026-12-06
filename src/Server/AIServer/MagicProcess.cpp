@@ -1113,7 +1113,7 @@ int16_t CMagicProcess::GetWeatherDamage(int16_t damage, int16_t attribute)
 
 bool CMagicProcess::MykoOkDotEkle(CNpc* pNpc, int magicid, const model::MagicType3* pType, int dexpoint, int righthand_damage)
 {
-	const int sure = MykoDenge::AlInt(MykoDenge::OK_ELEMENT_SURE);
+	const int sure = MykoDenge::OkDotSure();
 	if (pNpc == nullptr || pType == nullptr || m_pSrcUser == nullptr || sure <= 0
 		|| MykoDenge::OkElementKademe(magicid) == 0)
 		return false;
@@ -1125,6 +1125,14 @@ bool CMagicProcess::MykoOkDotEkle(CNpc* pNpc, int magicid, const model::MagicTyp
 			pNpc->m_sNid + NPC_BAND, pType->TimeDamage, pType->Attribute, dexpoint, righthand_damage);
 		if (toplam < 0)
 			taban = -toplam / std::clamp(sure, 1, 30);
+	}
+	if (taban <= 0 && pType->FirstDamage < 0)
+	{
+		// Myko: ates oklarinin sureli hasari yok: her saniye ilk vurusun %10'u (silah bonusu ayrica eklenir)
+		const int ilk = GetMagicDamage(
+			pNpc->m_sNid + NPC_BAND, pType->FirstDamage, pType->Attribute, dexpoint, righthand_damage);
+		if (ilk < 0)
+			taban = MykoDenge::OkDotTaban(-ilk);
 	}
 	const int tik = std::clamp(taban + m_iMykoOkBonus, 0, 30000);
 	if (tik <= 0)

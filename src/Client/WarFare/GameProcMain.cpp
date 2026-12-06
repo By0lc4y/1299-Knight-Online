@@ -671,7 +671,7 @@ void CGameProcMain::Tick()
 
 	if (m_fMBRotateTime >= 0.0f && !s_pUIMgr->m_bDoneSomething)
 	{
-		float fRadian    = s_fSecPerFrm * __PI2;
+		float fRadian    = s_fSecPerFrm * (__PI / 0.3f); // Myko: tekerlek tiki: 180 derece saga, 0.3 sn
 		m_fMBRotateTime += fRadian;
 
 		if (m_fMBRotateTime > __PI)
@@ -1328,7 +1328,7 @@ void CGameProcMain::ProcessLocalInput(uint32_t dwMouseFlags)
 	if (dwMouseFlags & MOUSE_LBDBLCLK)
 		OnMouseLDBtnPress(ptCur, ptPrev);
 
-	if (dwMouseFlags & MOUSE_MBCLICKED)
+	if ((dwMouseFlags & MOUSE_MBCLICK) && m_fMBRotateTime < 0.0f) // Myko: basildigi anda
 		m_fMBRotateTime = 0.0f;
 
 	// Moves camera when mouse is on the borders of the screen. For both X & Y
@@ -1901,6 +1901,12 @@ void CGameProcMain::MsgSend_PartyOrForceLeave()
 		{
 			CAPISocket::MP_AddByte(byBuff, iOffset, N3_SP_PARTY_OR_FORCE_REMOVE);
 			CAPISocket::MP_AddShort(byBuff, iOffset, pTarget->IDNumber());
+		}
+		// Myko: lider kendini secip ayrilirsa (3+ kisi) parti dagilmaz, liderlik siradakine gecer
+		else if (iMemberIndex == 0 && m_pUIPartyOrForce->MemberCount() >= 3)
+		{
+			CAPISocket::MP_AddByte(byBuff, iOffset, N3_SP_PARTY_OR_FORCE_REMOVE);
+			CAPISocket::MP_AddShort(byBuff, iOffset, s_pPlayer->IDNumber());
 		}
 		// 타겟이 파티원이 아니면 파티 뽀개기..
 		else

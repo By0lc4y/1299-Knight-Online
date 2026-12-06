@@ -3,6 +3,7 @@
 #include "AIServerLogger.h"
 #include "GameSocket.h"
 #include "NpcThread.h"
+#include "MykoBoss.h"
 #include "Region.h"
 #include "RoomEvent.h"
 #include "ZoneEventThread.h"
@@ -711,6 +712,10 @@ bool AIServerApp::LoadNpcPosTable(std::vector<model::NpcPos*>& rows)
 
 	for (model::NpcPos* row : rows)
 	{
+		// Myko: Attila / Hyde / Antares (El Morad, Luferson): tek boss, sadece ilk satir yuklenir
+		if (MykoBoss::Bul(row->ZoneId, row->NpcId) != nullptr && row->TrapNumber != 1)
+			continue;
+
 		bool bMoveNext  = true;
 		int nPathSerial = 1;
 		int nNpcCount   = 0;
@@ -804,6 +809,14 @@ bool AIServerApp::LoadNpcPosTable(std::vector<model::NpcPos*>& rows)
 							fRandom_Z = (float) myrand(row->BottomZ, row->TopZ);
 					}
 
+					// Myko: boss -> listedeki noktalardan rastgele biri
+					if (const MykoBoss::Boss* pBoss = MykoBoss::Bul(row->ZoneId, row->NpcId))
+					{
+						const MykoBoss::Nokta n = MykoBoss::RastgeleNokta(*pBoss);
+						fRandom_X               = static_cast<float>(n.x);
+						fRandom_Z               = static_cast<float>(n.z);
+					}
+
 					pNpc->m_fCurX = fRandom_X;
 					pNpc->m_fCurY = 0;
 					pNpc->m_fCurZ = fRandom_Z;
@@ -894,6 +907,9 @@ bool AIServerApp::LoadNpcPosTable(std::vector<model::NpcPos*>& rows)
 						pNpc->m_nLimitMaxX = row->LimitMaxX;
 						pNpc->m_nLimitMaxZ = row->LimitMaxZ;
 					}
+
+					if (const MykoBoss::Boss* pBoss = MykoBoss::Bul(row->ZoneId, row->NpcId))
+						pNpc->MykoBossNoktaSec(*pBoss, static_cast<int>(pNpc->m_fCurX), static_cast<int>(pNpc->m_fCurZ));
 
 					pNpc->m_ZoneIndex = -1;
 

@@ -12,6 +12,11 @@
 
 #include <atomic>
 
+namespace MykoBoss
+{
+struct Boss;
+}
+
 namespace AIServer
 {
 
@@ -603,6 +608,7 @@ public:
 	void NpcHealing();
 	void NpcStanding();
 	void NpcBack();
+	void MykoBossNoktaSec(const ::MykoBoss::Boss& boss, int x, int z);
 	bool SetLive();
 
 	bool IsInRange(int nX, int nZ);

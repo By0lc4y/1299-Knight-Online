@@ -1467,7 +1467,7 @@ void CMagicProcess::ExecuteType3(int magicid, int sid, int tid, int data1, int /
 	int iMykoElement       = 0;
 	const int iMykoKademe  = MykoDenge::OkElementKademe(magicid, &iMykoElement);
 	const bool bMykoOkDot  = !bFlag && m_pSrcUser != nullptr && iMykoKademe > 0
-							&& MykoDenge::AlInt(MykoDenge::OK_ELEMENT_SURE) > 0;
+							&& MykoDenge::OkDotSure() > 0;
 
 	// THIS IS WHERE THE FUN STARTS!!!
 	for (int userId : casted_member)
@@ -1739,10 +1739,12 @@ void CMagicProcess::ExecuteType3(int magicid, int sid, int tid, int data1, int /
 
 		if (bMykoOkDot && pTUser->m_bResHpType != USER_DEAD)
 		{
-			const int sure = std::clamp(MykoDenge::AlInt(MykoDenge::OK_ELEMENT_SURE), 1, 30);
+			const int sure = std::clamp(MykoDenge::OkDotSure(), 1, 30);
 			int taban      = 0; // skilin kendi sureli hasari (zehir oklari) ayni toplamla bu sureye sigar
 			if (pType->TimeDamage < 0)
 				taban = -GetMagicDamage(sid, userId, pType->TimeDamage, pType->Attribute) / sure;
+			if (taban <= 0 && pType->FirstDamage < 0)
+				taban = MykoDenge::OkDotTaban(-GetMagicDamage(sid, userId, pType->FirstDamage, pType->Attribute));
 			const int tik = std::clamp(
 				std::max(0, taban)
 					+ MykoDenge::OkElementBonus(iMykoKademe, m_pSrcUser->MykoSilahElement(iMykoElement)),

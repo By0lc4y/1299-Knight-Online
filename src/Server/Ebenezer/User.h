@@ -461,6 +461,7 @@ public:
 	void BlinkTimeCheck(double currentTime);
 	void MykoKorumaBaslat();               // Myko: isinlanma sonrasi yari gorunmez koruma
 	bool m_bMykoKorumaDolumYok = false;    // koruma bitince can doldurulmasin (isinlanma)
+	int m_iMykoOncekiZone      = 0;        // zone degisiminden onceki bolge
 	void MarketBBSSellPostFilter();
 	void MarketBBSBuyPostFilter();
 	void MarketBBSMessage(char* pBuf);
