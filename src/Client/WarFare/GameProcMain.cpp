@@ -5368,6 +5368,8 @@ void CGameProcMain::CommandEnableAttackContinous(bool bEnable, CPlayerBase* pTar
 	}
 }
 
+static bool MykoSadeceDon(CPlayerBase* pTarget);
+
 void CGameProcMain::StartAutoAttack(CPlayerBase* target)
 {
 	// already auto-attacking
