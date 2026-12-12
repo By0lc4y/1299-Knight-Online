@@ -976,6 +976,7 @@ void CSubProcPerTrade::ReceiveMsgPerTradeOtherDecide()
 
 void CSubProcPerTrade::ReceiveMsgPerTradeDoneSuccessBegin(int iTotalGold)
 {
+	CGameProcedure::s_pProcMain->MykoParaMesaji(s_pPlayer->m_InfoExt.iGold, iTotalGold); // Myko
 	s_pPlayer->m_InfoExt.iGold = iTotalGold;
 	CGameProcedure::s_pProcMain->m_pUIInventory->GoldUpdate();
 }

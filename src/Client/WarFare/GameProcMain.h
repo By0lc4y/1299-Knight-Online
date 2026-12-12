@@ -308,6 +308,7 @@ public:
 	void CloseUIs();                            // 각종 상거래, 워프등등... UI 닫기..
 
 	void MsgOutput(const std::string& szMsg, D3DCOLOR crMsg);
+	void MykoParaMesaji(int iEski, int iYeni); // Myko: "Earned X coin" (mavi) / "Lost X coin" (kirmizi)
 
 	void InitZone(int iZone, const __Vector3& vPosPlayer);
 	void InitUI();

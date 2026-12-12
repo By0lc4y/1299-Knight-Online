@@ -199,6 +199,7 @@ void CItemRepairMgr::ReceiveResultFromServer(int iResult, int iUserGold)
 void CItemRepairMgr::UpdateUserTotalGold(int iGold)
 {
 	// 돈 업데이트..
+	CGameProcedure::s_pProcMain->MykoParaMesaji(s_pPlayer->m_InfoExt.iGold, iGold); // Myko
 	s_pPlayer->m_InfoExt.iGold = iGold;
 	CGameProcedure::s_pProcMain->m_pUIInventory->GoldUpdate();
 }
