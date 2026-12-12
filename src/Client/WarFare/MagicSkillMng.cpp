@@ -1624,9 +1624,13 @@ void CMagicSkillMng::StartSkillMagicAtPosPacket(__TABLE_UPC_SKILL* pSkill, const
 		int spart2                = pSkill->iSelfPart1 / 1000;
 		spart2                    = abs(spart2);
 
-		CGameProcedure::s_pFX->TriggerBundle(SourceID, spart1, pSkill->iSelfFX1, SourceID, spart1, -1);
-		if (spart2 != 0)
-			CGameProcedure::s_pFX->TriggerBundle(SourceID, spart2, pSkill->iSelfFX1, SourceID, spart2, -2);
+		// myko: Light Feet / Evade / Safety / Scaled Skin / Minor: ilk (hazirlama) efekti yok, sadece skill cikinca gelen 2. efekt
+		if (!MykoDurmazSkill(pSkill))
+		{
+			CGameProcedure::s_pFX->TriggerBundle(SourceID, spart1, pSkill->iSelfFX1, SourceID, spart1, -1);
+			if (spart2 != 0)
+				CGameProcedure::s_pFX->TriggerBundle(SourceID, spart2, pSkill->iSelfFX1, SourceID, spart2, -2);
+		}
 		// myko: bekleme suresi skill gercekten cikinca (Tick) baslar
 		return;
 	}
@@ -1736,9 +1740,13 @@ void CMagicSkillMng::StartSkillMagicAtTargetPacket(__TABLE_UPC_SKILL* pSkill, in
 		int spart2                = pSkill->iSelfPart1 / 1000;
 		spart2                    = abs(spart2);
 
-		CGameProcedure::s_pFX->TriggerBundle(SourceID, spart1, pSkill->iSelfFX1, SourceID, spart1, -1);
-		if (spart2 != 0)
-			CGameProcedure::s_pFX->TriggerBundle(SourceID, spart2, pSkill->iSelfFX1, SourceID, spart2, -2);
+		// myko: Light Feet / Evade / Safety / Scaled Skin / Minor: ilk (hazirlama) efekti yok, sadece skill cikinca gelen 2. efekt
+		if (!MykoDurmazSkill(pSkill))
+		{
+			CGameProcedure::s_pFX->TriggerBundle(SourceID, spart1, pSkill->iSelfFX1, SourceID, spart1, -1);
+			if (spart2 != 0)
+				CGameProcedure::s_pFX->TriggerBundle(SourceID, spart2, pSkill->iSelfFX1, SourceID, spart2, -2);
+		}
 		// myko: bekleme suresi skill gercekten cikinca (Tick) baslar
 		return;
 	}
