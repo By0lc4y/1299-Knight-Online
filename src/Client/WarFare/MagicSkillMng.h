@@ -193,6 +193,7 @@ public:
 	void SetSkillCooldown(__TABLE_UPC_SKILL* pSkill);
 	// myko: skill arasi bekleme. Otomatik ok / mizrak atisi (x003 / x009) ve sinif disi skiller (iksir vb.) haric.
 	static bool MykoIsGatedSkill(const __TABLE_UPC_SKILL* pSkill);
+	bool MykoAnimsiz(const __TABLE_UPC_SKILL* pSkill) const; // animasyonsuz (kombo da yok) skill
 	// yakin dovus (type 1) sinif skili: animasyon kilidi + kombo kurali bunlarda
 	static bool MykoIsMeleeSkill(const __TABLE_UPC_SKILL* pSkill);
 	// bu skilin kombo suresi (sn): skill editorunde skille ozel, yoksa 0.8
