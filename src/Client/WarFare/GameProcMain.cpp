@@ -309,6 +309,9 @@ void CGameProcMain::Init()
 	for (uint32_t resource = IDS_CMD_ROYALORDER; resource <= IDS_CMD_REWARD; resource++)
 		g_szCmdMsg[i++] = fmt::format_text_resource(resource);
 
+	// myko: ozel mesaj komutu /whisper yerine /pm.
+	g_szCmdMsg[CMD_WHISPER] = "pm";
+
 	s_SndMgr.ReleaseStreamObj(&s_pSnd_BGM);
 
 	if (m_pWarMessage != nullptr)
@@ -1093,6 +1096,11 @@ bool CGameProcMain::ProcessPacket(Packet& pkt)
 
 			this->MsgOutput(szID + " " + szMsg, 0xffffff00);
 			m_pUIChatDlg->ChangeChattingMode(eCM);
+
+			// myko: /pm veya H > PM ile nick secildiyse sohbet kutusunu PM modunda ac.
+			if (m_bMykoPmSohbetAc && eCM == N3_CHAT_PRIVATE)
+				m_pUIChatDlg->SetFocus();
+			m_bMykoPmSohbetAc = false;
 		}
 			return true;
 		case WIZ_CONCURRENTUSER:                     // 동시 접속자수 ...
@@ -5595,14 +5603,14 @@ bool CGameProcMain::CommandToggleLevelGuide()
 	return bNeedOpen;
 }
 
-bool CGameProcMain::OpenCmdEdit(const std::string& msg)
+bool CGameProcMain::OpenCmdEdit(const std::string& msg, const std::string& szCmd)
 {
 	bool bNeedOpen = !m_pUICmdEdit->IsVisible();
 
 	if (bNeedOpen)
 	{
 		s_pUIMgr->SetFocusedUI(m_pUICmdEdit);
-		m_pUICmdEdit->Open(msg);
+		m_pUICmdEdit->Open(msg, szCmd);
 	}
 
 	return bNeedOpen;
@@ -6658,6 +6666,8 @@ void CGameProcMain::ParseChattingCommand(const std::string& szCmd)
 	{
 		case CMD_WHISPER:
 		{
+			// myko: /pm nick -> hedef secilince sohbet kutusu PM modunda acilir.
+			m_bMykoPmSohbetAc = szCmds[1][0] != '\0';
 			this->MsgSend_ChatSelectTarget(szCmds[1]); // 일대일 채팅 상대 정하기.
 		}
 		break;

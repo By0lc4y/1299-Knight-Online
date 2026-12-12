@@ -52,6 +52,20 @@ bool CUICmdEdit::Load(File& file)
 
 bool CUICmdEdit::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 {
+	// myko: kutuda Enter da Tamam gibi calisir.
+	if ((dwMsg == UIMSG_BUTTON_CLICK && pSender == m_pBtn_Ok) || (dwMsg == UIMSG_EDIT_RETURN && pSender == m_pEdit_Box))
+	{
+		m_szArg1 = m_pEdit_Box->GetString();
+		SetVisible(false);
+		if (!m_szArg1.empty())
+		{
+			const std::string& szCmd = m_szCmd.empty() ? m_pText_Title->GetString() : m_szCmd;
+			std::string strTempCmd   = "/" + szCmd + " " + m_szArg1;
+			CGameProcedure::s_pProcMain->ParseChattingCommand(strTempCmd);
+		}
+		return true;
+	}
+
 	if (dwMsg == UIMSG_BUTTON_CLICK)
 	{
 		if (pSender == m_pBtn_Ok)
@@ -73,9 +87,11 @@ bool CUICmdEdit::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 	return true;
 }
 
-void CUICmdEdit::Open(const std::string& msg)
+void CUICmdEdit::Open(const std::string& msg, const std::string& szCmd)
 {
+	m_szCmd = szCmd;
 	m_pText_Title->SetString(msg);
+	m_pEdit_Box->SetString("");
 	m_pEdit_Box->SetFocus();
 	SetVisible(true);
 }

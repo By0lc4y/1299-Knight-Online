@@ -127,6 +127,7 @@ public:
 	void MykoPartiXCiz();
 	bool MykoPartiXTikla(const POINT& pt);
 	std::string m_szMykoGmPrefill; // J ile kutuya konan metin
+	bool m_bMykoPmSohbetAc = false; // /pm ile hedef secilince sohbet kutusunu ac
 	int m_iMykoGmFixFrames;        // J harfi kutuya dusmusse silmek icin
 	bool MykoDropPanelTargetOk() const;
 	void MykoToggleDropPanel();                                                 // can barindaki D dugmesi
@@ -284,7 +285,7 @@ public:
 	bool CommandToggleUIMiniMap();
 	bool CommandToggleCmdList();
 	bool CommandToggleLevelGuide();
-	bool OpenCmdEdit(const std::string& msg);
+	bool OpenCmdEdit(const std::string& msg, const std::string& szCmd = std::string());
 
 	void CommandMove(e_MoveDirection eMD, bool bStartOrEnd); // 움직이는 방향(전후진, 멈춤), 움직이기 시작하는가?
 

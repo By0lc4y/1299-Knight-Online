@@ -19,10 +19,11 @@ public:
 	CN3UIButton* m_pBtn_Cancel;
 	CN3UIEdit* m_pEdit_Box;
 	std::string m_szArg1;
+	std::string m_szCmd; // myko: calistirilacak komut (bos ise baslik)
 
 public:
 	void SetVisible(bool bVisible) override;
-	void Open(const std::string& msg);
+	void Open(const std::string& msg, const std::string& szCmd = std::string());
 
 	void Release() override;
 	bool Load(File& file) override;

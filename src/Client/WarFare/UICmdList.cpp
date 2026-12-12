@@ -433,7 +433,7 @@ bool CUICmdList::ExecuteCommand(int iCmdIndex)
 	int iRealCmdIndex = itr->second.Command + iCmdIndex;
 	if (iRealCmdIndex == CMD_WHISPER)
 	{
-		CGameProcedure::s_pProcMain->OpenCmdEdit(command);
+		CGameProcedure::s_pProcMain->OpenCmdEdit(command, "pm"); // myko: H > PM -> /pm nick
 		return true;
 	}
 

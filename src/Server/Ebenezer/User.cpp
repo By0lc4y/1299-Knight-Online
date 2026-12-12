@@ -11036,7 +11036,7 @@ void CUser::PartyBBSRegister(char* /*pBuf*/)
 	for (i = 0; i < socketCount; i++)
 	{
 		auto pUser = m_pMain->GetUserPtrUnchecked(i);
-		if (!MykoPartiIlanda(pUser, bTur))
+		if (!MykoPartiIlanda(pUser.get(), bTur))
 			continue;
 
 		if (pUser->_socketId == _socketId)
@@ -11116,7 +11116,7 @@ void CUser::PartyBBSNeeded(char* pBuf, uint8_t type)
 	for (i = 0; i < socketCount; i++)
 	{
 		auto pUser = m_pMain->GetUserPtrUnchecked(i);
-		if (!MykoPartiIlanda(pUser, bTur))
+		if (!MykoPartiIlanda(pUser.get(), bTur))
 			continue;
 
 		// myko: sayfa, listedeki siraya gore (soket numarasina gore degil)
