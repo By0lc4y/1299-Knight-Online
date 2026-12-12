@@ -1340,33 +1340,35 @@ void CMagicSkillMng::MykoInstantAnim(__TABLE_UPC_SKILL* pSkill)
 	m_bMykoReleaseGated = MykoIsGatedSkill(pSkill);
 }
 
+bool CMagicSkillMng::MykoDurmazSkill(const __TABLE_UPC_SKILL* pSkill)
+{
+	// myko: SADECE rogue Minor Healing (x705), Evade (x710), Light Feet (x725), Safety (x730), Scaled Skin (x760):
+	// animasyon yok, karakter asla durmaz (W/S, E, tiklanan yere yurume, sol tus basili). Diger skiller eski haliyle.
+	if (pSkill == nullptr || MykoMeslek(pSkill) != 2)
+		return false;
+	switch (pSkill->dwID % 1000)
+	{
+		case 705:
+		case 710:
+		case 725:
+		case 730:
+		case 760:
+			return true;
+		default:
+			return false;
+	}
+}
+
 bool CMagicSkillMng::MykoAnimsiz(const __TABLE_UPC_SKILL* pSkill) const
 {
 	if (pSkill == nullptr)
 		return false;
-	__TABLE_UPC_SKILL_TYPE_1* pT1 = m_pTbl_Type_1->Find(pSkill->dwID);
-	if (pT1 != nullptr && pT1->iNumCombo > 0)
-		return false;
-	if (pSkill->iSelfAnimID1 <= 0)
+	if (MykoDurmazSkill(pSkill))
 		return true;
-	// myko: rogue'un kendine / dosta attigi skiller (Light Feet, Evade, Safety, Scaled Skin, Minor Healing,
-	// Cat's / Lupine Eyes, Hide...) TBL'de animasyonu olsa da karakteri asla durdurmaz: W/S, E (otomatik kosu),
-	// sol tus basili ya da tiklanan noktaya yururken kullanilir, karakter yoluna devam eder.
-	if (MykoMeslek(pSkill) == 2)
-	{
-		switch (pSkill->iTarget)
-		{
-			case SKILLMAGIC_TARGET_SELF:
-			case SKILLMAGIC_TARGET_FRIEND_WITHME:
-			case SKILLMAGIC_TARGET_FRIEND_ONLY:
-			case SKILLMAGIC_TARGET_PARTY:
-			case SKILLMAGIC_TARGET_PARTY_ALL:
-				return true;
-			default:
-				break;
-		}
-	}
-	return false;
+	if (pSkill->iSelfAnimID1 > 0)
+		return false;
+	__TABLE_UPC_SKILL_TYPE_1* pT1 = m_pTbl_Type_1->Find(pSkill->dwID);
+	return pT1 == nullptr || pT1->iNumCombo <= 0;
 }
 
 bool CMagicSkillMng::MykoIsGatedSkill(const __TABLE_UPC_SKILL* pSkill)
@@ -1610,7 +1612,7 @@ void CMagicSkillMng::StartSkillMagicAtPosPacket(__TABLE_UPC_SKILL* pSkill, const
 		return;
 	int SourceID = s_pPlayer->IDNumber();
 
-	if (pSkill->iSelfAnimID1 < 0 || MykoAnimsiz(pSkill))
+	if (pSkill->iSelfAnimID1 < 0 || MykoDurmazSkill(pSkill))
 	{
 		m_dwCastingStateNonAction = 1;
 		m_fCastTimeNonAction      = (float) pSkill->iCastTime / 10.0f * MykoCastMul(pSkill);
@@ -1720,9 +1722,9 @@ void CMagicSkillMng::StartSkillMagicAtTargetPacket(__TABLE_UPC_SKILL* pSkill, in
 	if (pSkill == nullptr)
 		return;
 	int SourceID = s_pPlayer->IDNumber();
-	// myko: animasyonsuz skiller (Light Feet, Evade, Safety, Scaled Skin, Minor...) karakteri durdurmaz:
+	// myko: Light Feet, Evade, Safety, Scaled Skin, Minor Healing (sadece bu 5 skill) karakteri durdurmaz:
 	// hareket ederken (WASD ya da sol tus basili) arka planda hazirlanir ve cikar.
-	if (pSkill->iSelfAnimID1 < 0 || MykoAnimsiz(pSkill))
+	if (pSkill->iSelfAnimID1 < 0 || MykoDurmazSkill(pSkill))
 	{
 		m_dwCastingStateNonAction = 1;
 		m_fCastTimeNonAction      = (float) (pSkill->iCastTime) / 10.0f * MykoCastMul(pSkill);
