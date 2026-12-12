@@ -304,7 +304,8 @@ void CUIPartyBBS::MsgRecv_RefreshData(Packet& pkt)
 		int iNameLen = pkt.read<int16_t>();
 		pkt.readString(Info.szID, iNameLen);
 		Info.iLevel = pkt.read<uint8_t>();
-		Info.eClass = (e_Class) pkt.read<int16_t>();
+		Info.eClass  = (e_Class) pkt.read<int16_t>();
+		Info.iNation = pkt.read<uint8_t>();
 
 		if (iNameLen > 0)
 			Datas.push_back(Info);
@@ -373,6 +374,13 @@ void CUIPartyBBS::RefreshPage()
 		const __InfoPartyBBS& IPB = (*it);
 		CGameBase::GetTextByClass(IPB.eClass, szClass);
 		SetContentString(i, IPB.szID, IPB.iLevel, szClass);
+
+		// myko: nick rengi - kendi ulusum mavi, karsi ulus kirmizi (Moradon'da iki ulus ayni listede)
+		if (m_pText[m_iMode][i] != nullptr)
+		{
+			bool bBenim = (IPB.iNation == static_cast<int>(CGameBase::s_pPlayer->m_InfoBase.eNation));
+			m_pText[m_iMode][i]->SetColor(bBenim ? 0xff4080ff : 0xffff3030);
+		}
 		it++;
 	}
 }

@@ -10967,7 +10967,9 @@ bool CUser::MykoPartiIlanda(CUser* pUser, uint8_t bTur)
 	if (pUser->m_bNeedParty != 2)
 		return false;
 
-	if (pUser->m_pUserData->m_bNation != m_pUserData->m_bNation)
+	// myko: Moradon disinda sadece kendi ulusu; ikimiz de Moradon'daysak iki ulus ayni listede
+	if (pUser->m_pUserData->m_bNation != m_pUserData->m_bNation
+		&& !(m_pUserData->m_bZone == ZONE_MORADON && pUser->m_pUserData->m_bZone == ZONE_MORADON))
 		return false;
 
 	if (bTur == MykoParti::BBS_LEADER)
@@ -11129,6 +11131,7 @@ void CUser::PartyBBSNeeded(char* pBuf, uint8_t type)
 		SetString2(sendBuffer, pUser->m_pUserData->m_id, sendIndex);
 		SetByte(sendBuffer, pUser->m_pUserData->m_bLevel, sendIndex);
 		SetShort(sendBuffer, pUser->m_pUserData->m_sClass, sendIndex);
+		SetByte(sendBuffer, pUser->m_pUserData->m_bNation, sendIndex); // myko: nick rengi icin
 
 		++valid_counter;
 	}
@@ -11139,6 +11142,7 @@ void CUser::PartyBBSNeeded(char* pBuf, uint8_t type)
 		SetShort(sendBuffer, 0, sendIndex);
 		SetByte(sendBuffer, 0, sendIndex);
 		SetShort(sendBuffer, 0, sendIndex);
+		SetByte(sendBuffer, 0, sendIndex);
 	}
 
 	SetShort(sendBuffer, page_index, sendIndex);
