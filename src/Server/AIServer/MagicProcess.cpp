@@ -412,8 +412,11 @@ void CMagicProcess::ExecuteType3(int magicid, int tid, int data1, int data2, int
 			&& !MykoOkDotEkle(pNpc, magicid, pType, dexpoint, righthand_damage))
 			MykoZehirEkle(pNpc, pType, dexpoint, righthand_damage);
 	}
-	else if (pNpc->m_NpcState != NPC_DEAD && pNpc->m_iHP > 0)
-		MykoOkDotEkle(pNpc, magicid, pType, dexpoint, righthand_damage); // Myko: ates oklari (sureli hasari yok)
+
+	// Myko: ates oklari (Fire Arrow / Fire Shot / Explosive Shot) sureli degil (Duration 0): yukaridaki
+	// "else if" zincirine hic girmiyordu, sureli hasar eklenmiyordu. Simdi ilk vurustan sonra eklenir.
+	if (pType->Duration == 0 && pNpc->m_NpcState != NPC_DEAD && pNpc->m_iHP > 0)
+		MykoOkDotEkle(pNpc, magicid, pType, dexpoint, righthand_damage);
 
 	m_pSrcUser->SendMagicAttackResult(MAGIC_EFFECTING, magicid, tid, data1, result, data3, moral);
 }

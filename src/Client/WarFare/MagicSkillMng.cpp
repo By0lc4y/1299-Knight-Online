@@ -782,6 +782,14 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 		if (pHedef == nullptr || pHedef->IsDead() || (pHedef->m_InfoBase.iHPMax > 0 && pHedef->m_InfoBase.iHP <= 0))
 			return false;
 	}
+	// myko: Multiple Shot (x515) / Arrow Shower (x555): secili hedef saldirilamayan bir karakterse (PvP alani degil)
+	// hicbir sey olmaz: skill yok, animasyon yok, iptal yok, "Skill failed" yok.
+	if (MykoMeslek(pSkill) == 2 && (pSkill->dwID % 1000 == 515 || pSkill->dwID % 1000 == 555))
+	{
+		CPlayerOther* pKarakter = s_pOPMgr->UPCGetByID(iTargetID, false);
+		if (pKarakter != nullptr && !s_pPlayer->IsHostileTarget(pKarakter))
+			return false;
+	}
 	// myko: okcu ayni-skill kilidinin kisa animasyonu sadece o skile aittir: baska bir skill kullanilinca
 	// o animasyon hemen temizlenir, yeni skill kendi animasyonuyla normal calisir.
 	if (m_fMykoFailLeft > 0.0f && m_dwMykoFailSkill != 0 && m_dwMykoFailSkill != pSkill->dwID)

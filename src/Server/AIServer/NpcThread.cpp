@@ -75,6 +75,10 @@ void CNpcThread::thread_loop()
 				if (pNpc->m_Delay < 0)
 					pNpc->m_Delay = 0;
 
+				// Myko: okcu ates / zehir oku sureli hasari her saniye islensin (mobun beklemesi atlatmasin)
+				if (pNpc->m_NpcState != NPC_DEAD)
+					pNpc->DurationMagic_3(fTime2, true);
+
 				//적발견시... (2002. 04.23수정, 부하줄이기)
 				// Myko: Guard Tower bolgede kimse yurumese de menzilini saniyede bir tarar
 				bool bMykoKule = (pNpc->m_tNpcType == NPC_GUARD_TOWER || pNpc->m_tNpcType == NPC_GUARD_TOWER_NEW);

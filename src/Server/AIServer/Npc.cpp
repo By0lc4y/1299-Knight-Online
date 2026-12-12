@@ -7004,11 +7004,14 @@ void CNpc::ChangeMonsterInfo(int iChangeType)
 	Load(pNpcTable, false);
 }
 
-void CNpc::DurationMagic_3(double currentTime)
+void CNpc::DurationMagic_3(double currentTime, bool bMykoSadeceOk)
 {
 	for (int i = 0; i < MAX_MAGIC_TYPE3; i++)
 	{
 		if (m_MagicType3[i].byHPDuration == 0)
+			continue;
+		// Myko: okcu ates / zehir oku (tik 1 sn) mob beklemedeyken de islenir
+		if (bMykoSadeceOk && m_MagicType3[i].byMykoAdim != 1)
 			continue;
 
 		// 2초간격으로
