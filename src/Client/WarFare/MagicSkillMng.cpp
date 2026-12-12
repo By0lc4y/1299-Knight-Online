@@ -1342,10 +1342,31 @@ void CMagicSkillMng::MykoInstantAnim(__TABLE_UPC_SKILL* pSkill)
 
 bool CMagicSkillMng::MykoAnimsiz(const __TABLE_UPC_SKILL* pSkill) const
 {
-	if (pSkill == nullptr || pSkill->iSelfAnimID1 > 0)
+	if (pSkill == nullptr)
 		return false;
 	__TABLE_UPC_SKILL_TYPE_1* pT1 = m_pTbl_Type_1->Find(pSkill->dwID);
-	return pT1 == nullptr || pT1->iNumCombo <= 0;
+	if (pT1 != nullptr && pT1->iNumCombo > 0)
+		return false;
+	if (pSkill->iSelfAnimID1 <= 0)
+		return true;
+	// myko: rogue'un kendine / dosta attigi skiller (Light Feet, Evade, Safety, Scaled Skin, Minor Healing,
+	// Cat's / Lupine Eyes, Hide...) TBL'de animasyonu olsa da karakteri asla durdurmaz: W/S, E (otomatik kosu),
+	// sol tus basili ya da tiklanan noktaya yururken kullanilir, karakter yoluna devam eder.
+	if (MykoMeslek(pSkill) == 2)
+	{
+		switch (pSkill->iTarget)
+		{
+			case SKILLMAGIC_TARGET_SELF:
+			case SKILLMAGIC_TARGET_FRIEND_WITHME:
+			case SKILLMAGIC_TARGET_FRIEND_ONLY:
+			case SKILLMAGIC_TARGET_PARTY:
+			case SKILLMAGIC_TARGET_PARTY_ALL:
+				return true;
+			default:
+				break;
+		}
+	}
+	return false;
 }
 
 bool CMagicSkillMng::MykoIsGatedSkill(const __TABLE_UPC_SKILL* pSkill)
