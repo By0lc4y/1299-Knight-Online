@@ -7,6 +7,9 @@
 #include "GameProcMain.h"
 #include "PacketDef.h"
 #include "PlayerMySelf.h"
+#include "PlayerOther.h"
+#include "PlayerOtherMgr.h"
+#include "UIHotKeyDlg.h"
 #include "UIChat.h"
 #include "UIManager.h"
 #include "ClientResourceFormatter.h"
@@ -15,6 +18,7 @@
 #include <N3Base/N3Base.h>
 #include <N3Base/N3UIDef.h>
 #include <N3Base/N3UIEdit.h>
+#include <N3Base/N3UIImage.h>
 #include <N3Base/N3UIScrollBar.h>
 #include <N3Base/N3UIString.h>
 
@@ -31,9 +35,58 @@ constexpr size_t AZAMI_SATIR                = 200;
 constexpr D3DCOLOR RENK_GELEN               = 0xffffffff; // karsi tarafin mesaji
 constexpr D3DCOLOR RENK_GIDEN               = 0xffd2d2d2; // kendi mesajimiz
 constexpr D3DCOLOR RENK_BILGI               = 0xffffff00;
-constexpr D3DCOLOR RENK_YANIP_MAVI          = 0xff3c8cff; // okunmamis: mavi yanip soner
-constexpr D3DCOLOR RENK_YANIP_ACIK          = 0xffd8e8ff;
-constexpr D3DCOLOR RENK_SOLUK               = 0xff8c96a8; // okundu: soluk
+constexpr D3DCOLOR RENK_YANIP_MAVI          = 0xff3c8cff; // okunmamis: kutucuk mavi yanip soner
+constexpr D3DCOLOR RENK_YANIP_ACIK          = 0xffffffff;
+constexpr D3DCOLOR RENK_KUTU_SOLUK          = 0xff8c8c8c; // okundu / kucultuldu: sonuk kutucuk
+constexpr D3DCOLOR RENK_SOLUK               = 0xffb4bccc; // sonuk kutucuktaki nick
+constexpr float BUYUTME                     = 1.2f;       // pencere ve cubuk biraz buyuk
+constexpr float NICK_YAZI_BUYUTME           = 1.3f;       // nick kalin ve buyuk
+
+// Dosyadaki boyutlari buyut (kok 0,0'da iken). Dugme ve trackbar kendi resimlerini SetRegion ile yerlestirir.
+void Olcekle(CN3UIBase* p, float k)
+{
+	for (CN3UIBase* c : p->GetChildren())
+	{
+		if (c == nullptr)
+			continue;
+		const RECT rc = c->GetRegion();
+		const RECT yeni { static_cast<LONG>(std::lround(rc.left * k)), static_cast<LONG>(std::lround(rc.top * k)),
+			static_cast<LONG>(std::lround(rc.right * k)), static_cast<LONG>(std::lround(rc.bottom * k)) };
+		c->SetRegion(yeni);
+		if (c->UIType() != UI_TYPE_BUTTON && c->UIType() != UI_TYPE_TRACKBAR)
+			Olcekle(c, k);
+	}
+}
+
+void KokOlcekle(CN3UIBase* p, float k)
+{
+	const RECT rc = p->GetRegion();
+	p->SetPos(0, 0);
+	Olcekle(p, k);
+	const RECT yeni { 0, 0, static_cast<LONG>(std::lround((rc.right - rc.left) * k)),
+		static_cast<LONG>(std::lround((rc.bottom - rc.top) * k)) };
+	p->SetRegion(yeni);
+}
+
+void KalinBuyukYazi(CN3UIString* p)
+{
+	if (p == nullptr || p->GetFontName().empty())
+		return;
+	const uint32_t dwBoy = static_cast<uint32_t>(std::lround(p->GetFontHeight() * NICK_YAZI_BUYUTME));
+	p->SetFont(p->GetFontName(), dwBoy, TRUE, FALSE);
+}
+
+void ResimleriBoya(CN3UIBase* p, D3DCOLOR cr)
+{
+	for (CN3UIBase* c : p->GetChildren())
+	{
+		if (c == nullptr)
+			continue;
+		if (c->UIType() == UI_TYPE_IMAGE)
+			static_cast<CN3UIImage*>(c)->SetColor(cr);
+		ResimleriBoya(c, cr);
+	}
+}
 
 // arayuz yazilari oyunun geri kalani gibi mob isimlerindeki yazi tipiyle
 struct UifYaziTipi
@@ -108,9 +161,13 @@ bool CUIMykoPmAcik::Yukle(const std::string& szDosya)
 	m_pBtnKucult = GetChildByID("btn_hide");
 	m_pBtnKapat  = GetChildByID("btn_close");
 	m_pBtnYaz    = GetChildByID("btn_chat");
+	m_pBtnBaslik = GetChildByID("btn_bar");
 
 	if (m_pTxtYazi == nullptr || m_pEdit == nullptr)
 		return false;
+
+	KokOlcekle(this, BUYUTME);
+	KalinBuyukYazi(m_pTxtNick);
 
 	m_pEdit->SetMaxString(128);
 	m_rcYazi = m_pTxtYazi->GetRegion();
@@ -245,11 +302,9 @@ bool CUIMykoPmAcik::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 		{
 			const std::string szMetin = m_pEdit->GetString();
 			if (!szMetin.empty())
-			{
 				m_pYonetici->Gonder(m_szNick, szMetin);
-				m_pEdit->SetString("");
-			}
-			YaziyaOdaklan();
+			m_pEdit->SetString("");
+			YaziyaOdaklan(); // Windows yazi kutusu da temizlenir (onceki mesaj geri gelmesin)
 			return true;
 		}
 	}
@@ -262,7 +317,10 @@ bool CUIMykoPmAcik::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 			return true;
 		}
 		m_pYonetici->Gonder(m_szNick, szMetin);
+		// SetString sadece ekrandaki yaziyi siler; odagi yenileyince Windows yazi kutusu da bosalir.
+		// Yoksa sonraki mesaj oncekinin ustune yazilir.
 		m_pEdit->SetString("");
+		m_pEdit->SetFocus();
 		return true;
 	}
 	else if (dwMsg == UIMSG_SCROLLBAR_POS && pSender == m_pScroll)
@@ -273,6 +331,33 @@ bool CUIMykoPmAcik::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 	}
 
 	return CN3UIBase::ReceiveMessage(pSender, dwMsg);
+}
+
+uint32_t CUIMykoPmAcik::MouseProc(uint32_t dwFlags, const POINT& ptCur, const POINT& ptOld)
+{
+	// baslik cubugundan tutup surukleme (kucult / kapat dugmeleri haric)
+	if (IsVisible() && m_eState != UI_STATE_COMMON_MOVE && (dwFlags & UI_MOUSE_LBCLICK) && m_pBtnBaslik != nullptr)
+	{
+		const RECT rc     = m_pBtnBaslik->GetRegion();
+		const bool bDugme = (m_pBtnKucult != nullptr && m_pBtnKucult->IsIn(ptCur.x, ptCur.y))
+							|| (m_pBtnKapat != nullptr && m_pBtnKapat->IsIn(ptCur.x, ptCur.y));
+		if (!bDugme && PtInRect(&rc, ptCur))
+		{
+			m_bTasindi = true;
+			SetState(UI_STATE_COMMON_MOVE);
+			CGameProcedure::s_pUIMgr->SetFocusedUI(this);
+			return UI_MOUSEPROC_DONESOMETHING | UI_MOUSEPROC_INREGION;
+		}
+	}
+	return CN3UIBase::MouseProc(dwFlags, ptCur, ptOld);
+}
+
+void CUIMykoPmAcik::Tick()
+{
+	CN3UIBase::Tick();
+	// baslik cubugu dugmesi mouse ustune gelince parlamasin (yanip sonme gibi gorunuyordu)
+	if (m_pBtnBaslik != nullptr)
+		m_pBtnBaslik->SetState(UI_STATE_BUTTON_NORMAL);
 }
 
 // ---------------------------------------------------------------- kucuk cubuk
@@ -289,6 +374,8 @@ bool CUIMykoPmKapali::Yukle(const std::string& szDosya)
 	m_pTxtNick  = Cocuk<CN3UIString>(this, "exit_id", UI_TYPE_STRING);
 	m_pBtnAc    = GetChildByID("btn_open");
 	m_pBtnCubuk = GetChildByID("btn_bar");
+	KokOlcekle(this, BUYUTME);
+	KalinBuyukYazi(m_pTxtNick);
 	SetVisibleWithNoSound(false);
 	return true;
 }
@@ -300,22 +387,35 @@ void CUIMykoPmKapali::BaslikYaz(const std::string& szNick)
 		m_pTxtNick->SetString(szNick);
 }
 
+void CUIMykoPmKapali::Renk(D3DCOLOR cr)
+{
+	ResimleriBoya(this, cr);
+}
+
 void CUIMykoPmKapali::Yanip(bool bOkunmamis)
 {
 	m_bOkunmamis = bOkunmamis;
-	if (!bOkunmamis && m_pTxtNick != nullptr)
-		m_pTxtNick->SetColor(RENK_SOLUK);
+	if (m_pTxtNick != nullptr)
+		m_pTxtNick->SetColor(bOkunmamis ? 0xffffffff : RENK_SOLUK);
+	Renk(bOkunmamis ? RENK_YANIP_MAVI : RENK_KUTU_SOLUK);
 }
 
 void CUIMykoPmKapali::Tick()
 {
 	CN3UIBase::Tick();
-	if (!m_bOkunmamis || m_pTxtNick == nullptr || !IsVisible())
+	if (!IsVisible())
 		return;
 
-	// okunana kadar mavi yanip soner
-	const bool bMavi = std::fmod(CN3Base::TimeGet(), 0.8f) < 0.4f;
-	m_pTxtNick->SetColor(bMavi ? RENK_YANIP_MAVI : RENK_YANIP_ACIK);
+	// okunana kadar kutucugun kendisi mavi yanip soner; okununca sonuk kalir
+	if (m_bOkunmamis)
+	{
+		const bool bMavi = std::fmod(CN3Base::TimeGet(), 0.8f) < 0.4f;
+		Renk(bMavi ? RENK_YANIP_MAVI : RENK_YANIP_ACIK);
+	}
+	else
+	{
+		Renk(RENK_KUTU_SOLUK); // dugme resmi degisse de sonuk kalsin
+	}
 }
 
 bool CUIMykoPmKapali::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
@@ -555,6 +655,9 @@ void CMykoPm::Kucult(const std::string& szNick)
 	if (p->pAcik->YaziOdakta())
 		p->pAcik->m_pEdit->KillFocus();
 	p->pAcik->SetVisible(false);
+	p->bOkunmamis = false;
+	if (p->pKapali != nullptr)
+		p->pKapali->Yanip(false); // kucultulunce sonuk hale doner
 	Duzenle();
 }
 
@@ -600,13 +703,63 @@ void CMykoPm::YaziOdaginiBirak()
 	}
 }
 
+bool CMykoPm::AcikVar() const
+{
+	for (const __Sohbet* p : m_Sohbetler)
+	{
+		if (p->pAcik != nullptr && p->pAcik->IsVisible())
+			return true;
+	}
+	return false;
+}
+
+void CMykoPm::Esc()
+{
+	for (__Sohbet* p : m_Sohbetler)
+	{
+		if (p->pAcik != nullptr && p->pAcik->IsVisible())
+		{
+			p->pAcik->m_bTasindi = false; // ESC: eski yerine doner
+			Kucult(p->szNick);
+			return;
+		}
+	}
+}
+
+void CMykoPm::PrivateDugmesi()
+{
+	CGameProcMain* pMain = CGameProcedure::s_pProcMain;
+	if (pMain == nullptr || CGameBase::s_pPlayer == nullptr)
+		return;
+
+	// secili oyuncu varsa onun PM penceresi
+	CPlayerOther* pHedef = CGameBase::s_pOPMgr->UPCGetByID(CGameBase::s_pPlayer->m_iIDTarget, false);
+	if (pHedef != nullptr && !pHedef->m_InfoBase.szID.empty())
+	{
+		if (Bul(pHedef->m_InfoBase.szID) != nullptr)
+			PencereAc(pHedef->m_InfoBase.szID);
+		else
+			pMain->MsgSend_ChatSelectTarget(pHedef->m_InfoBase.szID, true);
+		return;
+	}
+
+	// yoksa en son konusma
+	if (!m_Sohbetler.empty())
+	{
+		PencereAc(m_Sohbetler.back()->szNick);
+		return;
+	}
+
+	ChatYaz("PM icin once bir oyuncu sec (ya da /pm nick yaz).", RENK_BILGI);
+}
+
 void CMykoPm::Duzenle()
 {
 	CGameProcMain* pMain = CGameProcedure::s_pProcMain;
 	if (pMain == nullptr)
 		return;
 
-	// sohbet penceresinin hemen ustu
+	// sohbet penceresinin biraz ustu, skill barin biraz sagi
 	RECT rcSohbet {};
 	if (pMain->m_pUIChatDlg != nullptr && pMain->m_pUIChatDlg->IsVisible())
 		rcSohbet = pMain->m_pUIChatDlg->GetRegion();
@@ -615,17 +768,20 @@ void CMykoPm::Duzenle()
 	else
 		rcSohbet = { 0, static_cast<LONG>(CN3Base::s_CameraData.vp.Height), 0, 0 };
 
-	const int iX = rcSohbet.left;
-	int iY       = rcSohbet.top;
+	int iX = rcSohbet.left + 40;
+	if (pMain->m_pUIHotKeyDlg != nullptr)
+		iX = std::max(iX, static_cast<int>(pMain->m_pUIHotKeyDlg->GetRegion().left) + 40);
+	int iY = rcSohbet.top - 20;
 
-	// acik pencere sohbetin ustunde
+	// acik pencere (oyuncu tasimadiysa varsayilan yerinde)
 	for (__Sohbet* p : m_Sohbetler)
 	{
 		if (p->pAcik != nullptr && p->pAcik->IsVisible())
 		{
 			const RECT rc = p->pAcik->GetRegion();
 			iY -= (rc.bottom - rc.top);
-			p->pAcik->SetPos(iX, iY);
+			if (!p->pAcik->m_bTasindi)
+				p->pAcik->SetPos(iX, iY);
 			break;
 		}
 	}
