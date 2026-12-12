@@ -55,11 +55,13 @@ jobs:
         Get-ChildItem -Recurse paket | Select-Object FullName, Length
 
     - name: Paketi yukle
+      # Artifact kotasi dolarsa derleme ve son-surum yayini durmasin (indirme linki zaten release'te)
+      continue-on-error: true
       uses: actions/upload-artifact@v4
       with:
         name: myko-sunucu-win32
         path: paket/
-        retention-days: 30
+        retention-days: 3
 
     - name: Zip dosyalarini hazirla
       shell: pwsh
