@@ -33,7 +33,7 @@ Kısaltmalar: **S** = sunucu `src/Server/Ebenezer/`, **AI** = `src/Server/AIServ
 
 ## Parti
 - `src/shared/MykoParti.h` (seviye aralığı tablosu). S `User.cpp` parti davet/BBS (`PartyRequest` vb.). C `UIPartyOrForce.cpp`, `GameProcMain.cpp` (`MykoPartiXTikla`).
-- Seeking Party penceresi (co_PartyBoard_us.uif, PERS/LEADER paneli, 22 satır): C `UIPartyBBS.cpp` (`Load`, `MykoPanelSec`, `MykoBasliklar`, `MsgRecv_RefreshData`). S `User.cpp` `PartyBBSRegister/Delete/Needed` + `MykoPartiIlanda` (PERS = partisiz ilan, LEADER = ilanlı parti lideri). Paket sonu: tür baytı (0/1).
+- Seeking Party penceresi (co_PartyBoard_us.uif, PERS/LEADER paneli, 22 satır): C `UIPartyBBS.cpp` (`Load`, `MykoPanelSec`, `MykoBasliklar`, `MsgRecv_RefreshData`). S `User.cpp` `PartyBBSRegister/Delete/Needed` + `MykoPartiIlanda` (PERS = partisiz ilan, LEADER = ilanlı parti lideri; Moradon dışında sadece kendi ulusu, Moradon'da iki ulus). Satır: ad, level, class, ulus (nick mavi/kırmızı). Paket sonu: tür baytı (0/1).
 
 ## Özel mesaj (PM)
 - C `UIChat.cpp` (`@isim mesaj`, Private düğmesi), `GameProcMain.cpp` `MsgSend_ChatSelectTarget` / `WIZ_CHAT_TARGET` cevabı. S `User.cpp` `ChatTargetSelect`, `Chat` (`PRIVATE_CHAT`).

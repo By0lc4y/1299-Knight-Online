@@ -619,11 +619,13 @@ struct __InfoPartyBBS
 	int iLevel;       // Level
 	e_Class eClass;   // Class
 	int iMemberCount;
+	int iNation;      // myko: Seeking Party nick rengi
 
 	void Init()
 	{
 		szID.clear();
 		iID          = -1;
+		iNation      = 0;
 		iLevel       = 0;
 		eClass       = CLASS_UNKNOWN;
 		iMemberCount = 0;
