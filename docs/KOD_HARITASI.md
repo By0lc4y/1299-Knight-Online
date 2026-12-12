@@ -71,3 +71,8 @@ Kısaltmalar: **S** = sunucu `src/Server/Ebenezer/`, **AI** = `src/Server/AIServ
 
 ## Oyun arayüz dosyaları
 - UIF/DXT dosyaları kullanıcıda; içeriğe bakmak için Open-KO/ko-client-assets (`UI_US/*.uif`). UIF = CN3UIBase ağacı (`src/N3Base/N3UIBase.cpp` `Load`).
+
+## Para (coin) değişim mesajı
+- C `GameProcMain.cpp` `MykoParaMesaji(eski, yeni)`: bilgi ekranına "Earned X coin" (açık mavi) / "Lost X coin" (kırmızı), binlik ayraçlı.
+  Çağrıldığı yerler: `MsgRecv_NoahChange` (WIZ_GOLD_CHANGE), stat/skill sıfırlama ve klan kurma (GameProcMain), `UITransactionDlg.cpp` `ReceiveResultTradeFromServer` (NPC al/sat),
+  `ItemRepairMgr.cpp` `UpdateUserTotalGold` (tamir), `SubProcPerTrade.cpp` `ReceiveMsgPerTradeDoneSuccessBegin` (takas bitti), `UIDroppedItemDlg.cpp` `GetItemByIDToInventory` (kutudan coin).

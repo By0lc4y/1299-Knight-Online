@@ -1253,6 +1253,7 @@ void CUITransactionDlg::ReceiveResultTradeFromServer(byte bResult, byte bType, i
 			}
 			else
 			{
+				CGameProcedure::s_pProcMain->MykoParaMesaji(pInfoExt->iGold, iMoney); // Myko
 				pInfoExt->iGold = iMoney;
 
 				CGameProcedure::s_pProcMain->m_pUIInventory->GoldUpdate();
@@ -1319,6 +1320,7 @@ void CUITransactionDlg::ReceiveResultTradeFromServer(byte bResult, byte bType, i
 				}
 
 				// 성공이면.. 돈 업데이트..
+				CGameProcedure::s_pProcMain->MykoParaMesaji(pInfoExt->iGold, iMoney); // Myko
 				pInfoExt->iGold = iMoney;
 
 				CGameProcedure::s_pProcMain->m_pUIInventory->GoldUpdate();

@@ -7452,6 +7452,7 @@ void CGameProcMain::MsgRecv_AllPointInit(Packet& pkt) // All Point 초기화..
 			m_pUIVar->m_pPageState->UpdateBonusPointAndButtons(s_pPlayer->m_InfoExt.iBonusPointRemain); // 보너스 포인트 적용이 가능한가??
 
 			// 돈 변경.. 인벤토리는 바꾸고 상거래.. 개인 거래와는 배타적..
+			MykoParaMesaji(s_pPlayer->m_InfoExt.iGold, static_cast<int>(dwGold));
 			s_pPlayer->m_InfoExt.iGold = dwGold;
 
 			if (m_pUIInventory->IsVisible())
@@ -7496,6 +7497,7 @@ void CGameProcMain::MsgRecv_SkillPointInit(Packet& pkt) // Skill Point 초기화
 			m_pUISkillTreeDlg->InitIconUpdate();
 
 			// 돈 변경.. 인벤토리는 바꾸고 상거래.. 개인 거래와는 배타적..
+			MykoParaMesaji(s_pPlayer->m_InfoExt.iGold, static_cast<int>(dwGold));
 			s_pPlayer->m_InfoExt.iGold = dwGold;
 
 			if (m_pUIInventory->IsVisible())
@@ -7527,35 +7529,37 @@ void CGameProcMain::MsgRecv_PointChangePriceQueryRequest(Packet& pkt) // 가격�
 	m_pUINpcChange->ReceivePriceFromServer(dwGold);
 }
 
+// Myko: para degisimi bilgi mesaji. Artis = "Earned 144,000 coin" (mavi), azalis = "Lost 144,000 coin" (kirmizi).
+void CGameProcMain::MykoParaMesaji(int iEski, int iYeni)
+{
+	int64_t iFark = static_cast<int64_t>(iYeni) - static_cast<int64_t>(iEski);
+	if (iFark == 0)
+		return;
+
+	bool bKazanc  = iFark > 0;
+	uint64_t uMik = static_cast<uint64_t>(bKazanc ? iFark : -iFark);
+
+	std::string szSayi = std::to_string(uMik);
+	for (int i = static_cast<int>(szSayi.size()) - 3; i > 0; i -= 3)
+		szSayi.insert(static_cast<size_t>(i), ",");
+
+	if (bKazanc)
+		MsgOutput("Earned " + szSayi + " coin", 0xff3cc8ff); // acik mavi (turkuaz tonu)
+	else
+		MsgOutput("Lost " + szSayi + " coin", 0xffff3b3b);   // kirmizi
+}
+
 void CGameProcMain::MsgRecv_NoahChange(Packet& pkt) // 노아 변경..
 {
 	uint8_t bType         = pkt.read<uint8_t>();
 	uint32_t dwGoldOffset = pkt.read<uint32_t>();
 	uint32_t dwGold       = pkt.read<uint32_t>();
 
-	std::string szMsg;
+	(void) bType;
+	(void) dwGoldOffset;
 
-	switch (bType)
-	{
-		case GOLD_CHANGE_GAIN:
-			szMsg = fmt::format_text_resource(IDS_NOAH_CHANGE_GET, dwGoldOffset);
-			MsgOutput(szMsg, 0xff6565ff);
-			break;
-
-		case GOLD_CHANGE_LOSE:
-			szMsg = fmt::format_text_resource(IDS_NOAH_CHANGE_LOST, dwGoldOffset);
-			MsgOutput(szMsg, 0xffff3b3b);
-			break;
-
-		case GOLD_CHANGE_SPEND:
-			szMsg = fmt::format_text_resource(IDS_NOAH_CHANGE_SPEND, dwGoldOffset);
-			MsgOutput(szMsg, 0xffff3b3b);
-			break;
-
-		default:
-			break;
-	}
-
+	// Myko: eski Noah mesajlari yerine Earned / Lost X coin
+	MykoParaMesaji(s_pPlayer->m_InfoExt.iGold, static_cast<int>(dwGold));
 	s_pPlayer->m_InfoExt.iGold = dwGold;
 
 	if (m_pUIInventory->IsVisible())
@@ -7685,6 +7689,7 @@ void CGameProcMain::MsgRecv_Knights_Create(Packet& pkt)
 				m_pUIInn->Message(/*IDS_CLAN_MAKE_SUCCESS*/ 6505);
 
 				// 돈 변경.. 인벤토리는 바꾸고 상거래.. 개인 거래와는 배타적..
+				MykoParaMesaji(s_pPlayer->m_InfoExt.iGold, static_cast<int>(dwGold));
 				s_pPlayer->m_InfoExt.iGold = dwGold;
 				if (m_pUIInventory->IsVisible())
 					m_pUIInventory->GoldUpdate();

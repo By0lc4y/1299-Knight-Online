@@ -519,8 +519,7 @@ void CUIDroppedItemDlg::GetItemByIDToInventory(
 		pInfoExt = &CGameBase::s_pPlayer->m_InfoExt;
 
 		// 돈 업데이트..
-		stdMsg   = fmt::format_text_resource(IDS_DROPPED_NOAH_GET, iGold - pInfoExt->iGold);
-		CGameProcedure::s_pProcMain->MsgOutput(stdMsg, 0xff9b9bff);
+		CGameProcedure::s_pProcMain->MykoParaMesaji(pInfoExt->iGold, iGold); // Myko: Earned X coin
 
 		pInfoExt->iGold = iGold;
 		CGameProcedure::s_pProcMain->m_pUIInventory->GoldUpdate();
@@ -828,8 +827,7 @@ void CUIDroppedItemDlg::GetItemByIDToInventory(
 			pInfoExt = &CGameBase::s_pPlayer->m_InfoExt;
 
 			// 돈 업데이트..
-			stdMsg   = fmt::format_text_resource(IDS_DROPPED_NOAH_GET, iGold - pInfoExt->iGold);
-			CGameProcedure::s_pProcMain->MsgOutput(stdMsg, 0xff9b9bff);
+			CGameProcedure::s_pProcMain->MykoParaMesaji(pInfoExt->iGold, iGold); // Myko: Earned X coin
 
 			pInfoExt->iGold = iGold;
 			CGameProcedure::s_pProcMain->m_pUIInventory->GoldUpdate();
