@@ -665,7 +665,7 @@ public:
 	int GetWeaponItemCodeNumber(int item_type) const;
 	int GetItemGroupNumber(int groupId) const;
 	void DurationMagic_4(double currentTime);
-	void DurationMagic_3(double currentTime);
+	void DurationMagic_3(double currentTime, bool bMykoSadeceOk = false);
 	void ChangeMonsterInfo(int iChangeType);
 	int GetPartyExp(int party_level, int man, int nNpcExp);
 	void ChangeAbility(int iChangeType);
