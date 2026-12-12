@@ -796,13 +796,7 @@ bool CMagicSkillMng::MsgSend_MagicProcess(int iTargetID, __TABLE_UPC_SKILL* pSki
 		}
 	}
 	// myko: animasyonu olmayan skill (iksir gibi degil, sinif skili; ornek Light Feet)
-	bool bMykoAnimYok = pSkill->iSelfAnimID1 <= 0;
-	if (bMykoAnimYok)
-	{
-		__TABLE_UPC_SKILL_TYPE_1* pT1 = m_pTbl_Type_1->Find(pSkill->dwID);
-		if (pT1 != nullptr && pT1->iNumCombo > 0)
-			bMykoAnimYok = false;
-	}
+	const bool bMykoAnimYok = MykoAnimsiz(pSkill);
 	// myko: animasyonsuz sureli skill: sag usteki simgesi bitmeden tekrar kullanilamaz. Sadece "Skill failed" yazar.
 	if (bMykoAnimYok && MykoIsGatedSkill(pSkill) && m_pGameProcMain != nullptr
 		&& m_pGameProcMain->m_pUIStateBarAndMiniMap != nullptr
@@ -1346,6 +1340,14 @@ void CMagicSkillMng::MykoInstantAnim(__TABLE_UPC_SKILL* pSkill)
 	m_bMykoReleaseGated = MykoIsGatedSkill(pSkill);
 }
 
+bool CMagicSkillMng::MykoAnimsiz(const __TABLE_UPC_SKILL* pSkill) const
+{
+	if (pSkill == nullptr || pSkill->iSelfAnimID1 > 0)
+		return false;
+	__TABLE_UPC_SKILL_TYPE_1* pT1 = m_pTbl_Type_1->Find(pSkill->dwID);
+	return pT1 == nullptr || pT1->iNumCombo <= 0;
+}
+
 bool CMagicSkillMng::MykoIsGatedSkill(const __TABLE_UPC_SKILL* pSkill)
 {
 	if (pSkill == nullptr)
@@ -1587,7 +1589,7 @@ void CMagicSkillMng::StartSkillMagicAtPosPacket(__TABLE_UPC_SKILL* pSkill, const
 		return;
 	int SourceID = s_pPlayer->IDNumber();
 
-	if (pSkill->iSelfAnimID1 < 0)
+	if (pSkill->iSelfAnimID1 < 0 || MykoAnimsiz(pSkill))
 	{
 		m_dwCastingStateNonAction = 1;
 		m_fCastTimeNonAction      = (float) pSkill->iCastTime / 10.0f * MykoCastMul(pSkill);
@@ -1697,7 +1699,9 @@ void CMagicSkillMng::StartSkillMagicAtTargetPacket(__TABLE_UPC_SKILL* pSkill, in
 	if (pSkill == nullptr)
 		return;
 	int SourceID = s_pPlayer->IDNumber();
-	if (pSkill->iSelfAnimID1 < 0)
+	// myko: animasyonsuz skiller (Light Feet, Evade, Safety, Scaled Skin, Minor...) karakteri durdurmaz:
+	// hareket ederken (WASD ya da sol tus basili) arka planda hazirlanir ve cikar.
+	if (pSkill->iSelfAnimID1 < 0 || MykoAnimsiz(pSkill))
 	{
 		m_dwCastingStateNonAction = 1;
 		m_fCastTimeNonAction      = (float) (pSkill->iCastTime) / 10.0f * MykoCastMul(pSkill);
