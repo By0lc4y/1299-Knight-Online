@@ -37,6 +37,7 @@ Kısaltmalar: **S** = sunucu `src/Server/Ebenezer/`, **AI** = `src/Server/AIServ
 
 ## Özel mesaj (PM)
 - C `UIChat.cpp` (`@isim mesaj`, Private düğmesi), `GameProcMain.cpp` `MsgSend_ChatSelectTarget` / `WIZ_CHAT_TARGET` cevabı. S `User.cpp` `ChatTargetSelect`, `Chat` (`PRIVATE_CHAT`).
+- `/pm nick` komutu: `GameProcMain.cpp` `Init` (`g_szCmdMsg[CMD_WHISPER] = "pm"`), `ParseChattingCommand` `CMD_WHISPER` (`m_bMykoPmSohbetAc` -> hedef secilince sohbet kutusu acilir). H > PM: `UICmdList.cpp` -> `UICmdEdit.cpp` (Enter/Tamam -> `/pm nick`).
 
 ## Ticaret / pazar (tezgah)
 - S `MykoPazar.cpp` (WIZ_MERCHANT), S `User.cpp` (Exchange*). C `MykoPazar.cpp/.h` (tezgah penceresi, vitrin, kısayollar), C `SubProcPerTrade.cpp`, `UITransactionDlg.cpp`.
