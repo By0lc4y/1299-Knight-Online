@@ -32,9 +32,13 @@ public:
 	void YaziyaOdaklan();
 	bool YaziOdakta() const;
 	bool ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg) override;
+	uint32_t MouseProc(uint32_t dwFlags, const POINT& ptCur, const POINT& ptOld) override;
+	void Tick() override;
 
 	CMykoPm* m_pYonetici = nullptr;
 	std::string m_szNick;
+	bool m_bTasindi      = false; // oyuncu mouse ile yerini degistirdi
+	CN3UIBase* m_pBtnBaslik = nullptr; // btn_bar (baslik cubugu)
 
 	CN3UIString* m_pTxtNick   = nullptr;
 	CN3UIString* m_pTxtYazi   = nullptr; // exit_chat: sadece yazi tipi ve alan icin
@@ -59,6 +63,7 @@ public:
 	bool Yukle(const std::string& szDosya);
 	void BaslikYaz(const std::string& szNick);
 	void Yanip(bool bOkunmamis);
+	void Renk(D3DCOLOR cr); // kutucugun kendisi (tum resimler)
 	void Tick() override;
 	bool ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg) override;
 
@@ -93,6 +98,9 @@ public:
 
 	bool YaziOdakta() const;
 	void YaziOdaginiBirak();
+	bool AcikVar() const;
+	void Esc();             // acik pencereyi kucult, eski yerine dondur
+	bool PrivateDugmesi();  // sohbetteki Private: secili oyuncu varsa PM penceresi (true), yoksa sohbet private moda gecer
 	void Duzenle();
 
 private:

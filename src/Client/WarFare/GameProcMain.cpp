@@ -8874,13 +8874,17 @@ void CGameProcMain::ProcessUIKeyInput(bool /*bEnable*/)
 		return;
 	if (m_pMykoPencere != nullptr && m_pMykoPencere->YaziGirisiAcik() && !m_pUIChatDlg->IsChatMode())
 		return;
-	// Myko: PM penceresinde yazilirken klavye pencerenin (Enter gonderir, Esc yazmayi birakir)
-	if (m_pMykoPm != nullptr && m_pMykoPm->YaziOdakta())
+	// Myko: ESC acik PM penceresini kucultur ve eski yerine dondurur
+	if (m_pMykoPm != nullptr && m_pMykoPm->AcikVar() && s_pLocalInput->IsKeyPress(DIK_ESCAPE) && !s_bKeyPress
+		&& !m_pUIChatDlg->IsChatMode())
 	{
-		if (s_pLocalInput->IsKeyPress(DIK_ESCAPE))
-			m_pMykoPm->YaziOdaginiBirak();
+		m_pMykoPm->Esc();
+		s_bKeyPress = true;
 		return;
 	}
+	// Myko: PM penceresinde yazilirken klavye pencerenin (Enter gonderir)
+	if (m_pMykoPm != nullptr && m_pMykoPm->YaziOdakta())
+		return;
 
 	if (!m_pUIChatDlg->IsChatMode())
 	{
