@@ -138,13 +138,11 @@ bool CUIChat::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 
 	if (dwMsg == UIMSG_BUTTON_CLICK)
 	{
-		// Myko: Private dugmesi sohbeti private moda almaz, secili oyuncunun PM penceresini acar
+		// Myko: secili oyuncu varsa Private dugmesi direkt onun PM penceresini acar
 		if (pSender == m_pBtn_Private && CGameProcedure::s_pProcMain != nullptr
-			&& CGameProcedure::s_pProcMain->m_pMykoPm != nullptr)
-		{
-			CGameProcedure::s_pProcMain->m_pMykoPm->PrivateDugmesi();
+			&& CGameProcedure::s_pProcMain->m_pMykoPm != nullptr
+			&& CGameProcedure::s_pProcMain->m_pMykoPm->PrivateDugmesi())
 			return true;
-		}
 
 		e_ChatMode eCM = N3_CHAT_UNKNOWN;
 

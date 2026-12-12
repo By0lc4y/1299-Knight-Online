@@ -611,6 +611,13 @@ void CMykoPm::MesajGeldi(const std::string& szGonderen, const std::string& szMet
 		return;
 	}
 
+	// sohbetin Private kismindan yazildi ve oyuncu oyunda (yanki geldi): kucuk kalmasin, PM penceresi acilir
+	if (bBenden)
+	{
+		PencereAc(p->szNick);
+		return;
+	}
+
 	if (!bBenden)
 	{
 		p->bOkunmamis = true;
@@ -726,11 +733,11 @@ void CMykoPm::Esc()
 	}
 }
 
-void CMykoPm::PrivateDugmesi()
+bool CMykoPm::PrivateDugmesi()
 {
 	CGameProcMain* pMain = CGameProcedure::s_pProcMain;
 	if (pMain == nullptr || CGameBase::s_pPlayer == nullptr)
-		return;
+		return false;
 
 	// secili oyuncu varsa onun PM penceresi
 	CPlayerOther* pHedef = CGameBase::s_pOPMgr->UPCGetByID(CGameBase::s_pPlayer->m_iIDTarget, false);
@@ -740,17 +747,11 @@ void CMykoPm::PrivateDugmesi()
 			PencereAc(pHedef->m_InfoBase.szID);
 		else
 			pMain->MsgSend_ChatSelectTarget(pHedef->m_InfoBase.szID, true);
-		return;
+		return true;
 	}
 
-	// yoksa en son konusma
-	if (!m_Sohbetler.empty())
-	{
-		PencereAc(m_Sohbetler.back()->szNick);
-		return;
-	}
-
-	ChatYaz("PM icin once bir oyuncu sec (ya da /pm nick yaz).", RENK_BILGI);
+	// secili oyuncu yoksa sohbet private moda gecer; yazilan mesaj oyuncu oyundaysa PM penceresini acar
+	return false;
 }
 
 void CMykoPm::Duzenle()

@@ -100,7 +100,7 @@ public:
 	void YaziOdaginiBirak();
 	bool AcikVar() const;
 	void Esc();             // acik pencereyi kucult, eski yerine dondur
-	void PrivateDugmesi();  // sohbetteki Private: secili oyuncunun PM penceresi
+	bool PrivateDugmesi();  // sohbetteki Private: secili oyuncu varsa PM penceresi (true), yoksa sohbet private moda gecer
 	void Duzenle();
 
 private:
