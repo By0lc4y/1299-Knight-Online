@@ -1074,9 +1074,7 @@ bool CGameProcMain::ProcessPacket(Packet& pkt)
 			return true;
 		case WIZ_CHAT_TARGET:
 		{
-			/*uint8_t type =*/pkt.read<uint8_t>();
-			/*int err =*/pkt.read<int16_t>();
-
+			// myko: sunucu (ChatTargetSelect) sadece [int16 uzunluk][ID] gonderir; bulunamazsa uzunluk 0.
 			std::string szID, szMsg;
 			int iLen = pkt.read<int16_t>();
 			pkt.readString(szID, iLen);
@@ -1757,8 +1755,7 @@ void CGameProcMain::MsgSend_ChatSelectTarget(const std::string& szTargetID)
 
 	CAPISocket::MP_AddByte(byBuff, iOffset, WIZ_CHAT_TARGET);
 
-	// TEMP(srmeier): testing private messages
-	CAPISocket::MP_AddByte(byBuff, iOffset, 0x01);
+	// myko: sunucu dogrudan [int16 uzunluk][ID] okur; araya eklenen 0x01 baytı PM'i bozuyordu.
 
 	CAPISocket::MP_AddShort(byBuff, iOffset, (int16_t) szTargetID.size());
 	CAPISocket::MP_AddString(byBuff, iOffset, szTargetID);
