@@ -5,6 +5,7 @@
 #include "GameBase.h"
 #include "GameDef.h"
 #include "GameProcMain.h"
+#include "PacketDef.h"
 #include "PlayerMySelf.h"
 #include "UIChat.h"
 #include "UIManager.h"
