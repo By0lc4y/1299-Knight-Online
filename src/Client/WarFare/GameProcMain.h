@@ -107,6 +107,7 @@ public:
 	class CMykoDropPanel* m_pMykoDropPanel;
 	class CMykoPazar* m_pMykoPazar = nullptr;
 	class CMykoPencere* m_pMykoPencere = nullptr;
+	class CMykoPm* m_pMykoPm           = nullptr; // klasik PM pencereleri
 	std::string m_szMykoLastGmCmd; // son yazilan + komutu
 	bool m_bMykoFareBasili    = false; // OnMouseLbtnDown icinde: kombo iptali yapilmaz
 	bool m_bMykoBasiliYuruyor = false; // bu karede sol tus basili tutularak fareye yuruyor
@@ -127,7 +128,6 @@ public:
 	void MykoPartiXCiz();
 	bool MykoPartiXTikla(const POINT& pt);
 	std::string m_szMykoGmPrefill; // J ile kutuya konan metin
-	bool m_bMykoPmSohbetAc = false; // /pm ile hedef secilince sohbet kutusunu ac
 	int m_iMykoGmFixFrames;        // J harfi kutuya dusmusse silmek icin
 	bool MykoDropPanelTargetOk() const;
 	void MykoToggleDropPanel();                                                 // can barindaki D dugmesi
@@ -319,7 +319,7 @@ public:
 	void MsgSend_Move(bool bMove, bool bContinous);       // 서버에게 움직임 패킷을 날린다.. // 움직이는가 ? 주기적으로 움직이는 건가?
 	void MsgSend_Rotation();                              // 서버에게 회전 패킷을 날린다..
 	void MsgSend_Chat(e_ChatMode eMode, const std::string& szChat);                // 서버에게 채팅 메시지를 날린다..
-	void MsgSend_ChatSelectTarget(const std::string& szTargetID);                  // 일대일 채팅 상대 정하기.
+	void MsgSend_ChatSelectTarget(const std::string& szTargetID, bool bPencereAc = true);                  // 일대일 채팅 상대 정하기.
 	void MsgSend_Regen();
 	bool MsgSend_RequestItemBundleOpen(CPlayerNPC* pCorpse);                       // 아이템 상자를 열거나 시체를 뒤진다..
 	void MsgSend_RequestDropInfo(int16_t siIDTarget);

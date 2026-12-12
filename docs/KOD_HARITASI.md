@@ -38,6 +38,7 @@ Kısaltmalar: **S** = sunucu `src/Server/Ebenezer/`, **AI** = `src/Server/AIServ
 ## Özel mesaj (PM)
 - C `UIChat.cpp` (`@isim mesaj`, Private düğmesi), `GameProcMain.cpp` `MsgSend_ChatSelectTarget` / `WIZ_CHAT_TARGET` cevabı. S `User.cpp` `ChatTargetSelect`, `Chat` (`PRIVATE_CHAT`).
 - `/pm nick` komutu: `GameProcMain.cpp` `Init` (`g_szCmdMsg[CMD_WHISPER] = "pm"`), `ParseChattingCommand` `CMD_WHISPER` (`m_bMykoPmSohbetAc` -> hedef secilince sohbet kutusu acilir). H > PM: `UICmdList.cpp` -> `UICmdEdit.cpp` (Enter/Tamam -> `/pm nick`).
+- Klasik PM pencereleri: C `MykoPm.cpp/.h` (`CMykoPm` yonetici, `CUIMykoPmAcik` = `UI_us\co_whisper_open_us.uif`, `CUIMykoPmKapali` = `co_whisper_close_us.uif`; UI tablosu `szOpenChat`/`szCloseChat`). Gelen PRIVATE `MsgRecv_Chat` -> `MesajGeldi`; `WIZ_CHAT_TARGET` -> `SecimCevabi`; `MsgSend_ChatSelectTarget(nick, bPencereAc)`. Cubuklar sohbetin ustunde, yeni gelen en ustte, okunmamis mavi yanip soner. S `ChatTargetSelect`: bulunamazsa hedef -1, dogru nick doner.
 
 ## Ticaret / pazar (tezgah)
 - S `MykoPazar.cpp` (WIZ_MERCHANT), S `User.cpp` (Exchange*). C `MykoPazar.cpp/.h` (tezgah penceresi, vitrin, kısayollar), C `SubProcPerTrade.cpp`, `UITransactionDlg.cpp`.

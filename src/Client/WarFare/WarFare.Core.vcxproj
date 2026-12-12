@@ -221,6 +221,7 @@
     <ClCompile Include="WarMessage.cpp" />
     <ClCompile Include="MykoDropPanel.cpp" />
     <ClCompile Include="MykoPazar.cpp" />
+    <ClCompile Include="MykoPm.cpp" />
     <ClCompile Include="MykoPencere.cpp" />
     <ClCompile Include="MykoGorunum.cpp" />
   </ItemGroup>
@@ -337,6 +338,7 @@
     <ClInclude Include="WarMessage.h" />
     <ClInclude Include="MykoDropPanel.h" />
     <ClInclude Include="MykoPazar.h" />
+    <ClInclude Include="MykoPm.h" />
     <ClInclude Include="MykoPencere.h" />
     <ClInclude Include="MykoGorunum.h" />
   </ItemGroup>

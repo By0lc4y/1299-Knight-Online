@@ -7723,8 +7723,12 @@ void CUser::ChatTargetSelect(char* pBuf)
 
 	GetString(chatid, pBuf, idlen, index);
 
-	int socketCount = m_pMain->GetUserSocketCount();
-	int i           = 0;
+	// Myko: bulunamazsa eski hedef kalmasin (PM yanlis kisiye gitmesin); bulunursa nickin dogru yazilisi doner.
+	m_sPrivateChatUser = -1;
+	std::string szBulunan;
+
+	int socketCount    = m_pMain->GetUserSocketCount();
+	int i              = 0;
 	for (; i < socketCount; i++)
 	{
 		auto pUser = m_pMain->GetUserPtrUnchecked(i);
@@ -7732,6 +7736,7 @@ void CUser::ChatTargetSelect(char* pBuf)
 			&& strnicmp(chatid, pUser->m_pUserData->m_id, MAX_ID_SIZE) == 0)
 		{
 			m_sPrivateChatUser = i;
+			szBulunan          = pUser->m_pUserData->m_id;
 			break;
 		}
 	}
@@ -7740,7 +7745,7 @@ void CUser::ChatTargetSelect(char* pBuf)
 	if (i == socketCount)
 		SetShort(sendBuffer, 0, sendIndex);
 	else
-		SetString2(sendBuffer, chatid, sendIndex);
+		SetString2(sendBuffer, szBulunan, sendIndex);
 	Send(sendBuffer, sendIndex);
 }
 
