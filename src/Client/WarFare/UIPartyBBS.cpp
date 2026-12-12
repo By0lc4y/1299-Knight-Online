@@ -18,28 +18,32 @@
 
 CUIPartyBBS::CUIPartyBBS()
 {
-	//	m_pList_Infos			= nullptr;
-	m_pBtn_PageUp         = nullptr;
-	m_pBtn_PageDown       = nullptr;
-	m_pBtn_Refresh        = nullptr;
-
-	m_pBtn_Close          = nullptr;
-	m_pBtn_Register       = nullptr;
-	m_pBtn_RegisterCancel = nullptr;
-	m_pBtn_Whisper        = nullptr;
-	m_pBtn_Party          = nullptr;
-	m_pText_Page          = nullptr;
-
-	m_iCurPage            = 0;
-	m_iMaxPage            = 0;
-	m_bProcessing         = false;
-	m_fTime               = 0.0f;
-	m_iCurIndex           = -1;
-
-	for (int i = 0; i < PARTY_BBS_MAXSTRING; i++)
+	for (int p = 0; p < PANEL_COUNT; p++)
 	{
-		m_pText[i] = nullptr;
+		m_pPanel[p]              = nullptr;
+		m_pBtn_PageUp[p]         = nullptr;
+		m_pBtn_PageDown[p]       = nullptr;
+		m_pBtn_Refresh[p]        = nullptr;
+		m_pBtn_Register[p]       = nullptr;
+		m_pBtn_RegisterCancel[p] = nullptr;
+		m_pBtn_Party[p]          = nullptr;
+		m_pText_Page[p]          = nullptr;
+
+		for (int i = 0; i < PARTY_BBS_MAXSTRING; i++)
+			m_pText[p][i] = nullptr;
 	}
+
+	m_pBtn_Whisper = nullptr;
+	m_pBtn_Close   = nullptr;
+	m_pBtn_Pers    = nullptr;
+	m_pBtn_Leader  = nullptr;
+
+	m_iCurPage     = 0;
+	m_iMaxPage     = 0;
+	m_bProcessing  = false;
+	m_fTime        = 0.0f;
+	m_iCurIndex    = -1;
+	m_iMode        = MykoParti::BBS_PERS;
 }
 
 CUIPartyBBS::~CUIPartyBBS()
@@ -51,46 +55,117 @@ bool CUIPartyBBS::Load(File& file)
 	if (!CN3UIBase::Load(file))
 		return false;
 
-	// NOTE: This entire UI is outdated. It no longer remotely resembles the original UI.
-#if 0
-	N3_VERIFY_UI_COMPONENT(m_pBtn_PageUp,			GetChildByID<CN3UIButton>("btn_page_up"));
-	N3_VERIFY_UI_COMPONENT(m_pBtn_PageDown,			GetChildByID<CN3UIButton>("btn_page_down"));
-	N3_VERIFY_UI_COMPONENT(m_pBtn_Refresh,			GetChildByID<CN3UIButton>("btn_refresh"));
-	
-	N3_VERIFY_UI_COMPONENT(m_pBtn_Close,			GetChildByID<CN3UIButton>("btn_exit"));
-	N3_VERIFY_UI_COMPONENT(m_pBtn_Register,			GetChildByID<CN3UIButton>("btn_add"));
-	N3_VERIFY_UI_COMPONENT(m_pBtn_RegisterCancel,	GetChildByID<CN3UIButton>("btn_delete"));
-	N3_VERIFY_UI_COMPONENT(m_pBtn_Whisper,			GetChildByID<CN3UIButton>("btn_whisper"));
-	N3_VERIFY_UI_COMPONENT(m_pBtn_Party,			GetChildByID<CN3UIButton>("btn_Party"));
+	// myko: co_PartyBoard_us.uif = kok: personal (panel), party (panel), btn_personal (PERS), btn_party (LEADER), btn_exit (X).
+	// Panellerin icinde: btn_party (Invite), btn_refresh, btn_add, btn_delete, btn_whisper (sadece personal),
+	// btn_page_up, btn_page_down, string_page, text_00..text_65 (sutun 1 = 00-21, sutun 2 = 22-43, sutun 3 = 44-65).
+	m_pBtn_Close  = GetChildByID("btn_exit");
+	m_pBtn_Pers   = GetChildByID("btn_personal");
+	m_pBtn_Leader = GetChildByID("btn_party");
 
-	N3_VERIFY_UI_COMPONENT(m_pText_Page,			GetChildByID<CN3UIString>("string_page"));
+	m_pPanel[MykoParti::BBS_PERS]   = GetChildByID("personal");
+	m_pPanel[MykoParti::BBS_LEADER] = GetChildByID("party");
 
-	std::string szID;
-	for (int i = 0; i < PARTY_BBS_MAXSTRING; i++)
+	for (int p = 0; p < PANEL_COUNT; p++)
 	{
-		szID = fmt::format("text_{:02}", i);
-		N3_VERIFY_UI_COMPONENT(m_pText[i],			GetChildByID<CN3UIString>(szID));
+		CN3UIBase* pPanel = m_pPanel[p];
+		if (pPanel == nullptr)
+			continue;
+
+		m_pBtn_PageUp[p]         = pPanel->GetChildByID("btn_page_up");
+		m_pBtn_PageDown[p]       = pPanel->GetChildByID("btn_page_down");
+		m_pBtn_Refresh[p]        = pPanel->GetChildByID("btn_refresh");
+		m_pBtn_Register[p]       = pPanel->GetChildByID("btn_add");
+		m_pBtn_RegisterCancel[p] = pPanel->GetChildByID("btn_delete");
+		m_pBtn_Party[p]          = pPanel->GetChildByID("btn_party");
+		m_pText_Page[p]          = pPanel->GetChildByID<CN3UIString>("string_page");
+
+		for (int i = 0; i < PARTY_BBS_MAXSTRING; i++)
+			m_pText[p][i] = pPanel->GetChildByID<CN3UIString>(fmt::format("text_{:02}", i));
+
+		MykoBasliklar(p);
 	}
-#endif
+
+	if (m_pPanel[MykoParti::BBS_PERS] != nullptr)
+		m_pBtn_Whisper = m_pPanel[MykoParti::BBS_PERS]->GetChildByID("btn_whisper");
 
 	m_iCurPage = 0; // 현재 페이지..
+	MykoPanelSec(MykoParti::BBS_PERS);
 
 	return true;
 }
 
+// myko: sutun basliklari. PERS: ID | Job | Level, LEADER: Party Leader ID | Job | Level.
+// Baslik yazilari ilk satirin hemen ustundeki isimsiz yazilardir; hangi sutunun ustundeyse ona gore yazilir.
+void CUIPartyBBS::MykoBasliklar(int iPanel)
+{
+	CN3UIBase* pPanel = m_pPanel[iPanel];
+	if (pPanel == nullptr || m_pText[iPanel][0] == nullptr || m_pText[iPanel][PARTY_BBS_MAXLINE] == nullptr
+		|| m_pText[iPanel][PARTY_BBS_MAXLINE * 2] == nullptr)
+		return;
+
+	const RECT rcIlk = m_pText[iPanel][0]->GetRegion();
+	const RECT rcS2  = m_pText[iPanel][PARTY_BBS_MAXLINE]->GetRegion();
+	const RECT rcS3  = m_pText[iPanel][PARTY_BBS_MAXLINE * 2]->GetRegion();
+
+	for (CN3UIBase* pChild : pPanel->GetChildren())
+	{
+		if (pChild == nullptr || pChild->UIType() != UI_TYPE_STRING || !pChild->GetID().empty())
+			continue;
+
+		const RECT rc = pChild->GetRegion();
+		if (rc.bottom > rcIlk.top + 3 || rc.bottom < rcIlk.top - 24)
+			continue; // baslik satiri degil (pencere basligi vb.)
+
+		const int iOrta = (rc.left + rc.right) / 2;
+		if (iOrta >= rcS2.left && iOrta <= rcS2.right)
+			static_cast<CN3UIString*>(pChild)->SetString("Job");
+		else if (iOrta >= rcS3.left && iOrta <= rcS3.right)
+			static_cast<CN3UIString*>(pChild)->SetString("Level");
+	}
+}
+
+void CUIPartyBBS::MykoPanelSec(int iMode)
+{
+	if (iMode != MykoParti::BBS_LEADER)
+		iMode = MykoParti::BBS_PERS;
+
+	if (m_iMode != iMode)
+	{
+		m_Datas.clear();
+		m_iCurPage = 0;
+		m_iMaxPage = 0;
+	}
+
+	m_iMode = iMode;
+	for (int p = 0; p < PANEL_COUNT; p++)
+	{
+		if (m_pPanel[p] != nullptr)
+			m_pPanel[p]->SetVisible(p == m_iMode);
+	}
+}
+
+int CUIPartyBBS::MykoButonPanel(CN3UIBase* pSender, CN3UIBase* const* ppBtns) const
+{
+	for (int p = 0; p < PANEL_COUNT; p++)
+	{
+		if (ppBtns[p] != nullptr && ppBtns[p] == pSender)
+			return p;
+	}
+
+	return -1;
+}
+
 bool CUIPartyBBS::SelectedString(CN3UIBase* pSender, int& iID)
 {
-	int iIndex = -1;
 	for (int i = 0; i < PARTY_BBS_MAXSTRING; i++)
 	{
-		if (pSender == m_pText[i])
+		if (pSender == m_pText[m_iMode][i])
 		{
-			iIndex = i % PARTY_BBS_MAXLINE;
+			int iIndex = i % PARTY_BBS_MAXLINE;
 			if (iIndex >= static_cast<int>(m_Datas.size()))
 				return false;
 
 			iID = iIndex;
-			//			SetStringColor( iID, 0xffff0000);
 			return true;
 		}
 	}
@@ -103,49 +178,52 @@ bool CUIPartyBBS::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 	int iID = -1;
 	if (dwMsg == UIMSG_BUTTON_CLICK)
 	{
-		if (pSender == m_pBtn_Refresh)
-		{
-			this->MsgSend_RefreshData(m_iCurPage);
-		}
-		else if (pSender == m_pBtn_PageUp)
-		{
-			int iCurPage = m_iCurPage;
-			iCurPage--;
-			if (iCurPage >= 0)
-			{
-				this->MsgSend_RefreshData(iCurPage);
-			}
-		}
-		else if (pSender == m_pBtn_PageDown)
-		{
-			int iCurPage = m_iCurPage;
-			iCurPage++;
-			if (iCurPage < m_iMaxPage)
-			{
-				this->MsgSend_RefreshData(iCurPage);
-			}
-		}
-		else if (pSender == m_pBtn_Close)
+		if (pSender == nullptr)
+			return true;
+
+		if (pSender == m_pBtn_Close)
 		{
 			m_iCurPage = 0;
 			m_fTime    = 0.0f;
 			this->SetVisible(false);
 		}
-		else if (pSender == m_pBtn_Register)
+		else if (pSender == m_pBtn_Pers || pSender == m_pBtn_Leader)
+		{
+			MykoPanelSec(pSender == m_pBtn_Leader ? MykoParti::BBS_LEADER : MykoParti::BBS_PERS);
+			RefreshPage();
+			this->MsgSend_RefreshData(0, true);
+		}
+		else if (MykoButonPanel(pSender, m_pBtn_Refresh) >= 0)
+		{
+			this->MsgSend_RefreshData(m_iCurPage, true);
+		}
+		else if (MykoButonPanel(pSender, m_pBtn_PageUp) >= 0)
+		{
+			int iCurPage = m_iCurPage - 1;
+			if (iCurPage >= 0)
+				this->MsgSend_RefreshData(iCurPage, true);
+		}
+		else if (MykoButonPanel(pSender, m_pBtn_PageDown) >= 0)
+		{
+			int iCurPage = m_iCurPage + 1;
+			if (iCurPage < m_iMaxPage)
+				this->MsgSend_RefreshData(iCurPage, true);
+		}
+		else if (MykoButonPanel(pSender, m_pBtn_Register) >= 0)
 		{
 			std::string szMsg = fmt::format_text_resource(IDS_PARTY_BBS_REGISTER);
-			CGameProcedure::MessageBoxPost(szMsg, "", MB_YESNO, BEHAVIOR_PARTY_BBS_REGISTER); // 기사단 해체 물어보기..
+			CGameProcedure::MessageBoxPost(szMsg, "", MB_YESNO, BEHAVIOR_PARTY_BBS_REGISTER);
 		}
-		else if (pSender == m_pBtn_RegisterCancel)
+		else if (MykoButonPanel(pSender, m_pBtn_RegisterCancel) >= 0)
 		{
 			std::string szMsg = fmt::format_text_resource(IDS_PARTY_BBS_REGISTER_CANCEL);
-			CGameProcedure::MessageBoxPost(szMsg, "", MB_YESNO, BEHAVIOR_PARTY_BBS_REGISTER_CANCEL); // 기사단 해체 물어보기..
+			CGameProcedure::MessageBoxPost(szMsg, "", MB_YESNO, BEHAVIOR_PARTY_BBS_REGISTER_CANCEL);
 		}
 		else if (pSender == m_pBtn_Whisper)
 		{
 			RequestWhisper();
 		}
-		else if (pSender == m_pBtn_Party) // 파티 신청
+		else if (MykoButonPanel(pSender, m_pBtn_Party) >= 0) // Invite
 		{
 			RequestParty();
 		}
@@ -153,31 +231,32 @@ bool CUIPartyBBS::ReceiveMessage(CN3UIBase* pSender, uint32_t dwMsg)
 	else if (dwMsg == UIMSG_STRING_LCLICK)
 	{
 		if (SelectedString(pSender, iID))
-		{
 			m_iCurIndex = iID;
-		}
 	}
 
 	return true;
 }
 
-void CUIPartyBBS::MsgSend_RefreshData(int iCurPage)
+void CUIPartyBBS::MsgSend_RefreshData(int iCurPage, bool bZorla)
 {
-	if (m_bProcessing)
-		return; //전에 보낸 패킷 응답이 없으면
-
 	float fTime = CN3Base::TimeGet();
-	if (fTime - m_fTime < 3.0f)
+
+	// myko: cevap gelmezse 3 sn sonra kilidi ac; Refresh/sayfa/PERS/LEADER 0.5 sn arayla calisir
+	if (m_bProcessing && fTime - m_fTime < 3.0f)
+		return;
+
+	if (fTime - m_fTime < (bZorla ? 0.5f : 3.0f))
 		return;
 
 	m_fTime = fTime;
 
-	uint8_t byBuff[4];
+	uint8_t byBuff[8];
 	int iOffset = 0;
 
 	CAPISocket::MP_AddByte(byBuff, iOffset, WIZ_PARTY_BBS);
 	CAPISocket::MP_AddByte(byBuff, iOffset, N3_SP_PARTY_BBS_DATA);
 	CAPISocket::MP_AddShort(byBuff, iOffset, static_cast<int16_t>(iCurPage));
+	CAPISocket::MP_AddByte(byBuff, iOffset, static_cast<uint8_t>(m_iMode));
 	CGameProcedure::s_pSocket->Send(byBuff, iOffset);
 
 	m_bProcessing = true;
@@ -218,8 +297,7 @@ void CUIPartyBBS::MsgRecv_RefreshData(Packet& pkt)
 			break;
 	}
 
-	m_Datas.clear();
-
+	std::list<__InfoPartyBBS> Datas;
 	for (int i = 0; i < PARTY_BBS_MAXLINE; i++)
 	{
 		__InfoPartyBBS Info;
@@ -229,14 +307,18 @@ void CUIPartyBBS::MsgRecv_RefreshData(Packet& pkt)
 		Info.eClass = (e_Class) pkt.read<int16_t>();
 
 		if (iNameLen > 0)
-			m_Datas.push_back(Info);
+			Datas.push_back(Info);
 	}
 
 	int16_t sPage  = pkt.read<int16_t>();
 	int16_t sTotal = pkt.read<int16_t>();
+	uint8_t byTur  = pkt.read<uint8_t>(); // myko: 0 = PERS, 1 = LEADER
 
-	m_iCurPage     = sPage;
-	m_iMaxPage     = sTotal / PARTY_BBS_MAXLINE;
+	MykoPanelSec(byTur);
+	m_Datas.swap(Datas);
+
+	m_iCurPage = sPage;
+	m_iMaxPage = sTotal / PARTY_BBS_MAXLINE;
 	if ((sTotal % PARTY_BBS_MAXLINE) > 0)
 		m_iMaxPage++;
 
@@ -275,8 +357,8 @@ void CUIPartyBBS::MsgSend_RegisterCancel()
 
 void CUIPartyBBS::RefreshPage()
 {
-	if (m_pText_Page)
-		m_pText_Page->SetStringAsInt(m_iCurPage + 1); // 페이지 표시..
+	if (m_pText_Page[m_iMode])
+		m_pText_Page[m_iMode]->SetStringAsInt(m_iCurPage + 1); // 페이지 표시..
 
 	ResetContent();
 
@@ -290,7 +372,7 @@ void CUIPartyBBS::RefreshPage()
 
 		const __InfoPartyBBS& IPB = (*it);
 		CGameBase::GetTextByClass(IPB.eClass, szClass);
-		SetContentString(i, IPB.szID.c_str(), IPB.iLevel, szClass.c_str());
+		SetContentString(i, IPB.szID, IPB.iLevel, szClass);
 		it++;
 	}
 }
@@ -334,26 +416,30 @@ void CUIPartyBBS::ResetContent()
 	else
 		m_iCurIndex = -1;
 
-	for (int i = 0; i < PARTY_BBS_MAXSTRING; i++)
+	for (int p = 0; p < PANEL_COUNT; p++)
 	{
-		if (m_pText[i])
+		for (int i = 0; i < PARTY_BBS_MAXSTRING; i++)
 		{
-			m_pText[i]->SetString("");
-			m_pText[i]->SetColor(0xffffffff);
+			if (m_pText[p][i])
+			{
+				m_pText[p][i]->SetString("");
+				m_pText[p][i]->SetColor(0xffffffff);
+			}
 		}
 	}
 }
 
+// myko: sutun 1 = ID, sutun 2 = Job, sutun 3 = Level (PERS ve LEADER ayni)
 void CUIPartyBBS::SetContentString(int iIndex, const std::string& szID, int iLevel, const std::string& szClass)
 {
-	if (m_pText[iIndex] != nullptr)
-		m_pText[iIndex]->SetString(szID);
+	if (m_pText[m_iMode][iIndex] != nullptr)
+		m_pText[m_iMode][iIndex]->SetString(szID);
 
-	if (m_pText[iIndex + PARTY_BBS_MAXLINE] != nullptr)
-		m_pText[iIndex + PARTY_BBS_MAXLINE]->SetStringAsInt(iLevel);
+	if (m_pText[m_iMode][iIndex + PARTY_BBS_MAXLINE] != nullptr)
+		m_pText[m_iMode][iIndex + PARTY_BBS_MAXLINE]->SetString(szClass);
 
-	if (m_pText[iIndex + PARTY_BBS_MAXLINE * 2] != nullptr)
-		m_pText[iIndex + PARTY_BBS_MAXLINE * 2]->SetString(szClass);
+	if (m_pText[m_iMode][iIndex + PARTY_BBS_MAXLINE * 2] != nullptr)
+		m_pText[m_iMode][iIndex + PARTY_BBS_MAXLINE * 2]->SetStringAsInt(iLevel);
 }
 
 void CUIPartyBBS::Render()
@@ -375,12 +461,12 @@ void CUIPartyBBS::RenderSelectContent()
 		return;
 
 	RECT rc, rc1;
-	if (m_pText[m_iCurIndex])
+	if (m_pText[m_iMode][m_iCurIndex])
 	{
-		rc = m_pText[m_iCurIndex]->GetRegion();
-		if (m_pText[m_iCurIndex + PARTY_BBS_MAXLINE * 2])
+		rc = m_pText[m_iMode][m_iCurIndex]->GetRegion();
+		if (m_pText[m_iMode][m_iCurIndex + PARTY_BBS_MAXLINE * 2])
 		{
-			rc1      = m_pText[m_iCurIndex + PARTY_BBS_MAXLINE * 2]->GetRegion();
+			rc1      = m_pText[m_iMode][m_iCurIndex + PARTY_BBS_MAXLINE * 2]->GetRegion();
 			rc.right = rc1.right;
 		}
 	}
@@ -434,14 +520,14 @@ void CUIPartyBBS::RenderSelectContent()
 
 void CUIPartyBBS::SetStringColor(int iIndex, uint32_t dwColor)
 {
-	if (m_pText[iIndex])
-		m_pText[iIndex]->SetColor(dwColor);
+	if (m_pText[m_iMode][iIndex])
+		m_pText[m_iMode][iIndex]->SetColor(dwColor);
 
-	if (m_pText[iIndex + PARTY_BBS_MAXLINE])
-		m_pText[iIndex + PARTY_BBS_MAXLINE]->SetColor(dwColor);
+	if (m_pText[m_iMode][iIndex + PARTY_BBS_MAXLINE])
+		m_pText[m_iMode][iIndex + PARTY_BBS_MAXLINE]->SetColor(dwColor);
 
-	if (m_pText[iIndex + PARTY_BBS_MAXLINE * 2])
-		m_pText[iIndex + PARTY_BBS_MAXLINE * 2]->SetColor(dwColor);
+	if (m_pText[m_iMode][iIndex + PARTY_BBS_MAXLINE * 2])
+		m_pText[m_iMode][iIndex + PARTY_BBS_MAXLINE * 2]->SetColor(dwColor);
 }
 
 void CUIPartyBBS::RequestWhisper()

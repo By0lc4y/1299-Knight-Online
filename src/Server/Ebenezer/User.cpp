@@ -10957,15 +10957,62 @@ void CUser::PartyBBS(char* pBuf)
 	}
 }
 
+// myko: Seeking Party listesi. PERS = partisi olmayan ilan acmis oyuncu,
+// LEADER = ilan acmis parti lideri (uye ariyor). Ayni ulus + seviye tablosu (ayni klan seviyeye bakmaz).
+bool CUser::MykoPartiIlanda(CUser* pUser, uint8_t bTur)
+{
+	if (pUser == nullptr || pUser->GetState() != CONNECTION_STATE_GAMESTART)
+		return false;
+
+	if (pUser->m_bNeedParty != 2)
+		return false;
+
+	if (pUser->m_pUserData->m_bNation != m_pUserData->m_bNation)
+		return false;
+
+	if (bTur == MykoParti::BBS_LEADER)
+	{
+		if (pUser->m_sPartyIndex == -1)
+			return false;
+
+		_PARTY_GROUP* pParty = m_pMain->m_PartyMap.GetData(pUser->m_sPartyIndex);
+		if (pParty == nullptr || pParty->userSocketIds[0] != pUser->_socketId)
+			return false;
+
+		// lider listesinde: liderin seviye araligina ben giriyor muyum
+		if (pUser != this && !MykoParti::Uygun(pUser->m_pUserData->m_bLevel, m_pUserData->m_bLevel)
+			&& !(m_pUserData->m_bKnights > 0 && m_pUserData->m_bKnights == pUser->m_pUserData->m_bKnights))
+			return false;
+	}
+	else
+	{
+		if (pUser->m_sPartyIndex != -1)
+			return false;
+
+		if (pUser != this && !MykoParti::Uygun(m_pUserData->m_bLevel, pUser->m_pUserData->m_bLevel)
+			&& !(m_pUserData->m_bKnights > 0 && m_pUserData->m_bKnights == pUser->m_pUserData->m_bKnights))
+			return false;
+	}
+
+	return true;
+}
+
 void CUser::PartyBBSRegister(char* /*pBuf*/)
 {
 	int sendIndex = 0;
 	char sendBuffer[256] {};
 	int i = 0, counter = 0, socketCount = 0;
+	uint8_t bTur = MykoParti::BBS_PERS;
 
-	// You are already in a party!
+	// myko: partideyken sadece lider ilan acabilir (LEADER listesi)
 	if (m_sPartyIndex != -1)
-		goto fail_return;
+	{
+		_PARTY_GROUP* pParty = m_pMain->m_PartyMap.GetData(m_sPartyIndex);
+		if (pParty == nullptr || pParty->userSocketIds[0] != _socketId)
+			goto fail_return;
+
+		bTur = MykoParti::BBS_LEADER;
+	}
 
 	// You are already on the BBS!
 	if (m_bNeedParty == 2)
@@ -10987,16 +11034,7 @@ void CUser::PartyBBSRegister(char* /*pBuf*/)
 	for (i = 0; i < socketCount; i++)
 	{
 		auto pUser = m_pMain->GetUserPtrUnchecked(i);
-		if (pUser == nullptr)
-			continue;
-
-		if (pUser->m_pUserData->m_bNation != m_pUserData->m_bNation)
-			continue;
-
-		if (pUser->m_bNeedParty == 1)
-			continue;
-
-		if (!MykoParti::Uygun(m_pUserData->m_bLevel, pUser->m_pUserData->m_bLevel))
+		if (!MykoPartiIlanda(pUser, bTur))
 			continue;
 
 		if (pUser->_socketId == _socketId)
@@ -11005,7 +11043,8 @@ void CUser::PartyBBSRegister(char* /*pBuf*/)
 		++counter;
 	}
 
-	SetShort(sendBuffer, counter / MAX_BBS_PAGE, sendIndex);
+	SetShort(sendBuffer, counter / MykoParti::BBS_SATIR, sendIndex);
+	SetByte(sendBuffer, bTur, sendIndex);
 	PartyBBSNeeded(sendBuffer, PARTY_BBS_REGISTER);
 	return;
 
@@ -11020,6 +11059,7 @@ void CUser::PartyBBSDelete(char* /*pBuf*/)
 {
 	int sendIndex = 0; // Basic Initializations.
 	char sendBuffer[256] {};
+	uint8_t bTur  = (m_sPartyIndex != -1) ? MykoParti::BBS_LEADER : MykoParti::BBS_PERS;
 
 	// You don't need anymore
 	if (m_bNeedParty == 1)
@@ -11037,6 +11077,7 @@ void CUser::PartyBBSDelete(char* /*pBuf*/)
 	sendIndex = 0;
 	memset(sendBuffer, 0, sizeof(sendBuffer));
 	SetShort(sendBuffer, 0, sendIndex);
+	SetByte(sendBuffer, bTur, sendIndex);
 	PartyBBSNeeded(sendBuffer, PARTY_BBS_DELETE);
 	return;
 
@@ -11051,16 +11092,17 @@ void CUser::PartyBBSNeeded(char* pBuf, uint8_t type)
 {
 	int index = 0, sendIndex = 0, i = 0, j = 0, socketCount = m_pMain->GetUserSocketCount();
 	int16_t page_index = 0, start_counter = 0, BBS_Counter = 0;
-	uint8_t result = 0, valid_counter = 0;
-	char sendBuffer[256] {};
+	uint8_t result = 0, valid_counter = 0, bTur = MykoParti::BBS_PERS;
+	char sendBuffer[1024] {};
 
 	page_index    = GetShort(pBuf, index);
-	start_counter = page_index * MAX_BBS_PAGE;
+	bTur          = GetByte(pBuf, index); // myko: 0 = PERS, 1 = LEADER
+	if (bTur != MykoParti::BBS_LEADER)
+		bTur = MykoParti::BBS_PERS;
+
+	start_counter = page_index * MykoParti::BBS_SATIR;
 
 	if (start_counter < 0)
-		goto fail_return;
-
-	if (start_counter >= socketCount)
 		goto fail_return;
 
 	result = 1;
@@ -11072,27 +11114,15 @@ void CUser::PartyBBSNeeded(char* pBuf, uint8_t type)
 	for (i = 0; i < socketCount; i++)
 	{
 		auto pUser = m_pMain->GetUserPtrUnchecked(i);
-
-		// Protection codes.
-		if (pUser == nullptr)
+		if (!MykoPartiIlanda(pUser, bTur))
 			continue;
 
-		if (pUser->m_pUserData->m_bNation != m_pUserData->m_bNation)
+		// myko: sayfa, listedeki siraya gore (soket numarasina gore degil)
+		++BBS_Counter;
+		if (BBS_Counter <= start_counter)
 			continue;
 
-		if (pUser->m_bNeedParty == 1)
-			continue;
-
-		if (!MykoParti::Uygun(m_pUserData->m_bLevel, pUser->m_pUserData->m_bLevel))
-			continue;
-
-		BBS_Counter++;
-
-		// Range check codes.
-		if (i < start_counter)
-			continue;
-
-		if (valid_counter >= MAX_BBS_PAGE)
+		if (valid_counter >= MykoParti::BBS_SATIR)
 			continue;
 
 		// Create packet.
@@ -11100,25 +11130,20 @@ void CUser::PartyBBSNeeded(char* pBuf, uint8_t type)
 		SetByte(sendBuffer, pUser->m_pUserData->m_bLevel, sendIndex);
 		SetShort(sendBuffer, pUser->m_pUserData->m_sClass, sendIndex);
 
-		// Increment counters.
 		++valid_counter;
-		//		++BBS_Counter;
 	}
 
-	// You still need to fill up ten slots.
-	if (valid_counter < MAX_BBS_PAGE)
+	// You still need to fill up the remaining slots.
+	for (j = valid_counter; j < MykoParti::BBS_SATIR; j++)
 	{
-		//		for (j = 0; j < MAX_BBS_PAGE; j++)
-		for (j = valid_counter; j < MAX_BBS_PAGE; j++)
-		{
-			SetShort(sendBuffer, 0, sendIndex);
-			SetByte(sendBuffer, 0, sendIndex);
-			SetShort(sendBuffer, 0, sendIndex);
-		}
+		SetShort(sendBuffer, 0, sendIndex);
+		SetByte(sendBuffer, 0, sendIndex);
+		SetShort(sendBuffer, 0, sendIndex);
 	}
 
 	SetShort(sendBuffer, page_index, sendIndex);
 	SetShort(sendBuffer, BBS_Counter, sendIndex);
+	SetByte(sendBuffer, bTur, sendIndex);
 	Send(sendBuffer, sendIndex);
 	return;
 

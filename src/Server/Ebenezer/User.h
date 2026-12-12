@@ -475,6 +475,7 @@ public:
 	void PartyBBSNeeded(char* pBuf, uint8_t type);
 	void PartyBBSDelete(char* pBuf);
 	void PartyBBSRegister(char* pBuf);
+	bool MykoPartiIlanda(CUser* pUser, uint8_t bTur);
 	void PartyBBS(char* pBuf);
 	void Corpse();
 	void FriendAccept(char* pBuf);
