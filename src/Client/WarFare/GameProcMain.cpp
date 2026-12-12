@@ -64,6 +64,7 @@
 #include "MykoDropPanel.h"
 #include "MykoPazar.h"
 #include "MykoPencere.h"
+#include "MykoPm.h"
 #include "GameCursor.h"
 #include "N3WorldManager.h"
 #include "LightMgr.h"
@@ -162,6 +163,7 @@ CGameProcMain::CGameProcMain()     // r기본 생성자.. 각 변수의 역활�
 	m_pMykoDropPanel        = new CMykoDropPanel;
 	m_pMykoPazar            = new CMykoPazar;
 	m_pMykoPencere          = new CMykoPencere;
+	m_pMykoPm               = new CMykoPm;
 	m_iMykoGmFixFrames      = 0;
 
 	m_pLightMgr             = new CLightMgr;
@@ -216,6 +218,7 @@ CGameProcMain::~CGameProcMain()
 	delete m_pMykoDropPanel;
 	delete m_pMykoPazar;
 	delete m_pMykoPencere;
+	delete m_pMykoPm;
 	delete m_pTargetSymbol; // 플레이어가 타겟으로 잡은 캐릭터의 위치위에 그리면 된다..
 
 	delete m_pLightMgr;
@@ -232,6 +235,7 @@ void CGameProcMain::Release()
 	m_pMykoDropPanel->Release();
 	m_pMykoPazar->Release();
 	m_pMykoPencere->Release();
+	m_pMykoPm->Release();
 	m_pTargetSymbol->Release();
 	m_pLightMgr->Release();
 
@@ -1078,29 +1082,11 @@ bool CGameProcMain::ProcessPacket(Packet& pkt)
 		case WIZ_CHAT_TARGET:
 		{
 			// myko: sunucu (ChatTargetSelect) sadece [int16 uzunluk][ID] gonderir; bulunamazsa uzunluk 0.
-			std::string szID, szMsg;
+			// PM artik ayri pencerelerde (MykoPm): basariliysa o kisinin PM penceresi acilir.
+			std::string szID;
 			int iLen = pkt.read<int16_t>();
 			pkt.readString(szID, iLen);
-
-			e_ChatMode eCM = N3_CHAT_UNKNOWN;
-			if (szID.empty())
-			{
-				szMsg = fmt::format_text_resource(IDS_CHAT_SELECT_TARGET_FAIL);
-				eCM   = N3_CHAT_NORMAL;
-			}
-			else
-			{
-				szMsg = fmt::format_text_resource(IDS_CHAT_SELECT_TARGET_SUCCESS);
-				eCM   = N3_CHAT_PRIVATE;
-			}
-
-			this->MsgOutput(szID + " " + szMsg, 0xffffff00);
-			m_pUIChatDlg->ChangeChattingMode(eCM);
-
-			// myko: /pm veya H > PM ile nick secildiyse sohbet kutusunu PM modunda ac.
-			if (m_bMykoPmSohbetAc && eCM == N3_CHAT_PRIVATE)
-				m_pUIChatDlg->SetFocus();
-			m_bMykoPmSohbetAc = false;
+			m_pMykoPm->SecimCevabi(szID);
 		}
 			return true;
 		case WIZ_CONCURRENTUSER:                     // 동시 접속자수 ...
@@ -1753,10 +1739,13 @@ void CGameProcMain::MsgSend_Chat(e_ChatMode eMode, const std::string& szChat)
 	s_pSocket->Send(byBuff, iOffset); // 보낸다..
 }
 
-void CGameProcMain::MsgSend_ChatSelectTarget(const std::string& szTargetID)
+void CGameProcMain::MsgSend_ChatSelectTarget(const std::string& szTargetID, bool bPencereAc)
 {
 	if (szTargetID.empty() || szTargetID.size() > 20)
 		return;
+
+	// myko: cevap gelince PM penceresi acilsin mi (MykoPm)
+	m_pMykoPm->SecimIstendi(szTargetID, bPencereAc);
 
 	int iOffset = 0;
 	uint8_t byBuff[32];
@@ -2519,6 +2508,16 @@ bool CGameProcMain::MsgRecv_Chat(Packet& pkt)
 				}
 			}
 		}
+	}
+
+	// myko: ozel mesajlar sohbete degil, kisinin PM penceresine (MykoPm)
+	if (N3_CHAT_PRIVATE == eCM && !szName.empty())
+	{
+		const size_t iOnEk = szName.size() + 3; // "isim : "
+		const std::string szMetin = szChat.size() > iOnEk ? szChat.substr(iOnEk) : std::string();
+		const bool bBenden = (iID == s_pPlayer->IDNumber());
+		m_pMykoPm->MesajGeldi(szName, szMetin, bBenden);
+		return true;
 	}
 
 	// 풍선말 넣기..
@@ -6666,8 +6665,7 @@ void CGameProcMain::ParseChattingCommand(const std::string& szCmd)
 	{
 		case CMD_WHISPER:
 		{
-			// myko: /pm nick -> hedef secilince sohbet kutusu PM modunda acilir.
-			m_bMykoPmSohbetAc = szCmds[1][0] != '\0';
+			// myko: /pm nick -> hedef secilince o kisinin PM penceresi acilir.
 			this->MsgSend_ChatSelectTarget(szCmds[1]); // 일대일 채팅 상대 정하기.
 		}
 		break;
@@ -8876,6 +8874,13 @@ void CGameProcMain::ProcessUIKeyInput(bool /*bEnable*/)
 		return;
 	if (m_pMykoPencere != nullptr && m_pMykoPencere->YaziGirisiAcik() && !m_pUIChatDlg->IsChatMode())
 		return;
+	// Myko: PM penceresinde yazilirken klavye pencerenin (Enter gonderir, Esc yazmayi birakir)
+	if (m_pMykoPm != nullptr && m_pMykoPm->YaziOdakta())
+	{
+		if (s_pLocalInput->IsKeyPress(DIK_ESCAPE))
+			m_pMykoPm->YaziOdaginiBirak();
+		return;
+	}
 
 	if (!m_pUIChatDlg->IsChatMode())
 	{
