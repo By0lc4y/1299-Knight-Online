@@ -5,6 +5,8 @@
 #include "N3TransformCollision.h"
 #include "N3VMesh.h"
 
+#include <stdexcept>
+
 CN3TransformCollision::CN3TransformCollision()
 {
 	m_dwType  |= OBJ_TRANSFORM_COLLISION;
@@ -43,6 +45,8 @@ bool CN3TransformCollision::Load(File& file)
 	char szFN[512] = "";
 
 	file.Read(&nL, 4); // Mesh FileName
+	if (nL > 511)
+		throw std::runtime_error("CN3TransformCollision: invalid mesh filename length");
 	if (nL > 0)
 	{
 		file.Read(szFN, nL);
@@ -51,6 +55,8 @@ bool CN3TransformCollision::Load(File& file)
 	}
 
 	file.Read(&nL, 4); // Mesh FileName
+	if (nL > 511)
+		throw std::runtime_error("CN3TransformCollision: invalid mesh filename length");
 	if (nL > 0)
 	{
 		file.Read(szFN, nL);
