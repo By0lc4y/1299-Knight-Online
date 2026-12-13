@@ -24,8 +24,8 @@ def smd_heights(path):
     if n < 9 or (n - 1) % PATCH_TILE_SIZE != 0 or unit != TILE_SIZE:
         raise SystemExit(f"desteklenmeyen smd: N={n} birim={unit}")
     vals = struct.unpack_from(f"<{n * n}f", b, 8)
-    # sunucu: for z: for x: m_fHeight[x][z]  -> dosya sirasi z*n + x
-    return n, [[vals[z * n + x] for z in range(n)] for x in range(n)]
+    # In_dungeon02/04 ile dogrulandi: .smd yukseklik sirasi .gtd ile birebir ayni (x*n + z).
+    return n, [[vals[x * n + z] for z in range(n)] for x in range(n)]
 
 
 def build(n, h, name):
