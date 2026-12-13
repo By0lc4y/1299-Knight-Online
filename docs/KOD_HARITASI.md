@@ -72,3 +72,10 @@ Kısaltmalar: **S** = sunucu `src/Server/Ebenezer/`, **AI** = `src/Server/AIServ
 
 ## Oyun arayüz dosyaları
 - UIF/DXT dosyaları kullanıcıda; içeriğe bakmak için Open-KO/ko-client-assets (`UI_US/*.uif`). UIF = CN3UIBase ağacı (`src/N3Base/N3UIBase.cpp` `Load`).
+
+## Yeni NTT haritaları (Monster Stone 81, BDW 84)
+- Sabitler: `src/shared/globals.h` `MYKO_ZONE_MONSTER_STONE`, `MYKO_ZONE_BDW`. GM: `MykoGm.cpp` `BolgeKodu` (MS, BDW).
+- İstemci: `GameBase.cpp` `MykoYeniHaritalariEkle` (Zones.tbl'de yoksa satırı koddan ekler, `N3TableBase.h` `AddIfMissing`).
+- Yeni OPD başlığı (int32 ad uzunluğu + şifreli ad + int32 sürüm, liste ortasında ve sonda kontrol adı): `src/N3Base/N3ShapeMgr.cpp` `CN3ShapeMgr::Load`.
+- Zemin: `tools/smd2gtd/smd_to_gtd.py` sunucu .smd yüksekliklerinden dokusuz .gtd üretir (`*_myko.gtd`).
+- Sunucu: ZONE_INFO satırları + MAP\\In_dungeon0X.smd (oyun verisi depoda yok, kullanıcıda).

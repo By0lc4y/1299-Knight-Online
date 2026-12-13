@@ -41,6 +41,53 @@ CGameBase::~CGameBase()
 {
 }
 
+// 1299 Knight Online: Monster Stone (81) ve BDW (84) haritalari Zones.tbl'de yok.
+// Zones.tbl dosyasina dokunmadan satirlari koddan ekliyoruz. Gok/isik ayarlari
+// var olan bir zindandan (32), yoksa Moradon'dan (21) kopyalanir.
+void CGameBase::MykoYeniHaritalariEkle()
+{
+	__TABLE_ZONE* pSablon = s_pTbl_Zones.Find(ZONE_DESPERATION_ABYSS);
+	if (pSablon == nullptr)
+		pSablon = s_pTbl_Zones.Find(ZONE_MORADON);
+	if (pSablon == nullptr)
+		pSablon = s_pTbl_Zones.GetIndexedData(0);
+	if (pSablon == nullptr)
+		return;
+
+	struct YeniHarita
+	{
+		uint32_t dwID;
+		const char* szDosya;
+		const char* szAd;
+	};
+
+	static constexpr YeniHarita Haritalar[] = {
+		{ MYKO_ZONE_MONSTER_STONE, "in_dungeon02", "Monster Stone" },
+		{ MYKO_ZONE_BDW, "in_dungeon04", "Border Defence War" },
+	};
+
+	for (const YeniHarita& h : Haritalar)
+	{
+		__TABLE_ZONE z      = *pSablon;
+		std::string szDosya = h.szDosya;
+		z.dwID              = h.dwID;
+		z.szName            = h.szAd;
+		z.szTerrainFN       = "Zones\\" + szDosya + "_myko.gtd"; // .smd yuksekliklerinden uretildi
+		z.szColorMapFN.clear();
+		z.szLightMapFN.clear();
+		z.szObjectPostDataFN = "Zones\\" + szDosya + ".opd";     // yeni NTT bicimi, CN3ShapeMgr okur
+		z.szOpdExtFN.clear();
+		z.szMiniMapFN = "Zones\\" + szDosya + ".dxt";
+		z.szLightObjFN.clear();
+		z.szGevFN.clear();
+		z.szEnsFN.clear();
+		z.szFlagFN.clear();
+		z.szOpdSubFN.clear();
+		z.szEvtSub.clear();
+		s_pTbl_Zones.AddIfMissing(h.dwID, z);
+	}
+}
+
 void CGameBase::StaticMemberInit()
 {
 	std::string szLangTail = "_us.tbl";
@@ -53,6 +100,7 @@ void CGameBase::StaticMemberInit()
 	s_pTbl_Texts.LoadFromFile(szFN);
 	szFN = "Data\\Zones.tbl";
 	s_pTbl_Zones.LoadFromFile(szFN);
+	MykoYeniHaritalariEkle();
 	szFN = "Data\\UIs" + szLangTail;
 	s_pTbl_UI.LoadFromFile(szFN);
 	szFN = "Data\\UPC_DefaultLooks.tbl";

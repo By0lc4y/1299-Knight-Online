@@ -34,6 +34,7 @@ public:
 protected:
 	// Initializes base game resources - table data, the world manager, character management, and more.
 	static void StaticMemberInit();
+	static void MykoYeniHaritalariEkle();
 
 	// Releases base game resources - table data, the world manager, character management, and more.
 	static void StaticMemberRelease();

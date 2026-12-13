@@ -519,6 +519,8 @@ enum e_ZoneID : uint8_t
 	ZONE_HELL_ABYSS        = 33,
 	ZONE_ARENA             = 48,
 	ZONE_CAITHAROS_ARENA   = 55,
+	MYKO_ZONE_MONSTER_STONE = 81, // 1299 Knight Online: In_dungeon02 (NTT haritasi)
+	MYKO_ZONE_BDW           = 84, // 1299 Knight Online: In_dungeon04 (NTT haritasi)
 	ZONE_BATTLE            = 101,
 	ZONE_BATTLE2           = 102,
 	ZONE_BATTLE3           = 103,

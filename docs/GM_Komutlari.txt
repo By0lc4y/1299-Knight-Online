@@ -26,6 +26,8 @@ NASIL YAZILIR
     Luferson'da X=100 Z=230 noktasına ışınlanırsın.
     Harfler: L = Luferson, E = El Morad, M = Moradon, D = Delos, KE = Karus Eslant,
              EE = El Morad Eslant, CZ = Colony Zone, WAR = savaş bölgesi. Bölge numarası da yazılabilir.
+             MS = Monster Stone (bölge 81), BDW = Border Defence War (bölge 84).
+    Örnek: "+zone MS" ya da "+zone BDW 128 128"
     Not: Başka bölgeden Moradon'a gelince sabit doğma noktasına inersin; Moradon içinde
          koordinata gitmek için +goto kullan.
 

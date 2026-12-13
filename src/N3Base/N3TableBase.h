@@ -43,6 +43,12 @@ public:
 		return &it->second;
 	}
 
+	// 1299 Knight Online: tabloda olmayan satiri koddan eklemek icin (var olani degistirmez).
+	bool AddIfMissing(uint32_t dwID, const Type& data)
+	{
+		return m_Datas.insert(std::make_pair(dwID, data)).second;
+	}
+
 	int GetSize() const
 	{
 		return static_cast<int>(m_Datas.size());
