@@ -139,7 +139,30 @@ bool CN3ShapeMgr::Load(File& file)
 	constexpr int MAX_SUPPORTED_NAME_LENGTH = 30;
 
 	int iVersion                            = 0;
+
+	// 1299 Knight Online: yeni (NTT) OPD bicimi. Basta surum yerine sifreli harita adi var:
+	// int32 ad uzunlugu, sifreli ad, int32 surum. Nesne listesinin ortasinda ve dosya sonunda
+	// birer sifreli kontrol adi daha bulunur. Eski bicimde ilk int32 surumdur (0-2).
+	bool bYeniBicim                         = false;
 	if (m_iFileFormatVersion >= N3FORMAT_VER_1264)
+	{
+		int iIlk = 0;
+		file.Read(&iIlk, sizeof(int));
+		if (iIlk > MAX_SUPPORTED_VERSION && iIlk <= 255)
+		{
+			bYeniBicim = true;
+			file.Seek(iIlk, SEEK_CUR); // sifreli ad (kontrol icin, kullanilmiyor)
+			file.Read(&iVersion, sizeof(int));
+			if (iVersion < 0)
+				return true; // bos harita
+		}
+		else
+		{
+			file.Seek(-static_cast<int>(sizeof(int)), SEEK_CUR);
+		}
+	}
+
+	if (m_iFileFormatVersion >= N3FORMAT_VER_1264 && !bYeniBicim)
 	{
 		file.Read(&iVersion, sizeof(int));
 
@@ -176,6 +199,15 @@ bool CN3ShapeMgr::Load(File& file)
 		uint32_t dwType = 0;
 		for (int i = 0; i < iSC; i++)
 		{
+			if (bYeniBicim && i == iSC / 2)
+			{
+				int iAd = 0;
+				file.Read(&iAd, sizeof(int));
+				if (iAd < 0 || iAd > 255)
+					throw std::runtime_error("CN3ShapeMgr: invalid check name in new OPD format");
+				file.Seek(iAd, SEEK_CUR); // ikinci sifreli kontrol adi
+			}
+
 			file.Read(&dwType, sizeof(uint32_t)); // Shape Type
 
 			// 성문등 확장된 Object 로 쓸경우..

@@ -431,6 +431,9 @@ int BolgeKodu(const std::string& yazi)
 		{ "snow", ZONE_SNOW_BATTLE },
 		{ "cz", ZONE_FRONTIER },
 		{ "colony", ZONE_FRONTIER },
+		{ "ms", MYKO_ZONE_MONSTER_STONE },
+		{ "monsterstone", MYKO_ZONE_MONSTER_STONE },
+		{ "bdw", MYKO_ZONE_BDW },
 	};
 
 	std::string k = Kucuk(yazi);
@@ -521,7 +524,7 @@ void CmdZone(Ctx& c)
 	if (c.Say() < 1)
 	{
 		Mesaj(c.Gm, "Kullanim: +zone L  ya da  +zone L 100 230  (L=Luferson, E=El Morad, "
-					"M=Moradon, D=Delos, KE/EE=Eslant, ya da bolge numarasi)");
+					"M=Moradon, D=Delos, KE/EE=Eslant, MS=Monster Stone, BDW, ya da bolge numarasi)");
 		return;
 	}
 
