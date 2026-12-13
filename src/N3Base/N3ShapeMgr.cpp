@@ -193,6 +193,17 @@ bool CN3ShapeMgr::Load(File& file)
 	m_ShapesHaveID.clear();
 
 	file.Read(&iSC, sizeof(int)); // Shape Count
+
+	// 1299 Knight Online: NTT OPD surum 1'de (BDW) nesne sayisi sifreli gelir. Gecersizse
+	// sayiyi bilmeden dosya sonuna kadar okuruz; ortadaki kontrol adi (int32 12 + 12 bayt)
+	// nesne turu yerine 12 gorulerek atlanir, sondaki 16 baytlik kontrol verisi okunmaz.
+	bool bSayiBilinmiyor = false;
+	if (bYeniBicim && (iSC < 0 || iSC > 65535))
+	{
+		bSayiBilinmiyor = true;
+		iSC             = 65535;
+	}
+
 	if (iSC > 0)
 	{
 		CN3Shape* pShape = nullptr;
@@ -201,7 +212,23 @@ bool CN3ShapeMgr::Load(File& file)
 		uint32_t dwType = 0;
 		for (int i = 0; i < iSC; i++)
 		{
-			if (bYeniBicim && i == iSC / 2)
+			if (bSayiBilinmiyor)
+			{
+				if (file.Offset() + 32 > file.Size())
+					break; // geriye yalnizca son kontrol verisi kaldi
+
+				int iBak = 0;
+				file.Read(&iBak, sizeof(int));
+				if (iBak == 12)
+				{
+					file.Seek(12, SEEK_CUR); // ortadaki sifreli kontrol adi
+				}
+				else
+				{
+					file.Seek(-static_cast<int>(sizeof(int)), SEEK_CUR);
+				}
+			}
+			else if (bYeniBicim && i == iSC / 2)
 			{
 				int iAd = 0;
 				file.Read(&iAd, sizeof(int));
