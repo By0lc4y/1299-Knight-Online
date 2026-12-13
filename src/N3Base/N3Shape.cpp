@@ -96,7 +96,10 @@ void CN3SPart::Tick(const __Matrix44& mtxParent, const __Quaternion& qRot,
 
 	// 카메라 거리에 따라 LOD 수준을 조절한다.
 	//	fLOD *= 256.0f / s_CameraData.fFP;
-	m_PMInst.SetLOD(fLOD);
+	if (s_bMykoTamDetay)
+		m_PMInst.SetLODByNumVertices(0x7fffffff);
+	else
+		m_PMInst.SetLOD(fLOD);
 
 	int iTC = static_cast<int>(m_TexRefs.size());
 	if (iTC > 1) // 텍스처 에니메이션

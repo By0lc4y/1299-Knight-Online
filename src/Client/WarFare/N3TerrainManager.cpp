@@ -12,6 +12,8 @@
 
 #include <N3Base/N3SkyMng.h>
 #include <N3Base/LogWriter.h>
+#include <N3Base/N3Shape.h>
+#include <shared/globals.h>
 
 CN3TerrainManager::CN3TerrainManager()
 {
@@ -57,6 +59,10 @@ void CN3TerrainManager::InitWorld(int iZoneID)
 		CLogWriter::Write("Null Zone Data : {}", iZoneID);
 		return;
 	}
+
+	// 1299 Knight Online: yeni NTT haritalarinda (Monster Stone, BDW) objeler hep tam ayrintida.
+	CN3SPart::s_bMykoTamDetay = (pZone->dwID == MYKO_ZONE_MONSTER_STONE * 10u || pZone->dwID == MYKO_ZONE_BDW * 10u
+									|| pZone->dwID == MYKO_ZONE_MONSTER_STONE || pZone->dwID == MYKO_ZONE_BDW);
 
 	m_pTerrain->LoadFromFile(pZone->szTerrainFN);
 
