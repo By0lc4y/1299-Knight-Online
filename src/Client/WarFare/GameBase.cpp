@@ -46,9 +46,12 @@ CGameBase::~CGameBase()
 // var olan bir zindandan (32), yoksa Moradon'dan (21) kopyalanir.
 void CGameBase::MykoYeniHaritalariEkle()
 {
-	__TABLE_ZONE* pSablon = s_pTbl_Zones.Find(ZONE_DESPERATION_ABYSS);
+	// 1264+ istemcide Zones.tbl numaralari bolge x 10 (Moradon 21 -> 210), bkz. MsgRecv_CharacterSelect.
+	const uint32_t iCarpan = (N3FORMAT_VER_DEFAULT >= N3FORMAT_VER_1264) ? 10 : 1;
+
+	__TABLE_ZONE* pSablon  = s_pTbl_Zones.Find(ZONE_DESPERATION_ABYSS * iCarpan);
 	if (pSablon == nullptr)
-		pSablon = s_pTbl_Zones.Find(ZONE_MORADON);
+		pSablon = s_pTbl_Zones.Find(ZONE_MORADON * iCarpan);
 	if (pSablon == nullptr)
 		pSablon = s_pTbl_Zones.GetIndexedData(0);
 	if (pSablon == nullptr)
@@ -70,7 +73,7 @@ void CGameBase::MykoYeniHaritalariEkle()
 	{
 		__TABLE_ZONE z      = *pSablon;
 		std::string szDosya = h.szDosya;
-		z.dwID              = h.dwID;
+		z.dwID              = h.dwID * iCarpan;
 		z.szName            = h.szAd;
 		z.szTerrainFN       = "Zones\\" + szDosya + "_myko.gtd"; // .smd yuksekliklerinden uretildi
 		z.szColorMapFN.clear();
@@ -84,7 +87,7 @@ void CGameBase::MykoYeniHaritalariEkle()
 		z.szFlagFN.clear();
 		z.szOpdSubFN.clear();
 		z.szEvtSub.clear();
-		s_pTbl_Zones.AddIfMissing(h.dwID, z);
+		s_pTbl_Zones.AddIfMissing(z.dwID, z);
 	}
 }
 

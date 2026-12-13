@@ -4,6 +4,8 @@
 #include "StdAfxBase.h"
 #include "N3Shape.h"
 
+#include <stdexcept>
+
 /////////////////////////////
 // CN3Shape Part ....
 CN3SPart::CN3SPart()
@@ -338,6 +340,8 @@ bool CN3SPart::Load(File& file)
 	file.Read(&m_vPivot, sizeof(__Vector3));
 
 	file.Read(&nL, 4);                     // Mesh FileName
+	if (nL < 0 || nL > 255)
+		throw std::runtime_error("CN3SPart: invalid mesh filename length");
 	file.Read(szFN, nL);
 	szFN[nL] = '\0';                       // 메시 파일 이름..
 	this->MeshSet(szFN);
@@ -347,11 +351,15 @@ bool CN3SPart::Load(File& file)
 	int iTC = 0;
 	file.Read(&iTC, 4);
 	file.Read(&m_fTexFPS, 4);
+	if (iTC < 0 || iTC > 256)
+		throw std::runtime_error("CN3SPart: invalid texture count");
 	m_TexRefs.clear();
 	this->TexAlloc(iTC);          // Texture Pointer Pointer 할당..
 	for (int j = 0; j < iTC; j++) // Texture Count 만큼 파일 이름 읽어서 텍스처 부르기..
 	{
 		file.Read(&nL, 4);
+		if (nL > 255)
+			throw std::runtime_error("CN3SPart: invalid texture filename length");
 		if (nL > 0)
 		{
 			file.Read(szFN, nL);
