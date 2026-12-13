@@ -2514,10 +2514,12 @@ void CUser::Regene(char* pBuf, int magicid)
 	pEvent = pMap->GetObjectEvent(m_pUserData->m_sBind);
 
 	float fMykoKoloniX = 0.0f, fMykoKoloniZ = 0.0f;
-	if (magicid == 0 && m_pUserData->m_bZone == ZONE_FRONTIER
+	if (magicid == 0
+		&& (m_pUserData->m_bZone == ZONE_FRONTIER || m_pUserData->m_bZone == MYKO_ZONE_MONSTER_STONE
+			|| m_pUserData->m_bZone == MYKO_ZONE_BDW)
 		&& GetFixedTownSpawn(m_pUserData->m_bZone, &fMykoKoloniX, &fMykoKoloniZ))
 	{
-		// Myko: Colony Zone olumde ulusa gore sabit dogma alani (+-5 m)
+		// Myko: Colony Zone (+-5 m), Monster Stone ve BDW olumde sabit dogma noktasi
 		m_pUserData->m_curx = m_fWill_x = fMykoKoloniX;
 		m_pUserData->m_curz = m_fWill_z = fMykoKoloniZ;
 		m_pUserData->m_cury             = 0;
@@ -9531,6 +9533,34 @@ bool CUser::GetFixedTownSpawn(int zoneId, float* x, float* z) const
 		return true;
 	}
 
+	// Myko: Monster Stone - sabit varis / town / dogma noktasi (iki ulus icin ayni).
+	if (zoneId == MYKO_ZONE_MONSTER_STONE)
+	{
+		*x = MS_SPAWN_X;
+		*z = MS_SPAWN_Z;
+		return true;
+	}
+
+	// Myko: BDW - ulusa gore sabit dogma noktasi.
+	if (zoneId == MYKO_ZONE_BDW)
+	{
+		if (m_pUserData->m_bNation == NATION_ELMORAD)
+		{
+			*x = BDW_HUMAN_X;
+			*z = BDW_HUMAN_Z;
+			return true;
+		}
+
+		if (m_pUserData->m_bNation == NATION_KARUS)
+		{
+			*x = BDW_KARUS_X;
+			*z = BDW_KARUS_Z;
+			return true;
+		}
+
+		return false;
+	}
+
 	// Myko: fixed arrival point in Moradon (no random spread), same for both nations.
 	if (zoneId == ZONE_MORADON)
 	{
@@ -9544,6 +9574,10 @@ bool CUser::GetFixedTownSpawn(int zoneId, float* x, float* z) const
 
 void CUser::Home()
 {
+	// Myko: BDW'de town kapali (iki ulus icin de).
+	if (m_pUserData->m_bZone == MYKO_ZONE_BDW)
+		return;
+
 	float fixedX = 0.0f, fixedZ = 0.0f;
 	if (GetFixedTownSpawn(m_pUserData->m_bZone, &fixedX, &fixedZ))
 	{
