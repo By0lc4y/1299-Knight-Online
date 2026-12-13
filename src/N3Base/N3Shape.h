@@ -20,6 +20,10 @@ class CN3SPart : public CN3BaseFileAccess
 	friend class CN3Shape;
 
 public:
+	// 1299 Knight Online: true iken objeler uzakta da tam ayrintida cizilir (LOD kapali).
+	// Yeni NTT haritalarinin modellerinde dusuk LOD bozuk; uzaktaki duvarlar kayboluyordu.
+	static inline bool s_bMykoTamDetay = false;
+
 	__Vector3 m_vPivot;       // Local 축
 	__Matrix44 m_Matrix;      // World Matrix.. Shape Loading 때 미리 계산해야 좋다..
 	BOOL m_bOutOfCameraRange; // Camera 범위 바깥에 있음...
