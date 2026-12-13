@@ -43,15 +43,16 @@ CGameBase::~CGameBase()
 
 // 1299 Knight Online: Monster Stone (81) ve BDW (84) haritalari Zones.tbl'de yok.
 // Zones.tbl dosyasina dokunmadan satirlari koddan ekliyoruz. Gok/isik ayarlari
-// var olan bir zindandan (32), yoksa Moradon'dan (21) kopyalanir.
+// Moradon'dan (21), yoksa zindandan (32) kopyalanir.
 void CGameBase::MykoYeniHaritalariEkle()
 {
 	// 1264+ istemcide Zones.tbl numaralari bolge x 10 (Moradon 21 -> 210), bkz. MsgRecv_CharacterSelect.
 	const uint32_t iCarpan = (N3FORMAT_VER_DEFAULT >= N3FORMAT_VER_1264) ? 10 : 1;
 
-	__TABLE_ZONE* pSablon  = s_pTbl_Zones.Find(ZONE_DESPERATION_ABYSS * iCarpan);
+	// Gok/sis ayari Moradon'dan (acik hava, uzak mesafe gorunur); zindan sablonu sisliydi.
+	__TABLE_ZONE* pSablon  = s_pTbl_Zones.Find(ZONE_MORADON * iCarpan);
 	if (pSablon == nullptr)
-		pSablon = s_pTbl_Zones.Find(ZONE_MORADON * iCarpan);
+		pSablon = s_pTbl_Zones.Find(ZONE_DESPERATION_ABYSS * iCarpan);
 	if (pSablon == nullptr)
 		pSablon = s_pTbl_Zones.GetIndexedData(0);
 	if (pSablon == nullptr)

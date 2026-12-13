@@ -8,6 +8,8 @@
 
 #include <shared/globals.h>
 
+#include <algorithm>
+
 CN3ShapeMgr::CN3ShapeMgr()
 {
 	m_fMapWidth           = 0.0f;
@@ -792,6 +794,14 @@ void CN3ShapeMgr::Tick()
 	int zMainE = (int) ((s_CameraData.vEye.z + s_CameraData.fFP) / CELL_MAIN_SIZE);
 	if (zMainE > MAX_CELL_MAIN)
 		zMainE = MAX_CELL_MAIN;
+
+	// 1299 Knight Online: yeni NTT haritalarinda tum hucreler (harita kucuk, 256 m).
+	if (CN3SPart::s_bMykoTamDetay)
+	{
+		xMainS = zMainS = 0;
+		xMainE          = std::min(MAX_CELL_MAIN, static_cast<int>(m_fMapWidth / CELL_MAIN_SIZE) + 1);
+		zMainE          = std::min(MAX_CELL_MAIN, static_cast<int>(m_fMapLength / CELL_MAIN_SIZE) + 1);
+	}
 
 #ifdef _DEBUG
 	int iSC = static_cast<int>(m_Shapes.size());

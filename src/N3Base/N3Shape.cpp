@@ -588,8 +588,10 @@ void CN3Shape::Tick(float fFrm)
 		fScale = m_vScale.z;
 
 	// 카메라와 멀리 떨어지면 지나간다..
+	// 1299 Knight Online: yeni NTT haritalarinda (kucuk zindanlar) mesafe/kamera elemesi yok,
+	// buyuk duvarlar uzaktan kayboluyordu.
 	float fDist = (m_vPos - s_CameraData.vEye).Magnitude();
-	if (fDist > s_CameraData.fFP + m_fRadius * fScale * 2.0f)
+	if (!CN3SPart::s_bMykoTamDetay && fDist > s_CameraData.fFP + m_fRadius * fScale * 2.0f)
 	{
 		m_bDontRender = true;
 		return;
@@ -599,7 +601,7 @@ void CN3Shape::Tick(float fFrm)
 	//	if(fDist < 64.0f)
 	//		fDelta += (64.0f - fDist)/24.0f;
 	__Vector3 vCenter = (this->Min() + this->Max()) * 0.5f;
-	if (s_CameraData.IsOutOfFrustum(vCenter, this->Radius()))
+	if (!CN3SPart::s_bMykoTamDetay && s_CameraData.IsOutOfFrustum(vCenter, this->Radius()))
 	{
 		m_bDontRender = true;
 		return;

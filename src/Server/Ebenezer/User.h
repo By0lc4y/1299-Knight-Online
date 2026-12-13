@@ -562,6 +562,13 @@ public:
 	static constexpr float MORADON_SPAWN_X = 262.1f;
 	static constexpr float MORADON_SPAWN_Z = 300.1f;
 	// Myko: Colony Zone dogma merkezleri (oyun koordinati), her yone 5 m.
+	// Myko: Monster Stone (81) varis/town noktasi; BDW (84) ulusa gore dogma, town kapali.
+	static constexpr float MS_SPAWN_X        = 200.7f;
+	static constexpr float MS_SPAWN_Z        = 201.5f;
+	static constexpr float BDW_HUMAN_X       = 204.3f;
+	static constexpr float BDW_HUMAN_Z       = 197.8f;
+	static constexpr float BDW_KARUS_X       = 45.1f;
+	static constexpr float BDW_KARUS_Z       = 63.1f;
 	static constexpr float KOLONI_HUMAN_X  = 632.0f;
 	static constexpr float KOLONI_HUMAN_Z  = 912.0f;
 	static constexpr float KOLONI_KARUS_X  = 1366.0f;
