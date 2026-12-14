@@ -185,6 +185,7 @@ namespace KOEditor
             serverTab = new ServerTab(Path.GetDirectoryName(SettingsPath));
             tabs.TabPages.Add(serverTab);
             tabs.TabPages.Add(new NttIcons());
+            tabs.TabPages.Add(new NttCatalog(() => _cd));
             return tabs;
         }
 
