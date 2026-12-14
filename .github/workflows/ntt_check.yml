@@ -2,6 +2,10 @@ name: NTT 1299 Windows
 on:
   push:
     branches: [myko/ntt-1299-aktarim, myko/yeni-harita-dogma]
+    paths:
+      - 'src/**'
+      - 'tools/KOEditor/**'
+      - '.github/workflows/ntt_check.yml'
   workflow_dispatch:
 permissions:
   contents: read

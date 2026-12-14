@@ -14,6 +14,10 @@ jobs:
       - name: Verify upgrade and rollback with isolated SQL Server LocalDB
         shell: pwsh
         run: |
+          $parseErrors = $null
+          $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path tools/NTT1299/Kur.ps1).Path,[ref]$tokens,[ref]$parseErrors)
+          if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
           sqllocaldb create NttTest -s
           if ($LASTEXITCODE) { throw 'LocalDB' }
           $schema = (Get-Content db/02_tablolar.sql -Raw -Encoding Unicode).Split('CREATE TABLE [ITEM] (',2,[System.StringSplitOptions]::None)[1]
@@ -23,5 +27,5 @@ jobs:
           $db = '(localdb)\NttTest'
           sqlcmd -S $db -E -b -Q 'CREATE DATABASE KN_online'
           if ($LASTEXITCODE) { throw 'Create DB' }
-          sqlcmd -S $db -E -b -d KN_online -i test.sql
+          sqlcmd -S $db -E -b -x -f 65001 -d KN_online -i test.sql
           if ($LASTEXITCODE) { throw 'Failed SQL smoke test' }
