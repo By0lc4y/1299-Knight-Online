@@ -16,7 +16,7 @@ jobs:
         run: |
           $parseErrors = $null
           $tokens = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path tools/NTT1299/Kur.ps1).Path,[ref]$tokens,[ref]$parseErrors)
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path tools/NTT1299/V4/Install.ps1).Path,[ref]$tokens,[ref]$parseErrors)
           if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
           sqllocaldb create NttTest -s
           if ($LASTEXITCODE) { throw 'LocalDB' }
@@ -29,3 +29,13 @@ jobs:
           if ($LASTEXITCODE) { throw 'Create DB' }
           sqlcmd -S $db -E -b -x -f 65001 -d KN_online -i test.sql
           if ($LASTEXITCODE) { throw 'Failed SQL smoke test' }
+
+          sqlcmd -S $db -E -b -Q 'CREATE DATABASE NttFour'
+          if ($LASTEXITCODE) { throw 'V4 test database' }
+          Set-Location ../V4
+          Copy-Item sample.sql Stats.sql
+          foreach ($file in 'Apply.sql','Undo.sql') {
+            (Get-Content $file -Raw).Replace('KN_online','NttFour') | Set-Content $file
+          }
+          sqlcmd -S $db -E -d NttFour -b -x -f 65001 -i test.sql
+          if ($LASTEXITCODE) { throw 'V4 upgrade verification' }
