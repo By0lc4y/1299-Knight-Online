@@ -1,0 +1,27 @@
+name: NTT upgrade SQL smoke test
+on:
+  push:
+    branches: [myko/yeni-harita-dogma]
+    paths: ['tools/NTT1299/**', '.github/workflows/ntt_database.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify upgrade and rollback with isolated SQL Server LocalDB
+        shell: pwsh
+        run: |
+          sqllocaldb create NttTest -s
+          if ($LASTEXITCODE) { throw 'LocalDB' }
+          $schema = (Get-Content db/02_tablolar.sql -Raw -Encoding Unicode).Split('CREATE TABLE [ITEM] (',2,[System.StringSplitOptions]::None)[1]
+          $ddl = "CREATE TABLE [ITEM] (" + ($schema -split '(?m)^GO\s*$',2)[0]
+          Set-Location tools/NTT1299/test
+          $ddl | Set-Content -Encoding utf8 schema.sql
+          $db = '(localdb)\NttTest'
+          sqlcmd -S $db -E -b -Q 'CREATE DATABASE KN_online'
+          if ($LASTEXITCODE) { throw 'Create DB' }
+          sqlcmd -S $db -E -b -d KN_online -i test.sql
+          if ($LASTEXITCODE) { throw 'Failed SQL smoke test' }
