@@ -875,7 +875,8 @@ struct __TABLE_ITEM_BASIC
 	uint8_t byGrade           = 0;  // 37
 };
 
-inline constexpr int MAX_ITEM_EXTENSION   = 24; // Number of item extension tables. (Item_Ext_0..23.tbl is a total of 24)
+inline constexpr int MYKO_CLASSIC_EXT_COUNT = 24;
+inline constexpr int MAX_ITEM_EXTENSION = MYKO_CLASSIC_EXT_COUNT + 3 * 45;
 inline constexpr int LIMIT_FX_DAMAGE      = 64;
 inline constexpr int ITEM_LIMITED_EXHAUST = 17;
 
