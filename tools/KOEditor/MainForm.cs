@@ -729,7 +729,7 @@ namespace KOEditor
             }
             var li = new ListViewItem(new[] { it.Name, ItemInfo.KindName(it.Kind), it.ReqLevel > 0 ? it.ReqLevel.ToString() : "", it.Num.ToString(), ItemInfo.BonusSummary(it) }, img)
                 { Tag = it, ToolTipText = ItemInfo.Describe(it, null) };
-            li.ForeColor = ControlPaint.Light(ItemInfo.GroupColor(ItemInfo.GroupOf(it.Kind)), 0.6f);
+            li.ForeColor = it.ItemType == 4 ? Color.Gold : ControlPaint.Light(ItemInfo.GroupColor(ItemInfo.GroupOf(it.Kind)), 0.6f);
             return li;
         }
 

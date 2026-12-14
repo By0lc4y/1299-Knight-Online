@@ -827,7 +827,7 @@ struct __TABLE_ITEM_BASIC
 	// Last 4 digits = item index
 	uint32_t dwID             = 0;
 
-	uint8_t byExtIndex        = 0;  // 02 Extension index (i.e. Item_Ext_<extension index>.tbl)
+	uint16_t byExtIndex        = 0;  // 02 Extension index (i.e. Item_Ext_<extension index>.tbl)
 	std::string szName        = {}; // 03 Name
 	std::string szRemark      = {}; // 04 Item Description
 
@@ -876,7 +876,11 @@ struct __TABLE_ITEM_BASIC
 };
 
 inline constexpr int MYKO_CLASSIC_EXT_COUNT = 24;
-inline constexpr int MAX_ITEM_EXTENSION = MYKO_CLASSIC_EXT_COUNT + 3 * 45;
+// Win32: the on-disk byte still occupies offset 4. The padding byte is zero
+// in a value-initialized row and used only for in-memory per-family indexes.
+static_assert(offsetof(__TABLE_ITEM_BASIC, szName) == 8);
+inline constexpr int NTT_FILE_LIMIT = MYKO_CLASSIC_EXT_COUNT + 3 * 45;
+inline constexpr int MAX_ITEM_EXTENSION = NTT_FILE_LIMIT + 5500;
 inline constexpr int LIMIT_FX_DAMAGE      = 64;
 inline constexpr int ITEM_LIMITED_EXHAUST = 17;
 

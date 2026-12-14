@@ -14236,9 +14236,36 @@ void CUser::ItemUpgrade(char* pBuf)
 	baseItemId = originItemId % 1000;
 	itemClass  = originItemId / 100'000'000;
 	int mykoHedefYok = 0;
+	int nttTarget = 0, level = originItemId % 10;
+	const bool ntt = MykoGm::NttStep(originItemId, nttTarget, level);
+	model::ItemUpgrade nttRecipe {};
+	if (ntt)
+	{
+		int scroll = 0, count = 0;
+		for (int i = 0; i < ANVIL_REQ_MAX; ++i)
+			if (reqItemPos[i] != 255)
+			{
+				scroll = reqItemId[i];
+				++count;
+			}
+		if (count != 1 || (scroll != MykoGm::MYKO_UPGRADE_SCROLL && scroll != MykoGm::MYKO_BLESSED_UPGRADE_SCROLL)
+			|| level < 0 || level >= 10 || nttTarget <= 0 || nttTarget == originItemId
+			|| nttTarget / 1000 != originItemId / 1000 || originItem.sCount != 1
+			|| !m_pMain->m_ItemTableMap.GetData(nttTarget))
+		{
+			SendItemUpgradeFailed(ITEM_UPGRADE_RESULT_NO_MATCH);
+			return;
+		}
+		static constexpr int rates[] = { 10000, 10000, 10000, 7000, 7000, 6000, 3000, 500, 200, 100 };
+		nttRecipe.GenRate = rates[level];
+		nttRecipe.GiveItem = 1;
+		matchedItemUpgradeModel = &nttRecipe;
+	}
 
 	for (const model::ItemUpgrade* itemUpgradeModel : m_pMain->m_ItemUpgradeTableArray)
 	{
+		if (ntt)
+			break;
 		if (itemUpgradeModel == nullptr)
 			continue;
 
@@ -14414,13 +14441,13 @@ void CUser::ItemUpgrade(char* pBuf)
 		// Myko: editorde Low / Middle / High sinif orani ayarlandiysa o kullanilir
 		bool sinifAyari = false;
 		if (matchedItemUpgradeModel->GiveItem == 1)
-			sinifAyari = MykoGm::UpgradeRateOverride(originItemId, genRate);
+			sinifAyari = MykoGm::UpgradeRateOverride(originItemId / 1000 * 1000 + level, genRate);
 		bool kagitAyari = matchedItemUpgradeModel->GiveItem == 1
-						  && MykoGm::ScrollRateOverride(reqItemId, reqItemPos, originItemId % 10, genRate);
+						  && MykoGm::ScrollRateOverride(reqItemId, reqItemPos, level, genRate);
 		upgradeSuccess = (genRate > rand);
 
 		std::string satir = fmt::format("Myko upgrade: esya {} +{}, tarif {}, oran %{:.2f}{}, zar {} -> {}", originItemId,
-			originItemId % 10, matchedItemUpgradeModel->Index, genRate / 100.0,
+			level, matchedItemUpgradeModel->Index, genRate / 100.0,
 			kagitAyari ? " (kagit orani)" : sinifAyari ? " (sinif orani)" : "", rand, upgradeSuccess ? "BASARILI" : "YANDI");
 		spdlog::info("{} [characterName={}]", satir, m_pUserData->m_id);
 		SendGmFeedback(satir);
@@ -14428,7 +14455,7 @@ void CUser::ItemUpgrade(char* pBuf)
 
 	if (upgradeSuccess)
 	{
-		newItemId         = originItemId + matchedItemUpgradeModel->GiveItem;
+		newItemId         = ntt ? nttTarget : originItemId + matchedItemUpgradeModel->GiveItem;
 
 		upgradedItemModel = m_pMain->m_ItemTableMap.GetData(newItemId);
 		if (upgradedItemModel == nullptr)

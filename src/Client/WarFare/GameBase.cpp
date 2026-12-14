@@ -136,16 +136,50 @@ void CGameBase::StaticMemberInit()
 		CN3TableBase<__TABLE_ITEM_BASIC> extra;
 		if (extra.LoadFromFile(nttOrg))
 		{
-			bool loaded[MAX_ITEM_EXTENSION] {};
-			for (int i = MYKO_CLASSIC_EXT_COUNT; i < MAX_ITEM_EXTENSION; ++i)
+			bool loaded[NTT_FILE_LIMIT] {};
+			for (int i = MYKO_CLASSIC_EXT_COUNT; i < NTT_FILE_LIMIT; ++i)
 			{
 				const auto path = fmt::format("Data\\NTT\\Item_Ext_{}_us.tbl", i);
 				if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
 					loaded[i] = s_pTbl_Items_Exts[i].LoadFromFile(path);
 			}
 			for (const auto& [id, row] : extra.GetMap())
-				if (row.byExtIndex < MAX_ITEM_EXTENSION && loaded[row.byExtIndex] && id % 1000 == 0)
+				if (row.byExtIndex < NTT_FILE_LIMIT && loaded[row.byExtIndex] && id % 1000 == 0)
 					s_pTbl_Items_Basic.AddIfMissing(id, row);
+
+			const std::string file = "Data\\NTT\\Anvil_us.tbl";
+			CN3TableBase<__TABLE_ITEM_EXT> upgrades;
+			if (GetFileAttributesA(file.c_str()) != INVALID_FILE_ATTRIBUTES && upgrades.LoadFromFile(file))
+			{
+				int next = NTT_FILE_LIMIT;
+				for (const auto& [id, entry] : upgrades.GetMap())
+				{
+					const auto base = id / 1000 * 1000;
+					auto* item = s_pTbl_Items_Basic.Find(base);
+					if (!item || item->byExtIndex < MYKO_CLASSIC_EXT_COUNT || entry.dwBaseID != base)
+						continue;
+					if (item->byExtIndex < NTT_FILE_LIMIT)
+					{
+						if (next >= MAX_ITEM_EXTENSION)
+							break;
+						item->byExtIndex = static_cast<uint16_t>(next++);
+						s_pTbl_Items_Exts[item->byExtIndex].Release();
+					}
+					auto row = entry;
+					row.dwID = id % 1000;
+					s_pTbl_Items_Exts[item->byExtIndex].AddIfMissing(row.dwID, row);
+				}
+				// Keep other valid IDs available even when no upgrade was defined.
+				for (const auto& [id, row] : extra.GetMap())
+				{
+					auto* item = s_pTbl_Items_Basic.Find(id);
+					if (!item || item->byExtIndex < NTT_FILE_LIMIT || row.byExtIndex >= NTT_FILE_LIMIT)
+						continue;
+					for (const auto& [key, ext] : s_pTbl_Items_Exts[row.byExtIndex].GetMap())
+						if (ext.dwBaseID == id)
+							s_pTbl_Items_Exts[item->byExtIndex].AddIfMissing(key, ext);
+				}
+			}
 		}
 	}
 

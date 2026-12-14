@@ -313,7 +313,9 @@ void CUIImageTooltipDlg::CalcTooltipStringNumAndWriteImpl(__IconItemSkill* spIte
 				break;
 		}
 
-		if ((e_ItemAttrib) (spItem->pItemExt->byMagicOrRare) != ITEM_ATTRIB_UNIQUE)
+		if (spItem->pItemBasic->byExtIndex >= NTT_FILE_LIMIT && !spItem->pItemExt->szHeader.empty())
+			m_pstdstr[iIndex] = spItem->pItemExt->szHeader;
+		else if ((e_ItemAttrib) (spItem->pItemExt->byMagicOrRare) != ITEM_ATTRIB_UNIQUE)
 		{
 			std::string strtemp;
 			if (spItem->pItemExt->dwID % 10 != 0)

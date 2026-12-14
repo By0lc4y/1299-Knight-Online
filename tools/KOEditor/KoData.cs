@@ -327,7 +327,7 @@ namespace KOEditor
     public class ClientData
     {
         public readonly string Root;
-        Dictionary<uint, object[]> _org;
+        Dictionary<uint, object[]> _org, _anvil;
         readonly Dictionary<int, Dictionary<uint, object[]>> _ext = new Dictionary<int, Dictionary<uint, object[]>>();
         readonly Dictionary<string, Tex> _tex = new Dictionary<string, Tex>(StringComparer.OrdinalIgnoreCase);
         public string LastError;
@@ -485,6 +485,8 @@ namespace KOEditor
                 var overlay = KoFiles.Resolve(Root, @"Data\NTT\Item_Org_us.tbl");
                 if (overlay != null)
                 {
+                    var anvil = KoFiles.Resolve(Root, @"Data\NTT\Anvil_us.tbl");
+                    if (anvil != null) _anvil = KoFiles.LoadTable(anvil);
                     var indices = new HashSet<int>();
                     for (int i = 24; i < 159; i++)
                         if (File.Exists(Path.Combine(Root, @"Data\NTT\Item_Ext_" + i + "_us.tbl"))) indices.Add(i);
@@ -523,7 +525,8 @@ namespace KOEditor
             int extIdx = Convert.ToInt32(org[1]);
             var ext = Ext(extIdx);
             object[] er;
-            if (ext != null && ext.TryGetValue((uint)(itemNum % 1000), out er))
+            if ((extIdx >= 24 && _anvil != null && _anvil.TryGetValue((uint)itemNum, out er))
+                || (ext != null && ext.TryGetValue((uint)(itemNum % 1000), out er)))
             {
                 long ei = Convert.ToInt64(er[6]);
                 if (ei != 0) icon = ei;
