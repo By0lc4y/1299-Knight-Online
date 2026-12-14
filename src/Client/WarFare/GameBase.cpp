@@ -122,11 +122,31 @@ void CGameBase::StaticMemberInit()
 	s_pTbl_Help.LoadFromFile(szFN);
 
 	std::string szFNTmp;
-	for (int i = 0; i < MAX_ITEM_EXTENSION; i++)
+	for (int i = 0; i < MYKO_CLASSIC_EXT_COUNT; i++)
 	{
 		szFNTmp = fmt::format("Data\\Item_Ext_{}", i);
 		szFN    = szFNTmp + szLangTail;
 		s_pTbl_Items_Exts[i].LoadFromFile(szFN);
+	}
+
+	// The optional overlay never replaces a classic base row.
+	const std::string nttOrg = "Data\\NTT\\Item_Org_us.tbl";
+	if (GetFileAttributesA(nttOrg.c_str()) != INVALID_FILE_ATTRIBUTES)
+	{
+		CN3TableBase<__TABLE_ITEM_BASIC> extra;
+		if (extra.LoadFromFile(nttOrg))
+		{
+			bool loaded[MAX_ITEM_EXTENSION] {};
+			for (int i = MYKO_CLASSIC_EXT_COUNT; i < MAX_ITEM_EXTENSION; ++i)
+			{
+				const auto path = fmt::format("Data\\NTT\\Item_Ext_{}_us.tbl", i);
+				if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
+					loaded[i] = s_pTbl_Items_Exts[i].LoadFromFile(path);
+			}
+			for (const auto& [id, row] : extra.GetMap())
+				if (row.byExtIndex < MAX_ITEM_EXTENSION && loaded[row.byExtIndex] && id % 1000 == 0)
+					s_pTbl_Items_Basic.AddIfMissing(id, row);
+		}
 	}
 
 	szFN = "Data\\NPC_Looks.tbl";
@@ -685,6 +705,17 @@ e_ItemType CGameBase::MakeResrcFileNameForUPC(__TABLE_ITEM_BASIC* pItem, __TABLE
 			"UI\\ItemIcon_{:01}_{:04}_{:02}_{:01}.dxt", (iIDIcon / 10000000), (iIDIcon / 1000) % 10000, (iIDIcon / 10) % 100, iIDIcon % 10);
 	}
 
+	if (pItem->byExtIndex >= MYKO_CLASSIC_EXT_COUNT)
+	{
+		for (auto* path : { pszResrcFN, pszIconFN })
+		{
+			if (!path || path->empty())
+				continue;
+			auto candidate = "NTT\\" + *path;
+			if (GetFileAttributesA((CN3Base::PathGet() + candidate).c_str()) != INVALID_FILE_ATTRIBUTES)
+				*path = candidate;
+		}
+	}
 	return eType;
 }
 

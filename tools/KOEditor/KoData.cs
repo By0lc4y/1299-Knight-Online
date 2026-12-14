@@ -482,6 +482,16 @@ namespace KOEditor
             {
                 var p = KoFiles.Resolve(Root, @"Data\Item_Org_us.tbl") ?? KoFiles.Resolve(Root, @"Data\Item_Org.tbl");
                 if (p != null) _org = KoFiles.LoadTable(p);
+                var overlay = KoFiles.Resolve(Root, @"Data\NTT\Item_Org_us.tbl");
+                if (overlay != null)
+                {
+                    var indices = new HashSet<int>();
+                    for (int i = 24; i < 159; i++)
+                        if (File.Exists(Path.Combine(Root, @"Data\NTT\Item_Ext_" + i + "_us.tbl"))) indices.Add(i);
+                    foreach (var pair in KoFiles.LoadTable(overlay))
+                        if (pair.Value.Length == 37 && pair.Key % 1000 == 0 && !_org.ContainsKey(pair.Key)
+                            && indices.Contains(Convert.ToInt32(pair.Value[1]))) _org.Add(pair.Key, pair.Value);
+                }
             }
             catch (Exception ex) { LastError = "Item_Org: " + ex.Message; }
             return _org.Count > 0;
@@ -495,6 +505,7 @@ namespace KOEditor
             try
             {
                 var p = KoFiles.Resolve(Root, @"Data\Item_Ext_" + idx + "_us.tbl") ?? KoFiles.Resolve(Root, @"Data\Item_Ext_" + idx + ".tbl");
+                if (idx >= 24) p = KoFiles.Resolve(Root, @"Data\NTT\Item_Ext_" + idx + "_us.tbl");
                 if (p != null) e = KoFiles.LoadTable(p);
             }
             catch (Exception ex) { LastError = "Item_Ext_" + idx + ": " + ex.Message; }
@@ -518,7 +529,8 @@ namespace KOEditor
                 if (ei != 0) icon = ei;
             }
             if (icon == 0) return null;
-            return string.Format(@"UI\ItemIcon_{0}_{1:0000}_{2:00}_{3}.dxt", icon / 10000000, (icon / 1000) % 10000, (icon / 10) % 100, icon % 10);
+            var rel = string.Format(@"UI\ItemIcon_{0}_{1:0000}_{2:00}_{3}.dxt", icon / 10000000, (icon / 1000) % 10000, (icon / 10) % 100, icon % 10);
+            return extIdx >= 24 && File.Exists(Path.Combine(Root, "NTT", rel)) ? Path.Combine("NTT", rel) : rel;
         }
 
         public Tex GetIcon(int itemNum)
