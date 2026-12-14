@@ -1131,7 +1131,7 @@ bool CUIItemUpgrade::IsValidRequirementItem(const __IconItemSkill* pSrc) const
 	if (m_bUpgradeInProgress)
 		return false;
 
-	if (pSrc->pItemBasic->dwEffectID2 != ITEM_EFFECT2_ITEM_UPGRADE_REQ)
+	if (pSrc->GetItemID() != 379025000 && pSrc->pItemBasic->dwEffectID2 != ITEM_EFFECT2_ITEM_UPGRADE_REQ)
 		return false;
 
 	bool bHasConsumable = false;

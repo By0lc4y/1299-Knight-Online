@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fmt/format.h>
 
 namespace
 {
@@ -33,13 +34,13 @@ constexpr const char* UIF_KAPALI_VARSAYILAN = "UI_us\\co_whisper_close_us.uif";
 constexpr size_t AZAMI_SATIR                = 200;
 
 constexpr D3DCOLOR RENK_GELEN               = 0xffffffff; // karsi tarafin mesaji
-constexpr D3DCOLOR RENK_GIDEN               = 0xffd2d2d2; // kendi mesajimiz
+constexpr D3DCOLOR RENK_GIDEN               = 0xff79dcff; // kendi mesajimiz
 constexpr D3DCOLOR RENK_BILGI               = 0xffffff00;
-constexpr D3DCOLOR RENK_YANIP_MAVI          = 0xff3c8cff; // okunmamis: kutucuk mavi yanip soner
+constexpr D3DCOLOR RENK_YANIP_MAVI          = 0xffef9c39; // okunmamis: kutucuk mavi yanip soner
 constexpr D3DCOLOR RENK_YANIP_ACIK          = 0xffffffff;
 constexpr D3DCOLOR RENK_KUTU_SOLUK          = 0xff8c8c8c; // okundu / kucultuldu: sonuk kutucuk
 constexpr D3DCOLOR RENK_SOLUK               = 0xffb4bccc; // sonuk kutucuktaki nick
-constexpr float BUYUTME                     = 1.2f;       // pencere ve cubuk biraz buyuk
+constexpr float BUYUTME                     = 1.3f;       // pencere ve cubuk biraz buyuk
 constexpr float NICK_YAZI_BUYUTME           = 1.3f;       // nick kalin ve buyuk
 
 // Dosyadaki boyutlari buyut (kok 0,0'da iken). Dugme ve trackbar kendi resimlerini SetRegion ile yerlestirir.
@@ -456,6 +457,8 @@ void CMykoPm::Release()
 	}
 	m_Bos.clear();
 	m_Bekleyen.clear();
+	lastSender.clear();
+	blockedSenders.clear();
 	m_szOnayli.clear();
 	m_szIstenen.clear();
 }
@@ -485,6 +488,7 @@ CMykoPm::__Sohbet* CMykoPm::BulYaDaAc(const std::string& szNick)
 		p = m_Bos.back();
 		m_Bos.pop_back();
 		p->szNick     = szNick;
+		p->unread = 0;
 		p->bOkunmamis = false;
 		p->Satirlar.clear();
 		p->pAcik->BaslikYaz(szNick);
@@ -537,6 +541,7 @@ void CMykoPm::Sil(__Sohbet* p)
 	if (it != m_Sohbetler.end())
 		m_Sohbetler.erase(it);
 	p->Satirlar.clear();
+	p->unread = 0;
 	p->bOkunmamis = false;
 	p->pAcik->SetVisibleWithNoSound(false);
 	p->pKapali->SetVisibleWithNoSound(false);
@@ -589,6 +594,10 @@ void CMykoPm::SecimCevabi(const std::string& szNick)
 void CMykoPm::MesajGeldi(const std::string& szGonderen, const std::string& szMetin, bool bBenden)
 {
 	// kendi mesajimizin yankisi sunucuda secili hedefin penceresine gider
+	if (!bBenden)
+		for (const auto& nick : blockedSenders)
+			if (AyniNick(nick, szGonderen))
+				return;
 	const std::string szNick = bBenden ? m_szOnayli : szGonderen;
 	__Sohbet* p              = BulYaDaAc(szNick);
 	if (p == nullptr)
@@ -601,7 +610,13 @@ void CMykoPm::MesajGeldi(const std::string& szGonderen, const std::string& szMet
 	if (p->pKapali != nullptr)
 		p->pKapali->BaslikYaz(p->szNick);
 
-	p->Satirlar.emplace_back(szMetin, bBenden ? RENK_GIDEN : RENK_GELEN);
+	if (!bBenden)
+		lastSender = szGonderen;
+	SYSTEMTIME time {};
+	GetLocalTime(&time);
+	const auto line = fmt::format("{:02}:{:02} {} > {}", time.wHour, time.wMinute,
+		bBenden ? std::string("Ben") : p->szNick, szMetin);
+	p->Satirlar.emplace_back(line, bBenden ? RENK_GIDEN : RENK_GELEN);
 	while (p->Satirlar.size() > AZAMI_SATIR)
 		p->Satirlar.pop_front();
 
@@ -621,6 +636,9 @@ void CMykoPm::MesajGeldi(const std::string& szGonderen, const std::string& szMet
 	if (!bBenden)
 	{
 		p->bOkunmamis = true;
+		++p->unread;
+		if (p->pKapali && p->pKapali->m_pTxtNick)
+			p->pKapali->m_pTxtNick->SetString(fmt::format("({}) {}", p->unread, p->szNick));
 		if (p->pKapali != nullptr)
 			p->pKapali->Yanip(true);
 	}
@@ -644,10 +662,13 @@ void CMykoPm::PencereAc(const std::string& szNick)
 		}
 	}
 
+	p->unread = 0;
 	p->bOkunmamis = false;
 	if (p->pKapali != nullptr)
 		p->pKapali->Yanip(false);
 
+	if (p->pKapali)
+		p->pKapali->BaslikYaz(p->szNick);
 	p->pAcik->SetVisible(true);
 	p->pAcik->SatirlariGoster(p->Satirlar, true);
 	Duzenle();
@@ -662,6 +683,7 @@ void CMykoPm::Kucult(const std::string& szNick)
 	if (p->pAcik->YaziOdakta())
 		p->pAcik->m_pEdit->KillFocus();
 	p->pAcik->SetVisible(false);
+	p->unread = 0;
 	p->bOkunmamis = false;
 	if (p->pKapali != nullptr)
 		p->pKapali->Yanip(false); // kucultulunce sonuk hale doner
@@ -733,6 +755,42 @@ void CMykoPm::Esc()
 	}
 }
 
+void CMykoPm::Block(const std::string& nick, bool blocked)
+{
+	auto it = std::find_if(blockedSenders.begin(), blockedSenders.end(),
+		[&](const auto& value) { return AyniNick(value, nick); });
+	if (blocked)
+	{
+		if (it == blockedSenders.end())
+			blockedSenders.push_back(nick);
+		if (AyniNick(nick, lastSender))
+			lastSender.clear();
+		Kapat(nick);
+	}
+	else if (it != blockedSenders.end())
+		blockedSenders.erase(it);
+	ChatYaz(nick + (blocked ? " PM engellendi" : " PM engeli kaldirildi"), RENK_BILGI);
+}
+
+void CMykoPm::Inbox(bool reply)
+{
+	if (reply && !lastSender.empty())
+	{
+		PencereAc(lastSender);
+		return;
+	}
+	for (auto* chat : m_Sohbetler)
+		if (chat->bOkunmamis)
+		{
+			PencereAc(chat->szNick);
+			return;
+		}
+	if (!m_Sohbetler.empty())
+		PencereAc(m_Sohbetler.back()->szNick);
+	else
+		ChatYaz("PM: /pm oyuncu  |  /r son mesaj  |  /inbox gelen kutusu", RENK_BILGI);
+}
+
 bool CMykoPm::PrivateDugmesi()
 {
 	CGameProcMain* pMain = CGameProcedure::s_pProcMain;
@@ -751,6 +809,11 @@ bool CMykoPm::PrivateDugmesi()
 	}
 
 	// secili oyuncu yoksa sohbet private moda gecer; yazilan mesaj oyuncu oyundaysa PM penceresini acar
+	if (!m_Sohbetler.empty())
+	{
+		Inbox(false);
+		return true;
+	}
 	return false;
 }
 
@@ -787,7 +850,9 @@ void CMykoPm::Duzenle()
 		}
 	}
 
-	// cubuklar onun ustunde; yeni gelen en ustte
+	// Keep conversations in a separate side rail next to the chat window.
+	iX = rcSohbet.right + 8;
+	iY = rcSohbet.bottom - 8;
 	for (__Sohbet* p : m_Sohbetler)
 	{
 		if (p->pKapali == nullptr)
@@ -800,7 +865,13 @@ void CMykoPm::Duzenle()
 		}
 		const RECT rc = p->pKapali->GetRegion();
 		iY -= (rc.bottom - rc.top);
-		p->pKapali->SetPos(iX, iY);
+		if (iY < 8)
+		{
+			iX += rc.right - rc.left + 4;
+			iY = rcSohbet.bottom - 8 - (rc.bottom - rc.top);
+		}
+		p->pKapali->SetPos(std::min(iX, static_cast<int>(CN3Base::s_CameraData.vp.Width - (rc.right - rc.left))), iY);
+		iY -= 3;
 		p->pKapali->SetVisibleWithNoSound(true);
 	}
 }

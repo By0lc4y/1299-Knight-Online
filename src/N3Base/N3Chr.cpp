@@ -733,6 +733,12 @@ bool CN3CPlug::Load(File& file)
 		m_PMeshInstFX.Create(pPMesh); // FX 에 쓸 PMesh Instance
 	}
 
+	// Converted plugs can lack a separate glow mesh. Use their own geometry.
+	if (!m_PMeshInstFX.GetMesh() && m_PMeshInst.GetMesh() && (FileName().find("ntt") != std::string::npos || FileName().find("NTT") != std::string::npos))
+	{
+		if (auto* mesh = s_MngPMesh.Get(m_PMeshInst.GetMesh()->FileName()))
+			m_PMeshInstFX.Create(mesh);
+	}
 	m_strFXMainName.clear();
 	m_strFXTailName.clear();
 	InitFX(m_strFXMainName, m_strFXTailName, 0xffffffff);

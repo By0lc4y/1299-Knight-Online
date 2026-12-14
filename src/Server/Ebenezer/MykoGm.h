@@ -65,7 +65,7 @@ void OnAiDropRoll(EbenezerApp* main, char* pBuf);
 void LoadUpgradeGrades();
 
 // Bu esya icin editorde oran ayarlanmissa rate'e yazar ve true doner.
-bool NttStep(int id, int& target, int& grade);
+bool NttStep(int id, int& target, int& grade, bool& unlock);
 bool UpgradeRateOverride(int originItemId, int& rate);
 
 // Upgrade editorunde kagida ozel oran girildiyse (MYKO_KAGIT_ORAN: kagit + arti seviyesi) onu verir.

@@ -6638,6 +6638,21 @@ void CGameProcMain::ParseChattingCommand(const std::string& szCmd)
 	if (components <= 0)
 		return;
 
+	if (m_pMykoPm && components == 2 && (!lstrcmpi(szCmds[0], "pmblock") || !lstrcmpi(szCmds[0], "pmunblock")))
+	{
+		m_pMykoPm->Block(szCmds[1], !lstrcmpi(szCmds[0], "pmblock"));
+		return;
+	}
+	if (m_pMykoPm && (!lstrcmpi(szCmds[0], "r") || !lstrcmpi(szCmds[0], "inbox")))
+	{
+		m_pMykoPm->Inbox(!lstrcmpi(szCmds[0], "r"));
+		return;
+	}
+	if (components >= 2 && (!lstrcmpi(szCmds[0], "w") || !lstrcmpi(szCmds[0], "whisper")))
+	{
+		MsgSend_ChatSelectTarget(szCmds[1], true);
+		return;
+	}
 	if (0 == lstrcmp(szCmds[0], "goto"))
 	{
 		float fX    = (float) atof(szCmds[1]);

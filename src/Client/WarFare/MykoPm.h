@@ -100,6 +100,8 @@ public:
 	void YaziOdaginiBirak();
 	bool AcikVar() const;
 	void Esc();             // acik pencereyi kucult, eski yerine dondur
+	void Inbox(bool reply);
+	void Block(const std::string& nick, bool blocked);
 	bool PrivateDugmesi();  // sohbetteki Private: secili oyuncu varsa PM penceresi (true), yoksa sohbet private moda gecer
 	void Duzenle();
 
@@ -110,6 +112,7 @@ private:
 		std::deque<std::pair<std::string, D3DCOLOR>> Satirlar;
 		CUIMykoPmAcik* pAcik     = nullptr;
 		CUIMykoPmKapali* pKapali = nullptr;
+		int unread = 0;
 		bool bOkunmamis          = false;
 	};
 
@@ -121,6 +124,8 @@ private:
 	std::vector<__Sohbet*> m_Sohbetler; // olusma sirasi: ilk = en altta
 	std::vector<__Sohbet*> m_Bos;       // kapatilmis, yeniden kullanilacak
 	std::deque<std::pair<std::string, bool>> m_Bekleyen; // cevap bekleyen hedef secimleri
+	std::vector<std::string> blockedSenders;
+	std::string lastSender;
 	std::string m_szOnayli;  // sunucuda secili hedef (cevaba gore)
 	std::string m_szIstenen; // en son istenen hedef
 };

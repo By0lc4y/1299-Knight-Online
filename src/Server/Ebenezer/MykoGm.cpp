@@ -2156,6 +2156,7 @@ namespace
 {
 std::mutex s_sinifLock;
 std::map<int, std::pair<int, int>> s_nttSteps;
+std::map<int, bool> s_nttUnlock;
 std::map<int, int> s_esyaSinif;   // temel esya no (Num / 1000 * 1000) -> sinif 1..3
 std::map<int, int> s_sinifOran;   // sinif * 100 + seviye -> oran
 std::map<long long, int> s_kagitOran; // Myko: kagit no * 100 + seviye -> oran (upgrade editorunden)
@@ -2226,6 +2227,7 @@ CREATE TABLE dbo.MYKO_KAGIT_ORAN (
 		return;
 
 	std::map<int, std::pair<int, int>> steps;
+	std::map<int, bool> unlock;
 	std::map<int, int> esya, oran, kagit;
 	std::map<long long, int> kagitOran;
 	std::map<int, std::pair<std::string, int>> anahtar;
@@ -2236,9 +2238,17 @@ CREATE TABLE dbo.MYKO_KAGIT_ORAN (
 			return;
 
 		{
-			auto rows = conn->CreateStatement("SELECT Num, NextNum, Grade FROM dbo.MYKO_NTT_ANVIL").execute();
+			auto rows = conn->CreateStatement(
+				"SELECT a.Num, a.NextNum, a.Grade, CAST(i.ItemType AS int), CAST(i.Slot AS int), CAST(i.Kind AS int) "
+				"FROM dbo.MYKO_NTT_ANVIL a JOIN dbo.ITEM i ON i.Num=a.Num").execute();
 			while (rows.next())
-				steps[rows.get<int>(0, 0)] = { rows.get<int>(1, 0), rows.get<int>(2, 0) };
+			{
+				int id = rows.get<int>(0, 0);
+				steps[id] = { rows.get<int>(1, 0), rows.get<int>(2, 0) };
+				if (rows.get<int>(2, 0) == 0 && rows.get<int>(3, 0) == 4
+					&& rows.get<int>(4, 0) <= 4 && rows.get<int>(5, 0) != 60)
+					unlock[id] = true;
+			}
 		}
 		nanodbc::result r1 = conn->CreateStatement("SELECT nNum, bSinif FROM MYKO_ESYA_SINIF").execute();
 		while (r1.next())
@@ -2288,6 +2298,7 @@ CREATE TABLE dbo.MYKO_KAGIT_ORAN (
 
 	std::lock_guard<std::mutex> lock(s_sinifLock);
 	s_nttSteps = std::move(steps);
+	s_nttUnlock = std::move(unlock);
 	s_esyaSinif = std::move(esya);
 	s_sinifOran = std::move(oran);
 	s_kagitOran = std::move(kagitOran);
@@ -2299,12 +2310,13 @@ CREATE TABLE dbo.MYKO_KAGIT_ORAN (
 		s_esyaSinif.size(), s_sinifOran.size(), s_kagitSinif.size());
 }
 
-bool NttStep(int id, int& target, int& grade)
+bool NttStep(int id, int& target, int& grade, bool& unlock)
 {
 	std::lock_guard<std::mutex> lock(s_sinifLock);
 	auto it = s_nttSteps.find(id);
 	if (it == s_nttSteps.end())
 		return false;
+	unlock = s_nttUnlock.contains(id);
 	target = it->second.first;
 	grade = it->second.second;
 	return true;

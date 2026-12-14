@@ -14237,7 +14237,8 @@ void CUser::ItemUpgrade(char* pBuf)
 	itemClass  = originItemId / 100'000'000;
 	int mykoHedefYok = 0;
 	int nttTarget = 0, level = originItemId % 10;
-	const bool ntt = MykoGm::NttStep(originItemId, nttTarget, level);
+	bool unlock = false;
+	const bool ntt = MykoGm::NttStep(originItemId, nttTarget, level, unlock);
 	model::ItemUpgrade nttRecipe {};
 	if (ntt)
 	{
@@ -14248,7 +14249,9 @@ void CUser::ItemUpgrade(char* pBuf)
 				scroll = reqItemId[i];
 				++count;
 			}
-		if (count != 1 || (scroll != MykoGm::MYKO_UPGRADE_SCROLL && scroll != MykoGm::MYKO_BLESSED_UPGRADE_SCROLL)
+		const bool validScroll = unlock ? scroll == 379025000
+			: (scroll == MykoGm::MYKO_UPGRADE_SCROLL || scroll == MykoGm::MYKO_BLESSED_UPGRADE_SCROLL);
+		if (count != 1 || !validScroll
 			|| level < 0 || level >= 10 || nttTarget <= 0 || nttTarget == originItemId
 			|| nttTarget / 1000 != originItemId / 1000 || originItem.sCount != 1
 			|| !m_pMain->m_ItemTableMap.GetData(nttTarget))
@@ -14440,11 +14443,11 @@ void CUser::ItemUpgrade(char* pBuf)
 		int genRate = matchedItemUpgradeModel->GenRate;
 		// Myko: editorde Low / Middle / High sinif orani ayarlandiysa o kullanilir
 		bool sinifAyari = false;
-		if (matchedItemUpgradeModel->GiveItem == 1)
+		if (!unlock && matchedItemUpgradeModel->GiveItem == 1)
 			sinifAyari = MykoGm::UpgradeRateOverride(originItemId / 1000 * 1000 + level, genRate);
-		bool kagitAyari = matchedItemUpgradeModel->GiveItem == 1
+		bool kagitAyari = !unlock && matchedItemUpgradeModel->GiveItem == 1
 						  && MykoGm::ScrollRateOverride(reqItemId, reqItemPos, level, genRate);
-		upgradeSuccess = (genRate > rand);
+		upgradeSuccess = (ntt && genRate >= 10000) || (genRate > rand);
 
 		std::string satir = fmt::format("Myko upgrade: esya {} +{}, tarif {}, oran %{:.2f}{}, zar {} -> {}", originItemId,
 			level, matchedItemUpgradeModel->Index, genRate / 100.0,
