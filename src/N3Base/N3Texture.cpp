@@ -209,6 +209,37 @@ bool CN3Texture::LoadFromFile(const std::string& szFileName)
 	size_t nFNL = szFullPath.size();
 	if (nFNL >= 3 && lstrcmpi(&szFullPath[nFNL - 3], "DXT") == 0)
 	{
+#ifdef _N3GAME
+		// Opt-in overrides prepared by tools/NTT1299/listed_assets.py.
+		const auto separator = m_szFileName.find_last_of("\\/");
+		if (separator != std::string::npos && separator + 5 < m_szFileName.size())
+		{
+			const auto folder = m_szFileName.substr(0, separator);
+			if (_stricmp(folder.c_str(), "UI") == 0 || _stricmp(folder.c_str(), "UI_us") == 0
+				|| _stricmp(folder.c_str(), "NTT\\UI") == 0 || _stricmp(folder.c_str(), "UI_ka") == 0)
+			{
+				const auto name = m_szFileName.substr(separator + 1, m_szFileName.size() - separator - 5);
+				const auto png = std::string(s_szPath) + "NTT\\ListedUI\\" + name + ".png";
+				if (GetFileAttributesA(png.c_str()) != INVALID_FILE_ATTRIBUTES)
+				{
+					LPDIRECT3DTEXTURE9 texture = nullptr;
+					if (SUCCEEDED(D3DXCreateTextureFromFileA(s_lpD3DDev, png.c_str(), &texture)) && texture)
+					{
+						D3DSURFACE_DESC desc {};
+						if (SUCCEEDED(texture->GetLevelDesc(0, &desc)))
+						{
+							m_lpTexture = texture;
+							m_Header.nWidth = desc.Width;
+							m_Header.nHeight = desc.Height;
+							m_Header.Format = desc.Format;
+							return true;
+						}
+						texture->Release();
+					}
+				}
+			}
+		}
+#endif
 		FileReader file;
 		if (!file.OpenExisting(szFullPath))
 		{
