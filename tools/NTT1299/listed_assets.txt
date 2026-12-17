@@ -1,0 +1,129 @@
+changename
+class_0
+class_1
+class_2
+class_3
+class_5
+class_6
+class_7
+class_8 -- parti jop sembolleri
+co_help_14 -- Görev soru işareti
+co_help_15 -- Görev Ünlem işareti
+co_help_16 -- user sağ tık arayüzü
+co_quest02 -- quest ekranı
+npc_2 -- sağ tık npc araüyüzü 2
+co_seed_help -- sağ tık npc arayüz
+npcquest_01 -- quest arayüzü
+quest_02_2 -- kullanılabilir
+quest_02
+quest_03
+quest_mini_map_base - dünya haritası
+quest_mini_map_base_elmorad -- emc haritası
+quest_mini_map_base_karus -- luferson haritası 
+quest_mini_map_dellos_ex -- delos haritası
+quest_mini_map_islant_elmo -- human-karus eslant haritası
+co_startmission_01 -- İlk oyuna girdiğimizde gelen arayüz 1
+co_startmission_02 -- İlk oyuna girdiğimizde gelen arayüz 2
+el_grade_5 -- Clan grade
+elmo_wina -- BDW elmorad kazanınca gelen ekran.
+elmo_winb -- BDW elmorad kazanınca gelen ekran.
+karu_wina -- BDW karus kazanınca gelen ekran.
+karu_winb -- BDW karus kazanınca gelen ekran.
+ft_2_2015_a01 -- Ft flag
+hunter01 -- cleaver görevi giriş ekranı
+hunter02 -- cleaver görevi giriş ekranı
+itemicon_9_1013_50_0 -- Cleaver görevi boss drop
+itemicon_3_7000_90_0 -- Cleaver görevi kalp
+in01 -- emc karus sembolleri
+itemicon_1_1910_20_0_us -- CHD
+itemicon_1_2161_00_0 -- Hangug
+itemicon_1_5930_20_0 -- Spear of murkry
+itemicon_1_6930_20_0 -- Eagle Eye
+itemicon_1_7151_00_0 -- 70 quest kalkan
+itemicon_1_7910_20_0 -- Dread Shield
+itemicon_1_8910_20_0 -- Oasis Staff
+itemicon_1_8920_20_0 -- Chaotic Staf
+itemicon_1_8930_20_0 -- Scroting Staf
+itemicon_1_9910_20_0 -- Stone Splitter
+itemicon_3_3051_00_0 -- Flame Ring
+itemicon_3_3061_00_0 -- Imir ring
+itemicon_3_3062_00_0 -- Ring of felankor
+itemicon_3_7001_50_0 -- Mastadon taşşağı
+itemicon_3_7919_40_0 -- Kardan adam kostümü
+itemicon_3_7925_60_0 -- rebirt kağıdı
+itemicon_3_7925_70_0 -- rebirt str kağıdı
+itemicon_3_7925_80_0 -- karivdis
+itemicon_3_8100_10_0 -- ts kağıdı
+itemicon_3_8911_10_0 -- Cypher ring
+itemicon_3_8919_60_0 -- Silvery Gem
+itemicon_3_8952_20_0 -- Yılbaşı itemi (yıldız)
+itemicon_3_8952_30_0 -- Yılbaşı itemi (kalp)
+itemicon_3_8952_40_0 -- Yılbaşı İtemi (mavi kalp)
+itemicon_3_9911_60_0 -- Master Scroll
+itemicon_3_9928_30_0 -- Premium
+itemicon_5_0257_30_0 -- Pathos gloves atack
+itemicon_5_0757_30_0 -- pathos gloves def
+itemicon_8_0025_00_0 -- Pathos kırdırılmamış
+itemicon_5_0801_10_0 -- walkry alt
+itemicon_5_0801_30_0 -- walkry üst
+itemicon_5_0802_30_0 -- şaklaban şapkası
+itemicon_5_0803_30_0 -- çığlık maskesi
+itemicon_5_0804_30_0 --	Azrail maskesi
+itemicon_5_0807_00_0 -- Pathos gloves 2x
+itemicon_5_0847_10_0 -- Graypdont üst
+itemicon_5_0847_30_0 -- Graymdont alt
+itemicon_8_0023_00_0 -- Grapdont Kırdırılmamış
+itemicon_8_0024_00_0 -- Grapdont Kırdırılmamış
+itemicon_7_0000_20_0 -- Trina
+itemicon_8_0000_80_0 -- Lion sc
+itemicon_8_0008_00_0 -- Gold Premium
+itemicon_8_0011_10_0 -- CSS
+itemicon_8_0017_00_0 -- Wakry kırdırılmamış
+itemicon_8_0018_00_0 -- Wakry kırdırılmamış
+itemicon_8_0019_00_0 -- Sentinel TS
+itemicon_8_0020_00_0 -- Menissah TS
+itemicon_8_0022_00_0 -- Hera TS
+itemicon_8_0088_00_0 -- Silver Premium
+itemicon_9_0077_10_0 -- Bronze Premium
+itemicon_9_1004_00_0 -- 35 görevi
+itemicon_9_1004_10_0 -- 35 görevi kağıdı
+itemicon_9_1016_50_0 -- lycan görev itemi
+ka_warehouse -- blacksmith arayüz
+king_explain_02 -- krallık seçim arayüzü
+king_explain_03 -- krallık seçim arayüzü
+lovea --  Human savaş kazanınca gelen görsel
+lovea2 --  Human savaş kazanınca gelen görsel
+lovea3 --  Human savaş kazanınca gelen görsel
+lovea4 --  Human savaş kazanınca gelen görsel
+loveb --  Karus savaş kazanınca gelen görsel
+loveb2 --  Karus savaş kazanınca gelen görsel
+loveb3 --  Karus savaş kazanınca gelen görsel
+loveb4 --  Karus savaş kazanınca gelen görsel
+main_ui_01 -- Skill bar ve max arayüzü
+main_ui_02 -- Skill,town, pm, parti, trade Arayüzleri
+new_tip -- savaş ırk skor görseli
+quest-04 -- letter
+quest-05 -- letter çerçeve
+re_mailsystem01 -- letter
+ui_upgrade_ring -- takı basma ekranı 
+skillicon_06_5005 mesniisah sağ üstte görünecek ts
+skillicon_06_6010 bdw kağıdı aynı zamanda sağ üstte görünecek formatı
+skillicon_07_4780 kardan adam ikonu
+skillicon_08_4780 kardan adam ikonu
+skillicon_08_5005 hera sağ üstte görünecek ts ikonu
+skillicon_09_4780 kardan adam ikonu
+skillicon_09_5005 sentinel sağ üstte görünecek ts ikonu
+skillicon_10_4780 kardan adam ikonu
+ui_el_loding_01 -- human win ekran loading
+ui_el_loding_02 -- human win ekran loading
+ui_ka_loding_01 -- karus win ekran loading
+ui_ka_loding_02 -- karus win ekran loading
+ui_el_map1024_01 -- emc M map
+ui_el_map1024_02 -- emc M map
+ui_el_map1024_03 -- emc M map
+ui_ka_map1024_01 -- karus M map
+ui_ka_map1024_02 -- karus M map
+ui_ka_map1024_03 -- karus M map
+ui_hermetic_seal -- item basma ekranı arayüzü
+ui_mantle -- pelerin alma arayüzü
+ui_marketing -- merchant kurma arayüzü, vitrin.
