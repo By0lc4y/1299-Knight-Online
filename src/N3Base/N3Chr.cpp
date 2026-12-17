@@ -744,6 +744,8 @@ void CN3CPlug::InitFX(std::string& szFXMain, std::string& szFXTail, D3DCOLOR Tra
 {
 	if (szFXMain.empty())
 	{
+		m_pFXPart = nullptr;
+		m_crTrace = TraceCR;
 		if (m_pFXMainBundle)
 			delete m_pFXMainBundle;
 		m_pFXMainBundle = nullptr;
@@ -752,6 +754,7 @@ void CN3CPlug::InitFX(std::string& szFXMain, std::string& szFXTail, D3DCOLOR Tra
 	else if (!m_pFXMainBundle || szFXMain != m_pFXMainBundle->FileName())
 	{
 		m_strFXMainName = szFXMain;
+		m_pFXPart = nullptr;
 		if (m_pFXMainBundle)
 			delete m_pFXMainBundle;
 		m_pFXMainBundle = new CN3FXBundle;
