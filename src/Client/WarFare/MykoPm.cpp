@@ -32,15 +32,15 @@ constexpr const char* UIF_ACIK_VARSAYILAN   = "UI_us\\co_whisper_open_us.uif";
 constexpr const char* UIF_KAPALI_VARSAYILAN = "UI_us\\co_whisper_close_us.uif";
 constexpr size_t AZAMI_SATIR                = 200;
 
-constexpr D3DCOLOR RENK_GELEN               = 0xffffffff; // karsi tarafin mesaji
-constexpr D3DCOLOR RENK_GIDEN               = 0xffd2d2d2; // kendi mesajimiz
+constexpr D3DCOLOR RENK_GELEN               = 0xffffdf96; // karsi tarafin mesaji
+constexpr D3DCOLOR RENK_GIDEN               = 0xff8edbff; // kendi mesajimiz
 constexpr D3DCOLOR RENK_BILGI               = 0xffffff00;
 constexpr D3DCOLOR RENK_YANIP_MAVI          = 0xff3c8cff; // okunmamis: kutucuk mavi yanip soner
 constexpr D3DCOLOR RENK_YANIP_ACIK          = 0xffffffff;
 constexpr D3DCOLOR RENK_KUTU_SOLUK          = 0xff8c8c8c; // okundu / kucultuldu: sonuk kutucuk
 constexpr D3DCOLOR RENK_SOLUK               = 0xffb4bccc; // sonuk kutucuktaki nick
-constexpr float BUYUTME                     = 1.2f;       // pencere ve cubuk biraz buyuk
-constexpr float NICK_YAZI_BUYUTME           = 1.3f;       // nick kalin ve buyuk
+constexpr float BUYUTME                     = 1.0f; // native UIF size
+constexpr float NICK_YAZI_BUYUTME           = 1.0f; // native font height
 
 // Dosyadaki boyutlari buyut (kok 0,0'da iken). Dugme ve trackbar kendi resimlerini SetRegion ile yerlestirir.
 void Olcekle(CN3UIBase* p, float k)
@@ -772,7 +772,10 @@ void CMykoPm::Duzenle()
 	int iX = rcSohbet.left + 40;
 	if (pMain->m_pUIHotKeyDlg != nullptr)
 		iX = std::max(iX, static_cast<int>(pMain->m_pUIHotKeyDlg->GetRegion().left) + 40);
-	int iY = rcSohbet.top - 20;
+	const int width = static_cast<int>(CN3Base::s_CameraData.vp.Width);
+	const int height = static_cast<int>(CN3Base::s_CameraData.vp.Height);
+	int iY = std::max(0, std::min(height, static_cast<int>(rcSohbet.top) - 8));
+	const int anchor = iY;
 
 	// acik pencere (oyuncu tasimadiysa varsayilan yerinde)
 	for (__Sohbet* p : m_Sohbetler)
@@ -782,7 +785,7 @@ void CMykoPm::Duzenle()
 			const RECT rc = p->pAcik->GetRegion();
 			iY -= (rc.bottom - rc.top);
 			if (!p->pAcik->m_bTasindi)
-				p->pAcik->SetPos(iX, iY);
+				p->pAcik->SetPos(std::max(0, std::min(iX, width - int(rc.right - rc.left))), std::max(0, iY));
 			break;
 		}
 	}
@@ -800,7 +803,13 @@ void CMykoPm::Duzenle()
 		}
 		const RECT rc = p->pKapali->GetRegion();
 		iY -= (rc.bottom - rc.top);
-		p->pKapali->SetPos(iX, iY);
+		const int barWidth = int(rc.right - rc.left);
+		if (iY < 0)
+		{
+			iX += barWidth + 4;
+			iY = anchor - int(rc.bottom - rc.top);
+		}
+		p->pKapali->SetPos(std::max(0, std::min(iX, width - barWidth)), std::max(0, iY));
 		p->pKapali->SetVisibleWithNoSound(true);
 	}
 }
