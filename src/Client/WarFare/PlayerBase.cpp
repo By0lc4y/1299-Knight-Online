@@ -1428,6 +1428,49 @@ bool CPlayerBase::ProcessAttack(CPlayerBase* pTarget)
 	return bAttackSuccess;
 }
 
+namespace
+{
+struct WeaponVisual
+{
+	int mainId, tailId, hitId;
+	D3DCOLOR color;
+};
+
+bool UniqueGlowAllowed(const __TABLE_ITEM_EXT& ext)
+{
+	// Unique tooltip names include their own grade. Never treat an arbitrary
+	// extension ending in zero as +10.
+	const auto pos = ext.szHeader.rfind('+');
+	if (pos == std::string::npos)
+		return ext.dwID % 10 >= 6 || ext.dwID == 10;
+	const auto digits = ext.szHeader.substr(pos + 1);
+	const auto grade = digits.substr(0, digits.find_first_not_of("0123456789"));
+	return grade == "6" || grade == "7" || grade == "8" || grade == "9" || grade == "10";
+}
+
+WeaponVisual WeaponEffect(const __TABLE_ITEM_EXT* ext, bool glow)
+{
+	const WeaponVisual none { -1, -1, -1, 0xffffffff };
+	if (!ext)
+		return none;
+	const bool unique = ext->byMagicOrRare == ITEM_ATTRIB_UNIQUE;
+	if (unique && glow && !UniqueGlowAllowed(*ext))
+		return none;
+	const int minimum = unique ? 1 : LIMIT_FX_DAMAGE;
+	const int best = std::max(std::max(ext->byDamageFire, ext->byDamageIce),
+		std::max(ext->byDamageThuner, ext->byDamagePoison));
+	if (best < minimum || best == 0)
+		return none;
+	if (best == ext->byDamageFire)
+		return { FXID_SWORD_FIRE_MAIN, FXID_SWORD_FIRE_TAIL, FXID_SWORD_FIRE_TARGET, 0xffffff00 };
+	if (best == ext->byDamageIce)
+		return { FXID_SWORD_ICE_MAIN, FXID_SWORD_ICE_TAIL, FXID_SWORD_ICE_TARGET, 0xff0000ff };
+	if (best == ext->byDamageThuner)
+		return { FXID_SWORD_LIGHTNING_MAIN, FXID_SWORD_LIGHTNING_TAIL, FXID_SWORD_LIGHTNING_TARGET, 0xffffffff };
+	return { FXID_SWORD_POISON_MAIN, FXID_SWORD_POISON_TAIL, FXID_SWORD_POISON_TARGET, 0xffff00ff };
+}
+}
+
 bool CPlayerBase::TryWeaponElementEffect(e_PlugPosition plugPosition, const CPlayerBase& target, const __Vector3& collisionPosition)
 {
 	bool affected = false;
@@ -1436,19 +1479,7 @@ bool CPlayerBase::TryWeaponElementEffect(e_PlugPosition plugPosition, const CPla
 	if (plugPosition != PLUG_POS_LEFTHAND && plugPosition != PLUG_POS_RIGHTHAND)
 		return affected;
 
-	int iFXID = -1;
-	if ((m_pItemPlugExts[plugPosition]->byMagicOrRare == ITEM_ATTRIB_UNIQUE && m_pItemPlugExts[plugPosition]->byDamageFire > 0)
-		|| m_pItemPlugExts[plugPosition]->byDamageFire >= LIMIT_FX_DAMAGE)
-		iFXID = FXID_SWORD_FIRE_TARGET;
-	else if ((m_pItemPlugExts[plugPosition]->byMagicOrRare == ITEM_ATTRIB_UNIQUE && m_pItemPlugExts[plugPosition]->byDamageIce > 0)
-			 || m_pItemPlugExts[plugPosition]->byDamageIce >= LIMIT_FX_DAMAGE)
-		iFXID = FXID_SWORD_ICE_TARGET;
-	else if ((m_pItemPlugExts[plugPosition]->byMagicOrRare == ITEM_ATTRIB_UNIQUE && m_pItemPlugExts[plugPosition]->byDamagePoison > 0)
-			 || m_pItemPlugExts[plugPosition]->byDamagePoison >= LIMIT_FX_DAMAGE)
-		iFXID = FXID_SWORD_POISON_TARGET;
-	else if ((m_pItemPlugExts[plugPosition]->byMagicOrRare == ITEM_ATTRIB_UNIQUE && m_pItemPlugExts[plugPosition]->byDamageThuner > 0)
-			 || m_pItemPlugExts[plugPosition]->byDamageThuner >= LIMIT_FX_DAMAGE)
-		iFXID = FXID_SWORD_LIGHTNING_TARGET;
+	const int iFXID = WeaponEffect(m_pItemPlugExts[plugPosition], false).hitId;
 
 	if (iFXID >= 0)
 	{
@@ -1824,83 +1855,19 @@ CN3CPlugBase* CPlayerBase::PlugSet(e_PlugPosition ePos, const std::string& szFN,
 	//////////////////////////////////////////////////////////////////////////////////////////////////////////
 	//
 	// plug 효과 붙여라..^^
-	if (pItemExt)
+	if (pItemExt && (ePos == PLUG_POS_LEFTHAND || ePos == PLUG_POS_RIGHTHAND))
 	{
-		if ((pItemExt->byMagicOrRare == ITEM_ATTRIB_UNIQUE && pItemExt->byDamageFire > 0)
-			|| (pItemExt->byDamageFire >= LIMIT_FX_DAMAGE)) // 17 추가데미지 - 불
+		const auto fx = WeaponEffect(pItemExt, true);
+		std::string mainFile, tailFile;
+		if (fx.mainId >= 0)
 		{
-			CN3CPlug* pCPlug    = (CN3CPlug*) pPlug;
-			__TABLE_FX* pFXMain = s_pTbl_FXSource.Find(FXID_SWORD_FIRE_MAIN);
-			__TABLE_FX* pFXTail = s_pTbl_FXSource.Find(FXID_SWORD_FIRE_TAIL);
-
-			std::string szFXMain, szFXTail;
-			if (pFXMain)
-				szFXMain = pFXMain->szFN;
-			else
-				szFXMain = "";
-			if (pFXTail)
-				szFXTail = pFXTail->szFN;
-			else
-				szFXTail = "";
-			pCPlug->InitFX(szFXMain, szFXTail, 0xffffff00);
+			if (auto* mainFx = s_pTbl_FXSource.Find(fx.mainId))
+				mainFile = mainFx->szFN;
+			if (!mainFile.empty())
+				if (auto* tailFx = s_pTbl_FXSource.Find(fx.tailId))
+					tailFile = tailFx->szFN;
 		}
-		else if ((pItemExt->byMagicOrRare == ITEM_ATTRIB_UNIQUE && pItemExt->byDamageIce > 0)
-				 || (pItemExt->byDamageIce >= LIMIT_FX_DAMAGE)) // 18 추가데미지 - 얼음
-		{
-			CN3CPlug* pCPlug    = (CN3CPlug*) pPlug;
-			__TABLE_FX* pFXMain = s_pTbl_FXSource.Find(FXID_SWORD_ICE_MAIN);
-			__TABLE_FX* pFXTail = s_pTbl_FXSource.Find(FXID_SWORD_ICE_TAIL);
-
-			std::string szFXMain, szFXTail;
-			if (pFXMain)
-				szFXMain = pFXMain->szFN;
-			else
-				szFXMain = "";
-			if (pFXTail)
-				szFXTail = pFXTail->szFN;
-			else
-				szFXTail = "";
-
-			pCPlug->InitFX(szFXMain, szFXTail, 0xff0000ff);
-		}
-		else if ((pItemExt->byMagicOrRare == ITEM_ATTRIB_UNIQUE && pItemExt->byDamageThuner > 0)
-				 || (pItemExt->byDamageThuner >= LIMIT_FX_DAMAGE)) // 19 추가데미지 - 전격
-		{
-			CN3CPlug* pCPlug    = (CN3CPlug*) pPlug;
-			__TABLE_FX* pFXMain = s_pTbl_FXSource.Find(FXID_SWORD_LIGHTNING_MAIN);
-			__TABLE_FX* pFXTail = s_pTbl_FXSource.Find(FXID_SWORD_LIGHTNING_TAIL);
-
-			std::string szFXMain, szFXTail;
-			if (pFXMain)
-				szFXMain = pFXMain->szFN;
-			else
-				szFXMain = "";
-			if (pFXTail)
-				szFXTail = pFXTail->szFN;
-			else
-				szFXTail = "";
-
-			pCPlug->InitFX(szFXMain, szFXTail, 0xffffffff);
-		}
-		else if ((pItemExt->byMagicOrRare == ITEM_ATTRIB_UNIQUE && pItemExt->byDamagePoison > 0)
-				 || (pItemExt->byDamagePoison >= LIMIT_FX_DAMAGE)) // 20 추가데미지 - 독
-		{
-			CN3CPlug* pCPlug    = (CN3CPlug*) pPlug;
-			__TABLE_FX* pFXMain = s_pTbl_FXSource.Find(FXID_SWORD_POISON_MAIN);
-			__TABLE_FX* pFXTail = s_pTbl_FXSource.Find(FXID_SWORD_POISON_TAIL);
-
-			std::string szFXMain, szFXTail;
-			if (pFXMain)
-				szFXMain = pFXMain->szFN;
-			else
-				szFXMain = "";
-			if (pFXTail)
-				szFXTail = pFXTail->szFN;
-			else
-				szFXTail = "";
-
-			pCPlug->InitFX(szFXMain, szFXTail, 0xffff00ff);
-		}
+		static_cast<CN3CPlug*>(pPlug)->InitFX(mainFile, tailFile, fx.color);
 	}
 	//
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////
